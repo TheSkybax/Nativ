@@ -139,6 +139,10 @@ type GoldPalette = {
 
 const ROOT_STEP = 24;
 const ROOT_GROWTH_RATE = 190; // px of root revealed per second
+// How far past the bottom of the viewport the front goes before it pauses:
+// the cut end stays below the fold, so the root looks complete even if the
+// reader never scrolls on.
+const ROOT_OVERSHOOT = 72;
 const GRIP_GROWTH_RATE = 96;
 const TAPROOT_WIDTH = 9;
 const MIN_ROOT_WIDTH = 0.8;
@@ -154,12 +158,8 @@ const GOLD_SHADE_COUNT = 4;
 // roots the network keeps in memory, far past any page this prototype renders.
 const MAX_ROOT_COUNT = 3500;
 const MAX_GRIPS = 2000;
-const MAX_GRIPS_PER_SURFACE = 6;
 const GRIP_MIN_GAP = 18;
 const SURFACE_REFRESH_MS = 600;
-// The number of panels whose edges the roots test: the largest panels on
-// the page, so the artwork never tests every box on a very long page.
-const MAX_SURFACES = 40;
 // How far ahead of the tip the spine is generated, measured in page depth
 // like the tip, so the roots are never drawn short of their growth.
 const SPINE_AHEAD = 2600;
@@ -463,7 +463,7 @@ function crossingTime(
 const surfaceIdentities = new WeakMap<Element, string>();
 let nextSurfaceIdentity = 0;
 
-function collectSurfaces(limit = MAX_SURFACES): Surface[] {
+function collectSurfaces(from: number, to: number): Surface[] {
   const boxes: Surface[] = [];
 
   document.querySelectorAll<HTMLElement>(SURFACE_SELECTOR).forEach((element) => {
@@ -500,9 +500,17 @@ function collectSurfaces(limit = MAX_SURFACES): Surface[] {
       (first.right - first.left) * (first.bottom - first.top)
   );
 
+  // Every panel the roots can reach is tested, however long the page is:
+  // a smaller card further down must not be left out because larger ones
+  // filled a fixed list. Only panels outside the reach are skipped, and the
+  // nested check keeps the outer box of a card inside a panel.
   const kept: Surface[] = [];
 
   for (const box of boxes) {
+    if (box.bottom < from || box.top > to) {
+      continue;
+    }
+
     const nested = kept.some(
       (outer) =>
         box.left >= outer.left - 3 &&
@@ -513,10 +521,6 @@ function collectSurfaces(limit = MAX_SURFACES): Surface[] {
 
     if (!nested) {
       kept.push(box);
-    }
-
-    if (kept.length >= limit) {
-      break;
     }
   }
 
@@ -820,6 +824,31 @@ function translateGrip(grip: Grip, dx: number, dy: number) {
   grip.bottom += dy;
 }
 
+// The palette's hex colours would be parsed again for every root on every
+// frame, so the painting would stutter with the garbage it makes. Each shade
+// is worked out once and its fill strings kept.
+const solidColours = new Map<string, { solid: string; transparent: string }>();
+
+function solidColour(colour: string) {
+  const cached = solidColours.get(colour);
+
+  if (cached) {
+    return cached;
+  }
+
+  const red = Number.parseInt(colour.slice(1, 3), 16);
+  const green = Number.parseInt(colour.slice(3, 5), 16);
+  const blue = Number.parseInt(colour.slice(5, 7), 16);
+  const entry = {
+    solid: `rgba(${red}, ${green}, ${blue}, 1)`,
+    transparent: `rgba(${red}, ${green}, ${blue}, 0)`
+  };
+
+  solidColours.set(colour, entry);
+
+  return entry;
+}
+
 function drawRevealedPath(
   context: CanvasRenderingContext2D,
   points: Point[],
@@ -999,9 +1028,7 @@ function drawRevealedPath(
   context.closePath();
 
   const colour = palette.shades[shades[0] % palette.shades.length];
-  const red = Number.parseInt(colour.slice(1, 3), 16);
-  const green = Number.parseInt(colour.slice(3, 5), 16);
-  const blue = Number.parseInt(colour.slice(5, 7), 16);
+  const ink = solidColour(colour);
   const fadeLength = 70 + 300 * fade;
 
   if (rounded && fade > 0.02 && reveal > fadeLength) {
@@ -1019,8 +1046,8 @@ function drawRevealedPath(
       tip.y
     );
 
-    gradient.addColorStop(0, `rgba(${red}, ${green}, ${blue}, 1)`);
-    gradient.addColorStop(1, `rgba(${red}, ${green}, ${blue}, 0)`);
+    gradient.addColorStop(0, ink.solid);
+    gradient.addColorStop(1, ink.transparent);
     context.fillStyle = gradient;
   } else {
     context.fillStyle = colour;
@@ -1109,6 +1136,14 @@ export function RootBackground() {
     let windowWidth = 0;
     let windowHeight = 0;
     let needsPaint = true;
+    // The painting time of a recent frame and the interval between frames,
+    // smoothed, so the console probe can tell a smooth growth from a
+    // stuttering one on the reader's own machine.
+    let drawMs = 0;
+    let frameMs = 0;
+    // The growth's own time in a frame — the root extension, the crossings
+    // and the grips — so a slow algorithm can be told from slow painting.
+    let stepMs = 0;
 
     function createWalker(x: number, y: number): Walker {
       return {
@@ -1316,7 +1351,10 @@ export function RootBackground() {
       roots = trunks.map((trunk) => trunk.spine);
       grips = [];
       gripCounts = new Map<string, number>();
-      surfaces = collectSurfaces();
+      surfaces = collectSurfaces(
+        anchor.y - viewportHeight,
+        anchor.y + SPINE_AHEAD + viewportHeight
+      );
       growthFront = 0;
       nextSurfaceRefresh = 0;
       // The network was seeded again, so the painted window no longer
@@ -1643,9 +1681,10 @@ export function RootBackground() {
         return;
       }
 
-      if ((gripCounts.get(surface.key) ?? 0) >= MAX_GRIPS_PER_SURFACE) {
-        return;
-      }
+      // Every crossing gets its cluster, whichever border it meets: an
+      // entry at a panel's top must not be dropped because another
+      // border already used up this panel's allowance. Only the page-wide
+      // grip cap and the duplicate check below hold a crossing back.
 
       const duplicate = grips.some((grip) => {
         // Forks start just inside the edge, so only the grips that anchor
@@ -1660,11 +1699,9 @@ export function RootBackground() {
         );
 
         // The same crossing can be met again when a moved panel is
-        // crossed again; that must not grow a second grip there.
-        if (gap < 10) {
-          return true;
-        }
-
+        // crossed again; that must not grow a second grip on the same
+        // panel and edge. Distances across other panels or edges must
+        // not hold a genuine entry back.
         return (
           grip.surface === surface.key &&
           grip.edge === edge &&
@@ -1703,7 +1740,12 @@ export function RootBackground() {
       gripCounts.set(surface.key, (gripCounts.get(surface.key) ?? 0) + 1);
     }
 
-    function testSegment(root: Root, index: number, targets: Surface[]) {
+    function testSegment(
+      root: Root,
+      index: number,
+      targets: Surface[],
+      reveal: number
+    ) {
       const from = root.points[index];
       const to = root.points[index + 1];
       const sourceWidth = (root.widths[index] + root.widths[index + 1]) / 2;
@@ -1775,6 +1817,16 @@ export function RootBackground() {
             continue;
           }
 
+          // A crossing can only be planted where the root itself has
+          // reached, so a grip never appears ahead of the growth.
+          const crossedAt =
+            root.lengths[index] +
+            time * (root.lengths[index + 1] - root.lengths[index]);
+
+          if (crossedAt > reveal) {
+            continue;
+          }
+
           plantGripsAt(
             {
               x: from.x + (to.x - from.x) * time,
@@ -1806,8 +1858,15 @@ export function RootBackground() {
         index < root.points.length - 1 &&
         root.lengths[index + 1] <= reveal
       ) {
-        testSegment(root, index, targets);
+        testSegment(root, index, targets, reveal);
         index += 1;
+      }
+
+      // The last, partly grown segment is tested too, but the cursor
+      // stays on it until it is fully revealed, so a crossing inside it
+      // cannot be skipped between passes.
+      if (index < root.points.length - 1 && root.lengths[index] < reveal) {
+        testSegment(root, index, targets, reveal);
       }
 
       if (from === undefined) {
@@ -1821,15 +1880,18 @@ export function RootBackground() {
       const before = growthFront;
 
       // The front is measured down the page from under the logo, so the
-      // depth it may reach is the part of the page the reader can see: it
-      // pauses at the bottom of the viewport and resumes on the next
-      // scroll, and on a page with an end it stops at that end.
+      // depth it may reach is the part of the page the reader can see plus
+      // a little more: it pauses just past the bottom of the viewport and
+      // resumes on the next scroll, so the cut end is never visible at the
+      // fold and a page with an end still stops the front at that end.
       growthFront = advanceFront(
         growthFront,
         delta,
         ROOT_GROWTH_RATE,
-        visibleBottom - anchor.y,
-        docBottom > 0 ? docBottom - anchor.y : visibleBottom - anchor.y
+        visibleBottom + ROOT_OVERSHOOT - anchor.y,
+        docBottom > 0
+          ? docBottom - anchor.y
+          : visibleBottom + ROOT_OVERSHOOT - anchor.y
       );
 
       // The reader can scroll faster than the clock. The part of the page
@@ -1876,8 +1938,17 @@ export function RootBackground() {
 
       nextSurfaceRefresh = timestamp + SURFACE_REFRESH_MS;
 
-      const all = collectSurfaces(Number.POSITIVE_INFINITY);
-      const next = all.slice(0, MAX_SURFACES);
+      const all = collectSurfaces(0, Number.POSITIVE_INFINITY);
+      // The panels the roots can reach, however long the page is: every one
+      // they can cross is tested, so a small card further down cannot be
+      // left out because larger ones filled a fixed list.
+      const next = collectSurfaces(
+        anchor.y - document.documentElement.clientHeight,
+        anchor.y +
+          growthFront +
+          Math.max(SPINE_AHEAD, networkHeight * 2.4) +
+          document.documentElement.clientHeight
+      );
       // A panel that was moved (a scrollbar appeared, the feed was sorted)
       // keeps its identity and its little roots, carried with it by its own
       // shift; a panel that only changed shape (a line of text wrapping, a
@@ -1891,11 +1962,8 @@ export function RootBackground() {
       surfaces = next;
 
       // Grips on panels that are no longer in the document would otherwise
-      // stay painted over the page, so they are dropped with their panels.
-      // The list of panels is capped, though: a panel further down the page
-      // can push a smaller panel out of the list without the panel itself
-      // leaving the page, so the grips are checked against every panel on
-      // the page, not only the ones the list keeps.
+      // stay painted over the page, so they are dropped with their panels:
+      // every panel still on the page is told apart from one that left.
       const live = new Set(all.map((surface) => surface.key));
 
       // A moved panel's little roots are carried along with it by their
@@ -1919,6 +1987,9 @@ export function RootBackground() {
             resized.add(grip.surface);
           } else {
             translateGrip(grip, dx, dy);
+            // The grip is painted at its new place, so the ink left behind
+            // at the old one has to be cleared with the whole window.
+            needsPaint = true;
           }
         }
       }
@@ -1942,8 +2013,10 @@ export function RootBackground() {
           }
         }
 
+        // The frame that is already running paints the dropped grips, so
+        // this must not schedule a second render loop: the running frame's
+        // own tail schedules the next one.
         needsPaint = true;
-        schedule();
       }
 
       if ((added.length === 0 && resized.size === 0) || trunks.length === 0) {
@@ -1988,8 +2061,9 @@ export function RootBackground() {
       }
 
       // The new grips have to be painted even while the growth is paused.
+      // The frame that planted them paints them, so no second loop is
+      // scheduled from inside a frame.
       needsPaint = true;
-      schedule();
     }
 
     /**
@@ -2022,6 +2096,9 @@ export function RootBackground() {
       trunks: trunks.length,
       roots: roots.length,
       grips: grips.length,
+      drawMs,
+      frameMs,
+      stepMs,
       rootInk: canvasRows(rootCanvas, rootContext),
       gripInk: canvasRows(gripsLayer, gripContext)
     });
@@ -2060,7 +2137,20 @@ export function RootBackground() {
       drawingContext.lineJoin = "round";
     }
 
+    /**
+     * A frame's painting time, smoothed, beside the real painting.
+     */
     function draw(known?: ArtworkWindow) {
+      const started = performance.now();
+
+      paint(known);
+
+      const spent = performance.now() - started;
+
+      drawMs = drawMs === 0 ? spent : drawMs * 0.92 + spent * 0.08;
+    }
+
+    function paint(known?: ArtworkWindow) {
       let width = document.documentElement.clientWidth;
       let height = document.documentElement.clientHeight;
       let fallback = known;
@@ -2124,6 +2214,7 @@ export function RootBackground() {
       ) {
         return;
       }
+
       needsPaint = false;
 
       prepareLayer(
@@ -2154,8 +2245,11 @@ export function RootBackground() {
           document.documentElement.dataset.theme === "light" ? "light" : "dark"
         ];
       // The whole window is cleared and rebuilt each frame. Its edges sit a
-      // screen away from the viewport, except where the page itself ends, so
-      // the window can slide down the page as the reader scrolls.
+      // screen away from the viewport, except where the page itself ends,
+      // so the window can slide down the page as the reader scrolls. A
+      // band near the growth front cannot be repainted on its own: a root's
+      // fill is semi-transparent, so cutting through it would leave a step
+      // in the ribbon at every frame.
       const top = windowTop;
       const bottom = windowTop + windowHeight;
 
@@ -2238,6 +2332,12 @@ export function RootBackground() {
         startNetwork();
       }
 
+      if (lastFrame) {
+        const interval = timestamp - lastFrame;
+
+        frameMs = frameMs === 0 ? interval : frameMs * 0.92 + interval * 0.08;
+      }
+
       const elapsed = lastFrame
         ? Math.min((timestamp - lastFrame) / 1000, 0.1)
         : 0;
@@ -2252,8 +2352,12 @@ export function RootBackground() {
         // One steady clock, at the same speed however the reader scrolls:
         // the roots grow on at the same pace, and only into the page the
         // reader can see, instead of jumping ahead of the viewport.
+        const stepStarted = performance.now();
         const grew = advanceGrowth(elapsed);
         const gripGrew = advanceGrips(elapsed);
+        const stepSpent = performance.now() - stepStarted;
+
+        stepMs = stepMs === 0 ? stepSpent : stepMs * 0.92 + stepSpent * 0.08;
         const next = artworkWindow(
           window.scrollY,
           document.documentElement.clientHeight,
