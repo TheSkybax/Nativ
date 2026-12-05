@@ -1,255 +1,2375 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import {
+  advanceFront,
+  artworkRatio,
+  artworkWindow,
+  chooseNetworkSeed,
+  gripSeed,
+  revealedLength,
+  shiftDelta,
+  surfaceChanges,
+  windowHeightBudget,
+  type ArtworkWindow,
+  type Surface
+} from "@/lib/artwork-window";
 
-const INITIAL_ROOT_STEP = 32;
-const ROOT_STEP_VARIATION = 8;
-const ROOT_BRANCH_SPACING = 3;
-const ROOT_GROWTH_RATE = 90;
-const ROOT_LENGTH_GROWTH = 1.13;
+declare global {
+  interface Window {
+    __nativProbe?: () => unknown;
+  }
+}
 
-type RootSegment = {
-  startX: number;
-  startY: number;
-  endX: number;
-  endY: number;
-  width: number;
-  opacity: number;
-  shade: number;
+/**
+ * Experimental gold root artwork.
+ *
+ * Three main roots leave the centre of the Nativ logo mark (hidden inside
+ * the navigation bar), emerge beneath the bar and then feel their way down
+ * the page: each turns back and forth across the window in broad, uneven
+ * sweeps,
+ * never in a repeating rhythm, and never crosses the window border. Smaller
+ * roots leave them at intervals and curl the same way, dividing again and
+ * again until they are too thin to split. Wherever a root passes beneath a
+ * panel, a little cluster of rootlets lifts out from under that panel's edge
+ * and curls over the lip, as if the roots were what pinned the panel to the
+ * page.
+ *
+ * Each root is filled as one smooth ribbon rather than stroked piece by
+ * piece: the round caps of neighbouring strokes overlap at every bend and
+ * read as bright beads along the root, while one fill cannot double-cover
+ * itself.
+ *
+ * The canvases are a window on the document rather than a copy of it: the
+ * browser scrolls them at exactly the page's speed, so they cannot fall
+ * behind, while the window itself only slides when the viewport nears its
+ * edge. That keeps the bitmap a few screens tall no matter how long the
+ * page grows.
+ *
+ * The network is seeded at random for every fresh load and every page change,
+ * so the roots never trace the same path twice; resizing the window draws
+ * that same path again at the new size. The spine is generated just ahead
+ * of the growth tip rather than up front, so growth runs on one steady
+ * clock from the first painted frame:
+ * however the reader scrolls, the root grows at the same speed. It only grows
+ * into the part of the page the reader can see, so it pauses when it reaches
+ * the bottom of the viewport (or the end of the page) and resumes when the
+ * reader scrolls on. Because the clock never runs ahead of the viewport, no
+ * part of the page is ever grown before it is seen and the growth never runs
+ * on past the page. Every page load and every page change starts the roots
+ * again from under the logo, on that same clock, and seeds a new path. A
+ * scroll faster than the clock (a flick, Home) can leave the page below
+ * the tip not grown yet.
+ */
+
+type Point = { x: number; y: number };
+type Edge = "top" | "right" | "bottom" | "left";
+
+type Root = {
+  points: Point[];
+  widths: number[];
+  shades: number[];
+  lengths: number[];
+  length: number;
+  alpha: number;
+  fade: number;
+  tested: number;
 };
 
-function addSegment(
-  segments: RootSegment[],
-  startX: number,
-  startY: number,
-  angle: number,
-  length: number,
-  generation: number,
-  shade: number
-) {
-  const endX = startX + Math.sin(angle) * length;
-  const endY = startY + Math.cos(angle) * length;
-  segments.push({
-    startX,
-    startY,
-    endX,
-    endY,
-    width: Math.max(0.45, 2.1 * 0.62 ** generation),
-    opacity: Math.max(0.08, 0.2 - generation * 0.035),
-    shade
-  });
-  return { x: endX, y: endY };
-}
+type Grip = Root & {
+  grow: number;
+  rate: number;
+  surface: string;
+  edge: Edge;
+  top: number;
+  bottom: number;
+  main: boolean;
+};
 
-function growLateralRoot(
-  segments: RootSegment[],
-  startX: number,
-  startY: number,
-  direction: -1 | 1,
-  depth: number,
-  pageWidth: number,
-  scale = 1
-) {
-  const baseLength = Math.min(pageWidth * 0.2, 23 * ROOT_LENGTH_GROWTH ** depth) * scale;
-  const startAngle = direction * (0.72 + Math.sin(depth * 2.37) * 0.24);
-  let point = { x: startX, y: startY };
+type RowSpan = { rows: number; top: number; bottom: number };
 
-  for (let step = 0; step < 4; step += 1) {
-    const angle = startAngle + direction * step * 0.055 + Math.sin(depth * 3.1 + step) * 0.07;
-    point = addSegment(
-      segments,
-      point.x,
-      point.y,
-      angle,
-      baseLength * 0.42 ** step,
-      step,
-      (depth + step) % 2
-    );
+/**
+ * How much of a canvas actually holds ink, and the first and last rows
+ * that do. The console probe uses it to tell a painting gap from a gap in
+ * the painted window itself.
+ */
+function canvasRows(
+  canvas: HTMLCanvasElement,
+  drawingContext: CanvasRenderingContext2D
+): RowSpan {
+  const width = canvas.width;
+  const height = canvas.height;
 
-    if (step < 2) {
-      const twigDirection: -1 | 1 = step % 2 === 0 ? direction : direction === 1 ? -1 : 1;
-      const twigAngle = angle + twigDirection * (0.68 + Math.sin(depth + step) * 0.12);
-      const twigLength = baseLength * 0.18 * 0.48 ** step;
-      let twigPoint = point;
-      for (let twigStep = 0; twigStep < 3; twigStep += 1) {
-        twigPoint = addSegment(
-          segments,
-          twigPoint.x,
-          twigPoint.y,
-          twigAngle + twigDirection * twigStep * 0.08,
-          twigLength * 0.48 ** twigStep,
-          step + twigStep + 1,
-          (depth + twigStep) % 2
-        );
+  if (width < 1 || height < 1) {
+    return { rows: 0, top: 0, bottom: 0 };
+  }
+
+  const step = Math.max(1, Math.floor(height / 512));
+  const pixels = drawingContext.getImageData(0, 0, width, height).data;
+  let rows = 0;
+  let first = -1;
+  let last = -1;
+
+  for (let y = 0; y < height; y += step) {
+    let inked = false;
+    const row = y * width * 4;
+
+    for (let x = 0; x < width; x += 8) {
+      if (pixels[row + x * 4 + 3] > 0) {
+        inked = true;
+        break;
       }
     }
+
+    if (inked) {
+      rows += 1;
+      last = y;
+      first = first < 0 ? y : first;
+    }
   }
+
+  return { rows, top: first, bottom: last };
 }
 
-function buildRootNetwork(anchorX: number, anchorY: number, pageWidth: number, pageHeight: number) {
-  const segments: RootSegment[] = [];
-  let x = anchorX;
-  let y = anchorY;
-  let step = 0;
-  let branchDepth = 0;
-  const maxY = pageHeight + window.innerHeight;
+type GoldPalette = {
+  shades: string[];
+  crown: string;
+};
 
-  while (y < maxY) {
-    const stepLength = INITIAL_ROOT_STEP + Math.sin(step * 1.73) * ROOT_STEP_VARIATION;
-    const drift = Math.sin(step * 0.81) * Math.min(2.3, 0.55 + step * 0.012);
-    const nextX = x + drift;
-    const nextY = y + stepLength;
-    segments.push({
-      startX: x,
-      startY: y,
-      endX: nextX,
-      endY: nextY,
-      width: Math.max(0.8, 2.3 * 0.992 ** step),
-      opacity: 0.2,
-      shade: step % 3
+const ROOT_STEP = 24;
+const ROOT_GROWTH_RATE = 190; // px of root revealed per second
+const GRIP_GROWTH_RATE = 96;
+const TAPROOT_WIDTH = 9;
+const MIN_ROOT_WIDTH = 0.8;
+const MIN_DIVIDE_WIDTH = 1.1;
+// Every split only trims a root by this factor, so a root keeps dividing
+// several more times before it is too thin to split again.
+const DIVIDE_CUT = 0.72;
+const MAX_DIVIDE_LEVEL = 4;
+const MAX_ROOT_ANGLE = 1.45; // roots only ever head downward
+const CROWN_RADIUS = 132;
+const GOLD_SHADE_COUNT = 4;
+// The growth has no end; these caps only bound how many branches and little
+// roots the network keeps in memory, far past any page this prototype renders.
+const MAX_ROOT_COUNT = 3500;
+const MAX_GRIPS = 2000;
+const MAX_GRIPS_PER_SURFACE = 6;
+const GRIP_MIN_GAP = 18;
+const SURFACE_REFRESH_MS = 600;
+// The number of panels whose edges the roots test: the largest panels on
+// the page, so the artwork never tests every box on a very long page.
+const MAX_SURFACES = 40;
+// How far ahead of the tip the spine is generated, measured in page depth
+// like the tip, so the roots are never drawn short of their growth.
+const SPINE_AHEAD = 2600;
+
+const SURFACE_SELECTOR = [
+  ".panel",
+  ".post-card",
+  ".empty-state",
+  ".profile-banner",
+  ".discovery-item",
+  ".discovery-card",
+  ".community-directory-card",
+  ".community-card",
+  ".community-post-card",
+  ".response-card",
+  ".prompt-card",
+  ".prompt-focus-card",
+  ".prompt-achievement",
+  ".profile-panel",
+  ".community-create-panel",
+  ".wide-panel"
+].join(",");
+
+// The direction out of a panel at each edge, used to start a grip just
+// outside the panel before it curls over the lip.
+const EDGE_FRAMES: Record<Edge, { out: Point }> = {
+  top: { out: { x: 0, y: -1 } },
+  bottom: { out: { x: 0, y: 1 } },
+  left: { out: { x: -1, y: 0 } },
+  right: { out: { x: 1, y: 0 } }
+};
+
+const GOLD_PALETTES: Record<"dark" | "light", GoldPalette> = {
+  // The same bright gold as the ring and the little roots in the Nativ
+  // logo mark, so the artwork reads as one metal with the brand.
+  dark: {
+    shades: ["#eac455", "#f4cd66", "#ddb643", "#f9da85"],
+    crown: "244, 205, 102"
+  },
+  light: {
+    shades: ["#c9a227", "#d8b43c", "#b78e1d", "#e3c860"],
+    crown: "203, 166, 45"
+  }
+};
+
+function createRandom(seed: number) {
+  let state = seed >>> 0;
+
+  return function random() {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function shadeSequence(random: () => number, count: number) {
+  const base = Math.floor(random() * GOLD_SHADE_COUNT);
+  const shades = [base];
+
+  for (let index = 1; index < count; index += 1) {
+    shades.push(
+      (base + (index % 2) + (index % 7 === 3 ? 1 : 0)) % GOLD_SHADE_COUNT
+    );
+  }
+
+  return shades;
+}
+
+/** How many main roots leave the logo. */
+const MAIN_ROOT_COUNT = 3;
+
+/** The branch spacing of one network, two smaller roots for each one. */
+const BRANCH_SPACING_SCALE = MAIN_ROOT_COUNT / 2;
+
+/** How far apart two main roots' first curves must aim, in radians. */
+const FIRST_CURVE_GAP = 0.32;
+
+/** How long the roots are held apart while they leave the logo, in px. */
+const FIRST_CURVE_LENGTH = 240;
+
+/** A root's own wandering state. */
+type Walker = {
+  x: number;
+  y: number;
+  heading: number;
+  targetX: number;
+  targetY: number;
+  radius: number;
+  drift: number;
+};
+
+/** A main root and the walker that grows it. */
+type Trunk = {
+  walker: Walker;
+  spine: Root;
+  nextSpawn: number;
+};
+
+/** The direction a root wants to take at its current point. */
+function desiredHeading(walker: Walker, wall: number) {
+  return clamp(
+    Math.atan2(walker.targetX - walker.x, walker.targetY - walker.y) + wall,
+    -MAX_ROOT_ANGLE,
+    MAX_ROOT_ANGLE
+  );
+}
+
+/** One step of a root's turn, shared by the growth and the seed check. */
+function turnHeading(
+  heading: number,
+  desired: number,
+  drift: number,
+  maxTurn: number
+) {
+  return clamp(
+    heading + clamp(desired + drift - heading, -maxTurn, maxTurn),
+    -MAX_ROOT_ANGLE,
+    MAX_ROOT_ANGLE
+  );
+}
+
+function createRoot(
+  points: Point[],
+  widths: number[],
+  shades: number[],
+  alpha: number,
+  fade: number
+): Root {
+  const lengths = [0];
+
+  for (let index = 1; index < points.length; index += 1) {
+    const previous = points[index - 1];
+    const current = points[index];
+    lengths.push(
+      lengths[index - 1] +
+        Math.hypot(current.x - previous.x, current.y - previous.y)
+    );
+  }
+
+  return {
+    points,
+    widths,
+    shades,
+    lengths,
+    length: lengths[lengths.length - 1],
+    alpha,
+    fade,
+    tested: 0
+  };
+}
+
+function headingAt(points: Point[], index: number) {
+  const previous = points[Math.max(0, index - 2)];
+  const next = points[Math.min(points.length - 1, index + 2)];
+
+  return Math.atan2(next.x - previous.x, next.y - previous.y);
+}
+
+/**
+ * The outward normal at a vertex: the average of the two segments either side
+ * of it, so a ribbon turns smoothly through a bend instead of kinking.
+ */
+function normalAt(points: Point[], index: number) {
+  const previous = points[Math.max(0, index - 1)];
+  const next = points[Math.min(points.length - 1, index + 1)];
+  const dx = next.x - previous.x;
+  const dy = next.y - previous.y;
+  const length = Math.hypot(dx, dy) || 1;
+
+  return { x: dy / length, y: -dx / length };
+}
+
+/**
+ * The downward-facing normal of a root's tangent, so branches always hang
+ * below the root they leave.
+ */
+function downwardNormal(tangent: number) {
+  let normal = tangent + Math.PI / 2;
+
+  while (normal > Math.PI / 2) {
+    normal -= Math.PI;
+  }
+
+  while (normal < -Math.PI / 2) {
+    normal += Math.PI;
+  }
+
+  return normal;
+}
+
+function findIndex(lengths: number[], distance: number) {
+  let low = 0;
+  let high = lengths.length - 1;
+
+  while (low < high) {
+    const middle = (low + high) >> 1;
+
+    if (lengths[middle] < distance) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+
+  return Math.max(1, Math.min(lengths.length - 2, low));
+}
+
+function traceRoot(
+  random: () => number,
+  start: Point,
+  heading: number,
+  length: number,
+  startWidth: number,
+  endWidth: number
+): { points: Point[]; widths: number[]; shades: number[] } {
+  const steps = Math.max(3, Math.round(length / ROOT_STEP));
+  const stepLength = length / steps;
+  const points: Point[] = [{ ...start }];
+  const widths: number[] = [startWidth];
+  const shades = shadeSequence(random, steps + 1);
+  let x = start.x;
+  let y = start.y;
+  let angle = clamp(heading, -MAX_ROOT_ANGLE, MAX_ROOT_ANGLE);
+  // A new root bends back toward straight down right away, then keeps
+  // curling on its own: it bends one way for a while, slowly unwinds and
+  // bends the other way, so it never runs straight.
+  let curl =
+    (angle >= 0 ? -1 : 1) * (0.14 + random() * 0.18) +
+    (random() - 0.5) * 0.12;
+
+  for (let step = 1; step <= steps; step += 1) {
+    const progress = step / steps;
+
+    curl += (random() - 0.5) * 0.18;
+    curl = clamp(curl, -0.34, 0.34);
+    angle += curl;
+
+    // Roots only ever head downward: at the rim of the downward cone the
+    // curl is turned back, as though the root had met something solid.
+    if (angle > MAX_ROOT_ANGLE) {
+      angle = MAX_ROOT_ANGLE;
+      curl = -Math.abs(curl) * 0.85;
+    } else if (angle < -MAX_ROOT_ANGLE) {
+      angle = -MAX_ROOT_ANGLE;
+      curl = Math.abs(curl) * 0.85;
+    }
+
+    x += Math.sin(angle) * stepLength;
+    y += Math.cos(angle) * stepLength;
+
+    points.push({ x, y });
+    widths.push(startWidth + (endWidth - startWidth) * progress);
+  }
+
+  return { points, widths, shades };
+}
+
+/**
+ * Where two segments cross, if they are not collinear.
+ */
+function crossingTime(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number
+) {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const cdx = dx - cx;
+  const cdy = dy - cy;
+  const denominator = abx * cdy - aby * cdx;
+
+  if (Math.abs(denominator) < 1e-6) {
+    return null;
+  }
+
+  const acx = cx - ax;
+  const acy = cy - ay;
+  const t = (acx * cdy - acy * cdx) / denominator;
+  const u = (acx * aby - acy * abx) / denominator;
+
+  if (t < 0 || t > 1 || u < 0 || u > 1) {
+    return null;
+  }
+
+  return t;
+}
+
+// A panel keeps its identity when it reflows, so a panel that only wraps
+// a line differently does not lose its little roots and grow them again.
+const surfaceIdentities = new WeakMap<Element, string>();
+let nextSurfaceIdentity = 0;
+
+function collectSurfaces(limit = MAX_SURFACES): Surface[] {
+  const boxes: Surface[] = [];
+
+  document.querySelectorAll<HTMLElement>(SURFACE_SELECTOR).forEach((element) => {
+    const rect = element.getBoundingClientRect();
+
+    if (rect.width < 150 || rect.height < 44) {
+      return;
+    }
+
+    const left = rect.left + window.scrollX;
+    const top = rect.top + window.scrollY;
+    let key = surfaceIdentities.get(element);
+
+    if (!key) {
+      nextSurfaceIdentity += 1;
+      key = `panel-${nextSurfaceIdentity}`;
+      surfaceIdentities.set(element, key);
+    }
+
+    boxes.push({
+      key,
+      left,
+      top,
+      right: left + rect.width,
+      bottom: top + rect.height
     });
+  });
 
-    if (step > 1 && step % ROOT_BRANCH_SPACING === 1) {
-      const direction: -1 | 1 = Math.sin(step * 12.9898) > 0 ? 1 : -1;
-      growLateralRoot(segments, x, y, direction, branchDepth, pageWidth);
-      branchDepth += 1;
-    }
-    if (step > 4 && step % 7 === 4) {
-      const direction: -1 | 1 = Math.sin(step * 7.233 + 3.1) > 0 ? 1 : -1;
-      growLateralRoot(segments, x, y, direction, branchDepth, pageWidth, 0.58);
-      branchDepth += 1;
+  // A card nested inside a panel should not be gripped twice, so keep the
+  // outer box only.
+  boxes.sort(
+    (first, second) =>
+      (second.right - second.left) * (second.bottom - second.top) -
+      (first.right - first.left) * (first.bottom - first.top)
+  );
+
+  const kept: Surface[] = [];
+
+  for (const box of boxes) {
+    const nested = kept.some(
+      (outer) =>
+        box.left >= outer.left - 3 &&
+        box.right <= outer.right + 3 &&
+        box.top >= outer.top - 3 &&
+        box.bottom <= outer.bottom + 3
+    );
+
+    if (!nested) {
+      kept.push(box);
     }
 
-    x = nextX;
-    y = nextY;
-    step += 1;
+    if (kept.length >= limit) {
+      break;
+    }
   }
 
-  return segments;
+  return kept;
 }
 
-const ROOT_COLORS = ["#C6A85B", "#CDAC5E", "#D5B360"];
+/**
+ * The little roots at a panel's edge. A grip leaves the passing root just
+ * outside the lip, curls over it and bends back onto the panel's face, like a
+ * rootlet drinking from the edge; forks then split from it along the edge.
+ * Every one is a step thinner than the root it belongs to (or the same size
+ * when that root is already the thinnest), so the cluster reads as part of
+ * that root rather than a separate sprout.
+ */
+function asGrip(
+  root: Root,
+  surface: string,
+  edge: Edge,
+  grow: number,
+  main: boolean
+): Grip {
+  let top = root.points[0].y;
+  let bottom = root.points[0].y;
+
+  for (const node of root.points) {
+    top = Math.min(top, node.y);
+    bottom = Math.max(bottom, node.y);
+  }
+
+  return {
+    ...root,
+    grow,
+    rate: GRIP_GROWTH_RATE,
+    surface,
+    edge,
+    top,
+    bottom,
+    main
+  };
+}
+
+function buildGrip(
+  random: () => number,
+  point: Point,
+  edge: Edge,
+  surface: string,
+  scale: number,
+  sourceWidth: number
+): Grip {
+  const frame = EDGE_FRAMES[edge];
+  const inHeading = Math.atan2(-frame.out.x, -frame.out.y);
+  const side = random() < 0.5 ? -1 : 1;
+  const startWidth = Math.min(
+    sourceWidth,
+    Math.max(sourceWidth * DIVIDE_CUT, MIN_ROOT_WIDTH)
+  );
+  // Start tucked just under the lip and keep the curl short, so the tip stays
+  // at the panel's edge instead of reaching across its face.
+  const lift = (0.6 + random() * 1.2) * clamp(scale, 0.72, 1);
+  const radius =
+    (4.4 + random() * 2.2 + startWidth * 1.2) * clamp(scale, 0.72, 1.1);
+  const bend = Math.PI * (0.4 + random() * 0.24);
+  const length = radius * bend;
+  const steps = Math.max(8, Math.round(length / 1.3));
+  const stepLength = length / steps;
+  // The turn is a touch tighter at the lip and opens out at the tip. The
+  // falloff is summed over these steps, so the curl turns through exactly
+  // bend and the tip comes back up toward the edge.
+  let falloffTotal = 0;
+
+  for (let index = 1; index <= steps; index += 1) {
+    falloffTotal += 1 - (index / steps) * 0.4;
+  }
+  const points: Point[] = [
+    {
+      x: point.x + frame.out.x * lift,
+      y: point.y + frame.out.y * lift
+    }
+  ];
+  const widths = [startWidth];
+  let x = points[0].x;
+  let y = points[0].y;
+  let angle = inHeading + side * (random() - 0.5) * 0.3;
+
+  for (let step = 1; step <= steps; step += 1) {
+    const progress = step / steps;
+    const falloff = 1 - progress * 0.4;
+
+    angle += (side * bend * falloff) / falloffTotal;
+    x += Math.sin(angle) * stepLength;
+    y += Math.cos(angle) * stepLength;
+
+    points.push({ x, y });
+    widths.push(Math.max(0.18, startWidth * (1 - progress * 0.9) ** 0.8));
+  }
+
+  return asGrip(
+    createRoot(
+      points,
+      widths,
+      shadeSequence(random, points.length),
+      0.74 + random() * 0.16,
+      0.2 + random() * 0.18
+    ),
+    surface,
+    edge,
+    0,
+    true
+  );
+}
+
+/**
+ * A short rootlet that leaves the side of a grip, curls out along the panel's
+ * edge and bends back toward it.
+ */
+function traceTwig(
+  random: () => number,
+  start: Point,
+  heading: number,
+  length: number,
+  startWidth: number
+) {
+  const steps = Math.max(4, Math.round(length / 1.4));
+  const stepLength = length / steps;
+  const points: Point[] = [{ ...start }];
+  const widths: number[] = [startWidth];
+  let x = start.x;
+  let y = start.y;
+  let angle = heading;
+  let curl = (random() - 0.5) * 0.9;
+
+  for (let step = 1; step <= steps; step += 1) {
+    const progress = step / steps;
+
+    curl += (random() - 0.5) * 0.14;
+    angle += curl / steps;
+    x += Math.sin(angle) * stepLength;
+    y += Math.cos(angle) * stepLength;
+
+    points.push({ x, y });
+    widths.push(Math.max(0.18, startWidth * (1 - progress * 0.85) ** 0.9));
+  }
+
+  return { points, widths, shades: shadeSequence(random, points.length) };
+}
+
+/**
+ * The forks of one grip: two or three rootlets leave its side at different
+ * points, and now and then one of those forks again.
+ */
+function spawnGripTwigs(
+  random: () => number,
+  parent: Grip,
+  depth: number
+): Grip[] {
+  if (depth > 1) {
+    return [];
+  }
+
+  const count = depth === 0 ? 2 + Math.round(random()) : random() < 0.4 ? 1 : 0;
+  const twigs: Grip[] = [];
+
+  for (let index = 0; index < count; index += 1) {
+    const at = 1 + Math.floor(random() * Math.max(1, parent.points.length - 3));
+    const point = parent.points[at];
+    const normal = normalAt(parent.points, at);
+    const side = random() < 0.5 ? -1 : 1;
+    const heading =
+      headingAt(parent.points, at) + side * (0.6 + random() * 0.7);
+    const startWidth = Math.max(
+      0.18,
+      parent.widths[at] * (0.46 + random() * 0.2)
+    );
+    const length = Math.max(4, parent.length * (0.3 + random() * 0.24));
+    // Start the fork a hair outside the grip's edge, so the two fills cannot
+    // overlap and brighten the joint.
+    const offset = (parent.widths[at] * 0.5 + startWidth * 0.5 + 0.6) * side;
+    const traced = traceTwig(
+      random,
+      {
+        x: point.x + normal.x * offset,
+        y: point.y + normal.y * offset
+      },
+      heading,
+      length,
+      startWidth
+    );
+    const twig = asGrip(
+      createRoot(
+        traced.points,
+        traced.widths,
+        traced.shades,
+        parent.alpha * 0.96,
+        0.22
+      ),
+      parent.surface,
+      parent.edge,
+      -(1 + random() * 5),
+      false
+    );
+
+    twigs.push(twig, ...spawnGripTwigs(random, twig, depth + 1));
+  }
+
+  return twigs;
+}
+
+function lowerBoundByY(points: Point[], y: number) {
+  let low = 0;
+  let high = points.length - 1;
+
+  while (low < high) {
+    const middle = (low + high) >> 1;
+
+    if (points[middle].y < y) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+
+  return low;
+}
+
+function drawCrown(
+  context: CanvasRenderingContext2D,
+  anchorX: number,
+  anchorY: number,
+  palette: GoldPalette,
+  strength: number
+) {
+  if (strength <= 0) {
+    return;
+  }
+
+  const gradient = context.createRadialGradient(
+    anchorX,
+    anchorY,
+    0,
+    anchorX,
+    anchorY,
+    CROWN_RADIUS
+  );
+  gradient.addColorStop(0, `rgba(${palette.crown}, ${0.16 * strength})`);
+  gradient.addColorStop(0.6, `rgba(${palette.crown}, ${0.05 * strength})`);
+  gradient.addColorStop(1, `rgba(${palette.crown}, 0)`);
+
+  context.globalAlpha = 1;
+  context.fillStyle = gradient;
+  context.fillRect(
+    anchorX - CROWN_RADIUS,
+    anchorY - CROWN_RADIUS,
+    CROWN_RADIUS * 2,
+    CROWN_RADIUS * 2
+  );
+}
+
+function samplePath(points: Point[], lengths: number[], distance: number) {
+  let index = 1;
+
+  while (index < points.length - 1 && lengths[index] <= distance) {
+    index += 1;
+  }
+
+  const from = points[index - 1];
+  const to = points[index];
+  const span = Math.max(0.001, lengths[index] - lengths[index - 1]);
+  const portion = Math.min(1, Math.max(0, (distance - lengths[index - 1]) / span));
+
+  return {
+    x: from.x + (to.x - from.x) * portion,
+    y: from.y + (to.y - from.y) * portion
+  };
+}
+
+// The ribbon's outline is rebuilt for every visible root on every frame, so
+// its buffers are kept and refilled rather than allocated again and again.
+// They are shared module state: the painting only ever draws one root at a
+// time, so no call can run inside another.
+const centreScratch: Point[] = [];
+const halvesScratch: number[] = [];
+
+/**
+ * Carries a little root along with its panel: every point of the curl
+ * moves by the panel's own shift, so a panel that is merely moved keeps
+ * its little roots instead of losing them and planting them again. A
+ * panel that changed shape is not carried: its roots belong on its new
+ * edges.
+ */
+function translateGrip(grip: Grip, dx: number, dy: number) {
+  if (dx === 0 && dy === 0) {
+    return;
+  }
+
+  for (const point of grip.points) {
+    point.x += dx;
+    point.y += dy;
+  }
+
+  grip.top += dy;
+  grip.bottom += dy;
+}
+
+function drawRevealedPath(
+  context: CanvasRenderingContext2D,
+  points: Point[],
+  widths: number[],
+  shades: number[],
+  lengths: number[],
+  reveal: number,
+  alpha: number,
+  fade: number,
+  palette: GoldPalette,
+  top: number,
+  bottom: number
+) {
+  if (reveal <= 0.5 || points.length < 2) {
+    return;
+  }
+
+  // A root that has already grown past the top of the painted window is not
+  // painted at all, so only the roots inside the window are rebuilt.
+  if (points[points.length - 1].y < top) {
+    return;
+  }
+
+  // The tip of the grown ribbon, which may fall part way along a segment.
+  let tipIndex = 1;
+
+  while (tipIndex < points.length - 1 && lengths[tipIndex] <= reveal) {
+    tipIndex += 1;
+  }
+
+  const tipFrom = points[tipIndex - 1];
+  const tipTo = points[tipIndex];
+  const tipSpan = Math.max(0.001, lengths[tipIndex] - lengths[tipIndex - 1]);
+  const tipPortion = Math.min(
+    1,
+    Math.max(0, (reveal - lengths[tipIndex - 1]) / tipSpan)
+  );
+  let tip: Point = {
+    x: tipFrom.x + (tipTo.x - tipFrom.x) * tipPortion,
+    y: tipFrom.y + (tipTo.y - tipFrom.y) * tipPortion
+  };
+
+  if (tip.y < top) {
+    return;
+  }
+
+  let tipWidth =
+    widths[tipIndex - 1] +
+    (widths[tipIndex] - widths[tipIndex - 1]) * tipPortion;
+  let rounded = true;
+
+  // The bottom of the painted window is cut with a straight cross-section;
+  // that edge is off screen except at the end of the page itself.
+  if (tip.y > bottom) {
+    let cut = Math.max(1, lowerBoundByY(points, bottom));
+
+    while (cut < points.length - 1 && points[cut].y < bottom) {
+      cut += 1;
+    }
+
+    const cutFrom = points[cut - 1];
+    const cutTo = points[cut];
+    const cutSpan = Math.max(0.001, cutTo.y - cutFrom.y);
+    const cutPortion = Math.min(
+      1,
+      Math.max(0, (bottom - cutFrom.y) / cutSpan)
+    );
+
+    tip = {
+      x: cutFrom.x + (cutTo.x - cutFrom.x) * cutPortion,
+      y: bottom
+    };
+    tipWidth = widths[cut - 1] + (widths[cut] - widths[cut - 1]) * cutPortion;
+    rounded = false;
+    tipIndex = cut;
+  }
+
+  // Roots only ever descend, so the first point inside the window can be found
+  // without rebuilding everything that has grown during the session.
+  let first = 0;
+  let start: Point = points[0];
+  let startWidth = widths[0];
+
+  if (top > points[0].y) {
+    first = Math.min(points.length - 1, lowerBoundByY(points, top));
+
+    while (first > 1 && points[first - 1].y > top) {
+      first -= 1;
+    }
+
+    const before = points[first - 1];
+    const after = points[first];
+    const span = Math.max(0.001, after.y - before.y);
+    const portion = Math.min(
+      1,
+      Math.max(0, (top - before.y) / span)
+    );
+
+    start = {
+      x: before.x + (after.x - before.x) * portion,
+      y: top
+    };
+    startWidth =
+      widths[first - 1] + (widths[first] - widths[first - 1]) * portion;
+  }
+
+  // The ribbon's centreline, from where it enters the window to its tip.
+  // The same two arrays are cleared and refilled for every root on every
+  // frame instead of being allocated again, so the painting does not make
+  // the frame stutter with its garbage.
+  const centre = centreScratch;
+  const halves = halvesScratch;
+
+  centre.length = 0;
+  halves.length = 0;
+  centre.push(start);
+  halves.push(startWidth / 2);
+
+  for (let index = Math.max(1, first); index < tipIndex; index += 1) {
+    centre.push(points[index]);
+    halves.push(widths[index] / 2);
+  }
+
+  centre.push(tip);
+  halves.push(tipWidth / 2);
+
+  // One smooth fill for the whole root. Its outline runs along one side of
+  // the centreline, around the tip and back along the other side, so no two
+  // strokes ever overlap and no bead can form at a bend.
+  context.beginPath();
+
+  for (let index = 0; index < centre.length; index += 1) {
+    const normal = normalAt(centre, index);
+
+    if (index === 0) {
+      context.moveTo(
+        centre[index].x + normal.x * halves[index],
+        centre[index].y + normal.y * halves[index]
+      );
+    } else {
+      context.lineTo(
+        centre[index].x + normal.x * halves[index],
+        centre[index].y + normal.y * halves[index]
+      );
+    }
+  }
+
+  if (rounded) {
+    const last = centre.length - 1;
+    const normal = normalAt(centre, last);
+    const direction = { x: -normal.y, y: normal.x };
+    const radius = Math.max(0.1, halves[last]);
+
+    for (let step = 1; step <= 6; step += 1) {
+      const angle = (step / 6) * Math.PI;
+
+      context.lineTo(
+        centre[last].x +
+          (normal.x * Math.cos(angle) + direction.x * Math.sin(angle)) *
+            radius,
+        centre[last].y +
+          (normal.y * Math.cos(angle) + direction.y * Math.sin(angle)) *
+            radius
+      );
+    }
+  }
+
+  for (let index = centre.length - 1; index >= 0; index -= 1) {
+    const normal = normalAt(centre, index);
+
+    context.lineTo(
+      centre[index].x - normal.x * halves[index],
+      centre[index].y - normal.y * halves[index]
+    );
+  }
+
+  context.closePath();
+
+  const colour = palette.shades[shades[0] % palette.shades.length];
+  const red = Number.parseInt(colour.slice(1, 3), 16);
+  const green = Number.parseInt(colour.slice(3, 5), 16);
+  const blue = Number.parseInt(colour.slice(5, 7), 16);
+  const fadeLength = 70 + 300 * fade;
+
+  if (rounded && fade > 0.02 && reveal > fadeLength) {
+    // The tip fades out along its own last stretch, so it grows in instead of
+    // appearing all at once.
+    const fadeStart = samplePath(
+      points,
+      lengths,
+      Math.max(0, reveal - fadeLength)
+    );
+    const gradient = context.createLinearGradient(
+      fadeStart.x,
+      fadeStart.y,
+      tip.x,
+      tip.y
+    );
+
+    gradient.addColorStop(0, `rgba(${red}, ${green}, ${blue}, 1)`);
+    gradient.addColorStop(1, `rgba(${red}, ${green}, ${blue}, 0)`);
+    context.fillStyle = gradient;
+  } else {
+    context.fillStyle = colour;
+  }
+
+  context.globalAlpha = alpha;
+  context.fill();
+}
+
+// Paint the new page's root before the browser paints the new page: a
+// layout effect runs before the browser paints, so the previous page's
+// artwork never shows for a frame over the new page.
+const useIsomorphicLayoutEffect =
+  typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 export function RootBackground() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const gripsRef = useRef<HTMLCanvasElement | null>(null);
+  // Every page has its own panels and its own root: a new page must start
+  // the roots again from under the logo instead of standing already grown.
+  // The layout effect runs after the new page's panels are committed but
+  // before the browser paints it, so the new network is seeded over that
+  // page's own panels without a frame of the previous page's root.
+  const pathname = usePathname();
+  const pathRef = useRef(pathname);
+  const restartRef = useRef<(() => void) | null>(null);
+
+  useIsomorphicLayoutEffect(() => {
+    if (pathRef.current === pathname) {
+      return;
+    }
+
+    pathRef.current = pathname;
+    restartRef.current?.();
+  }, [pathname]);
 
   useEffect(() => {
-    const canvasElement = canvasRef.current;
-    if (!canvasElement) {
-      return;
-    }
-    const drawingContext = canvasElement.getContext("2d");
-    if (!drawingContext) {
+    const canvas = canvasRef.current;
+    const gripsCanvas = gripsRef.current;
+
+    if (!canvas || !gripsCanvas) {
       return;
     }
 
-    const canvas: HTMLCanvasElement = canvasElement;
-    const context: CanvasRenderingContext2D = drawingContext;
-    let segments: RootSegment[] = [];
-    let anchorX = 0;
-    let anchorY = 0;
-    let pageWidth = 0;
-    let pageHeight = 0;
+    const context = canvas.getContext("2d");
+    const gripsContext = gripsCanvas.getContext("2d");
+
+    if (!context || !gripsContext) {
+      return;
+    }
+
+    const rootCanvas: HTMLCanvasElement = canvas;
+    const gripsLayer: HTMLCanvasElement = gripsCanvas;
+    const rootContext: CanvasRenderingContext2D = context;
+    const gripContext: CanvasRenderingContext2D = gripsContext;
+    const growthPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    let roots: Root[] = [];
+    // Three main roots leave the logo together and grow down the page on
+    // the same clock, each on its own semi-random path.
+    let trunks: Trunk[] = [];
+    let grips: Grip[] = [];
+    let surfaces: Surface[] = [];
+    let gripCounts = new Map<string, number>();
+    let networkRandom = createRandom(1);
+    let networkSeed = 0;
+    let anchor: Point = { x: 0, y: 0 };
+    let layoutKey = "";
+    let networkWidth = 0;
+    let networkHeight = 0;
+    let fitWidth = 0;
+    let fitHeight = 0;
+    let scale = 1;
+    let rightLimit = 0;
+    let leftLimit = 0;
     let growthFront = 0;
+    let nextSurfaceRefresh = 0;
     let lastFrame = 0;
     let frame = 0;
+    let needsMeasure = true;
+    // The canvas is a window on the page: its CSS top and height, so the
+    // browser scrolls it natively, and the page's own content, which it must
+    // never lengthen.
+    let docBottom = 0;
+    let windowTop = -1;
+    let windowWidth = 0;
+    let windowHeight = 0;
+    let needsPaint = true;
 
-    function redraw(timestamp: number) {
-      frame = 0;
-      const logo = document.querySelector<HTMLElement>(".nativ-logo-mark");
-      if (!logo) {
+    function createWalker(x: number, y: number): Walker {
+      return {
+        x,
+        y,
+        heading: 0,
+        targetX: x,
+        targetY: y,
+        radius: 90,
+        drift: 0
+      };
+    }
+
+    function documentTop(element: HTMLElement) {
+      let top = 0;
+      let node: HTMLElement | null = element;
+
+      while (node) {
+        top += node.offsetTop;
+        node = node.offsetParent as HTMLElement | null;
+      }
+
+      return top;
+    }
+
+    /**
+     * The body's own content, not the canvas, decides where the artwork
+     * ends: it ignores an absolutely positioned box, so the canvas can never
+     * lengthen the document or feed its own bottom back into the next
+     * measure.
+     */
+    function measureWorld() {
+      const viewport = Math.max(1, document.documentElement.clientHeight);
+      const content =
+        document.body.getBoundingClientRect().bottom + window.scrollY;
+      const next = Math.max(viewport, content);
+
+      if (next !== docBottom) {
+        docBottom = next;
+        needsPaint = true;
+
+        if (growthPreference.matches) {
+          // No growth clock is running, so the finished artwork has to grow
+          // with the page itself.
+          completeGrowth();
+        }
+      }
+    }
+
+    /**
+     * Without motion the artwork is shown finished: it reaches the end of the
+     * page, and grows on whenever the page grows under it.
+     */
+    function completeGrowth() {
+      if (trunks.length === 0) {
         return;
       }
 
-      const logoBounds = logo.getBoundingClientRect();
-      const nextAnchorX = logoBounds.left + logoBounds.width / 2;
-      const nextAnchorY = logoBounds.bottom + window.scrollY;
-      const nextPageWidth = document.documentElement.clientWidth;
-      const nextPageHeight = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-      const layoutChanged =
-        nextAnchorX !== anchorX ||
-        nextAnchorY !== anchorY ||
-        nextPageWidth !== pageWidth ||
-        nextPageHeight !== pageHeight;
+      const reach = docBottom + Math.max(SPINE_AHEAD, networkHeight * 2);
+      let passes = 0;
 
-      if (layoutChanged) {
-        anchorX = nextAnchorX;
-        anchorY = nextAnchorY;
-        pageWidth = nextPageWidth;
-        pageHeight = nextPageHeight;
-        segments = buildRootNetwork(anchorX, anchorY, pageWidth, pageHeight);
+      // One extension stops short of a very long page, so it is repeated
+      // until every main root reaches the end, with a bound of its own.
+      while (
+        trunks.some(
+          (trunk) => trunk.spine.points[trunk.spine.points.length - 1].y < reach
+        ) &&
+        passes < 64
+      ) {
+        growTrunks(reach);
+
+        passes += 1;
       }
 
-      const elapsed = lastFrame ? Math.min((timestamp - lastFrame) / 1000, 0.05) : 0;
-      lastFrame = timestamp;
-      growthFront = Math.max(growthFront, anchorY + INITIAL_ROOT_STEP, window.scrollY + window.innerHeight * 0.82);
-      growthFront = Math.min(pageHeight + window.innerHeight, growthFront + elapsed * ROOT_GROWTH_RATE);
+      const depth = reach - anchor.y;
 
-      const pixelRatio = window.devicePixelRatio;
-      const canvasWidth = Math.round(window.innerWidth * pixelRatio);
-      const canvasHeight = Math.round(window.innerHeight * pixelRatio);
-      if (canvas.width !== canvasWidth || canvas.height !== canvasHeight) {
-        canvas.width = canvasWidth;
-        canvas.height = canvasHeight;
-        canvas.style.width = `${window.innerWidth}px`;
-        canvas.style.height = `${window.innerHeight}px`;
+      if (depth > growthFront) {
+        growthFront = depth;
+        plantGrips();
       }
 
-      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, -window.scrollY * pixelRatio);
-      context.clearRect(0, window.scrollY, window.innerWidth, window.innerHeight);
-      context.lineCap = "round";
-      context.lineJoin = "round";
+      for (const grip of grips) {
+        grip.grow = grip.length;
+      }
+    }
 
-      for (const segment of segments) {
-        if (segment.startY >= growthFront) {
+    function startNetwork() {
+      const logo = document.querySelector<HTMLElement>(".nativ-logo-mark");
+
+      if (!logo) {
+        // The logo mark can be missing for a moment while its header
+        // re-renders. The roots are kept as they are instead of being
+        // cleared and rebuilt from under the logo.
+        return;
+      }
+
+      const bounds = logo.getBoundingClientRect();
+      const viewportWidth = document.documentElement.clientWidth;
+      const viewportHeight = document.documentElement.clientHeight;
+
+      // Anchor on the centre of the logo mark: the root passes through the
+      // navigation bar and only emerges below it. Snap to an 8px grid so a
+      // theme switch cannot nudge the header and rebuild the network.
+      const centreX =
+        Math.round((bounds.left + window.scrollX + bounds.width / 2) / 8) * 8;
+      const centreY =
+        Math.round((documentTop(logo) + bounds.height / 2) / 8) * 8;
+      const nextKey = [centreX, centreY].join(":");
+
+      // A drift of a few pixels is not a new layout: a scrollbar or a
+      // mobile URL bar can nudge the centred logo without the page
+      // changing, so the roots keep growing where they are and the network
+      // is never rebuilt under the reader.
+      const drifted =
+        layoutKey !== "" &&
+        (Math.abs(centreX - anchor.x) > 32 ||
+          Math.abs(centreY - anchor.y) > 32);
+
+      if (nextKey === layoutKey || (layoutKey !== "" && !drifted)) {
+        layoutKey = nextKey;
+        // Content grew, a scrollbar appeared or a mobile URL bar moved: keep
+        // the roots growing and only pick up any new panels. A scrollbar or
+        // URL bar must never restart the growth clock.
+        const resized =
+          Math.abs(viewportWidth - fitWidth) >
+            Math.max(220, fitWidth * 0.22) ||
+          Math.abs(viewportHeight - fitHeight) >
+            Math.max(320, fitHeight * 0.35);
+
+        if (!resized) {
+          // The change was small, so the window takes the new size and
+          // the path keeps its walls: a slow drift can never add up
+          // into a rebuild that no resize asked for.
+          fitWidth = viewportWidth;
+          fitHeight = viewportHeight;
+          networkWidth = viewportWidth;
+          networkHeight = viewportHeight;
+          measureWorld();
+          refreshSurfaces(performance.now(), true);
+          return;
+        }
+      }
+
+      // A fresh load or a page change clears the key, so the network is
+      // seeded again; a resize keeps it, so the same path is drawn again.
+      const restart = layoutKey === "";
+
+      layoutKey = nextKey;
+      fitWidth = viewportWidth;
+      fitHeight = viewportHeight;
+      anchor = { x: centreX, y: centreY };
+      scale = clamp(viewportWidth / 1440, 0.46, 1);
+
+      // The main root may sweep almost to the window edges, never past them.
+      leftLimit = 24;
+      rightLimit = viewportWidth - 24;
+
+      // Every fresh load and every page change seeds a new path, so the
+      // roots never trace the same route twice; a resize of the same page
+      // keeps its seed, so the artwork does not change under the reader.
+      networkSeed = chooseNetworkSeed(networkSeed, restart, Math.random);
+      networkRandom = createRandom(networkSeed);
+
+      // Three main roots leave the logo together: each wanders down the
+      // page on its own semi-random path, so the three never run the same
+      // route and each finds its own panels.
+      trunks = [];
+
+      for (let index = 0; index < MAIN_ROOT_COUNT; index += 1) {
+        // Each main root leaves the logo at its own point and its own
+        // angle, so the three read as three roots under the logo instead
+        // of one thick band.
+        const spread = index - (MAIN_ROOT_COUNT - 1) / 2;
+        const walker = createWalker(centreX + spread * 18, centreY);
+
+        // The origins separate the three, and each root's own target,
+        // radius and drift make it wander like the single root did — no
+        // fan is prescribed, so none of them runs a straight line.
+        walker.heading = (networkRandom() - 0.5) * 0.2;
+        // The drifts start apart too, so the three first curves cannot
+        // cancel their aims into one line; `separateTrunks` then keeps
+        // their first bends apart as they grow.
+        walker.drift =
+          (index - (MAIN_ROOT_COUNT - 1) / 2) * 0.22 +
+          (networkRandom() - 0.5) * 0.12;
+        pickSpineTarget(walker);
+
+        trunks.push({
+          walker,
+          nextSpawn:
+            (150 * scale + networkRandom() * 70) * BRANCH_SPACING_SCALE,
+          spine: {
+            points: [{ x: walker.x, y: walker.y }],
+            widths: [TAPROOT_WIDTH * scale],
+            shades: [Math.floor(networkRandom() * GOLD_SHADE_COUNT)],
+            lengths: [0],
+            length: 0,
+            alpha: 1,
+            fade: 0.02,
+            tested: 0
+          }
+        });
+      }
+
+      roots = trunks.map((trunk) => trunk.spine);
+      grips = [];
+      gripCounts = new Map<string, number>();
+      surfaces = collectSurfaces();
+      growthFront = 0;
+      nextSurfaceRefresh = 0;
+      // The network was seeded again, so the painted window no longer
+      // belongs to it and has to be rebuilt in place.
+      needsPaint = true;
+      windowTop = -1;
+      networkWidth = viewportWidth;
+      networkHeight = viewportHeight;
+      measureWorld();
+
+      growTrunks(anchor.y + SPINE_AHEAD);
+
+      if (growthPreference.matches) {
+        // No motion wanted: show the finished artwork across the whole page,
+        // with every grip already clutching its panel.
+        completeGrowth();
+      }
+    }
+
+    /**
+     * Aim the main root at a fresh point across the window. It usually picks
+     * the far side, so the root sweeps back and forth like one large S, but a
+     * random reach, a random drop and a random turning radius keep every
+     * sweep different from the one before.
+     */
+    function pickSpineTarget(walker: Walker) {
+      const span = Math.max(1, rightLimit - leftLimit);
+      const middle = (leftLimit + rightLimit) / 2;
+      // Usually aim across the window, so the root sweeps from one end to
+      // the other like one large S; now and then it turns early instead.
+      const farSide = walker.x < middle ? 1 : -1;
+      const side = networkRandom() < 0.78 ? farSide : -farSide;
+      const reach = 0.62 + networkRandom() * 0.38;
+      const limb = side > 0 ? rightLimit : leftLimit;
+      const inset = clamp(span * 0.025, 10, 34);
+      const drop = (240 + networkRandom() * 560) * clamp(scale, 0.72, 1.05);
+
+      walker.radius = clamp(span * (0.07 + networkRandom() * 0.09), 90, 200);
+      walker.targetX = clamp(
+        middle + (limb - middle) * reach + (networkRandom() - 0.5) * span * 0.08,
+        leftLimit + inset,
+        rightLimit - inset
+      );
+      walker.targetY = walker.y + drop;
+    }
+
+    /**
+     * Grow every main root together, one step each, until each has
+     * reached the target: the roots are stepped in lockstep so their
+     * first curves can be held apart as they are drawn.
+     */
+    function growTrunks(target: number) {
+      let guard = 0;
+
+      while (
+        trunks.some(
+          (trunk) =>
+            trunk.spine.points[trunk.spine.points.length - 1].y < target
+        ) &&
+        guard < 900
+      ) {
+        guard += 1;
+
+        for (const trunk of trunks) {
+          if (
+            trunk.spine.points[trunk.spine.points.length - 1].y < target
+          ) {
+            extendTrunk(trunk, target, 1);
+          }
+        }
+
+        separateTrunks();
+      }
+    }
+
+    /**
+     * Keep the first curves apart: while a root is still near the logo it
+     * is held `FIRST_CURVE_GAP` away from its neighbours around their
+     * own mean, so no two roots can run nearly the same line through the
+     * first bend. The mean still follows each root's own target, and past
+     * the first curve the roots wander freely again.
+     */
+    function separateTrunks() {
+      const near = trunks.filter(
+        (trunk) => trunk.spine.length <= FIRST_CURVE_LENGTH
+      );
+
+      if (near.length < 2) {
+        return;
+      }
+
+      near.sort((left, right) => left.walker.heading - right.walker.heading);
+
+      const mean =
+        near.reduce((sum, trunk) => sum + trunk.walker.heading, 0) /
+        near.length;
+
+      near.forEach((trunk, index) => {
+        const offset =
+          (index - (near.length - 1) / 2) * FIRST_CURVE_GAP * 1.05;
+
+        trunk.walker.heading = clamp(
+          mean + offset,
+          -MAX_ROOT_ANGLE,
+          MAX_ROOT_ANGLE
+        );
+      });
+    }
+
+    function extendTrunk(trunk: Trunk, target: number, maxSteps = 900) {
+      const { walker } = trunk;
+      const spine = trunk.spine;
+
+      let guard = 0;
+
+      // The target is a depth down the page, so the spine is grown until
+      // its own last point reaches that depth, not until its length (which
+      // runs longer than the page because the root sweeps across it). One
+      // step at a time lets the first curves be held apart as they grow.
+      while (
+        spine.points[spine.points.length - 1].y < target &&
+        guard < maxSteps
+      ) {
+        guard += 1;
+
+        if (walker.y >= walker.targetY) {
+          pickSpineTarget(walker);
+        }
+
+        // Near the window border the root is steered back inward, so a sweep
+        // curls through the corner instead of pressing on the frame.
+        const edgeZone = 100;
+        const wall =
+          walker.x < leftLimit + edgeZone
+            ? (1 - (walker.x - leftLimit) / edgeZone) * 0.85
+            : walker.x > rightLimit - edgeZone
+              ? -(1 - (rightLimit - walker.x) / edgeZone) * 0.85
+              : 0;
+        const desired = desiredHeading(walker, wall);
+
+        // The root feels its way down: a slow, wandering deviation makes it
+        // curl through a bend instead of running straight at its target.
+        walker.drift += (networkRandom() - 0.5) * 0.16;
+        walker.drift = clamp(walker.drift * 0.96, -0.42, 0.42);
+
+        walker.heading = turnHeading(
+          walker.heading,
+          desired,
+          walker.drift,
+          ROOT_STEP / walker.radius
+        );
+
+        const previous = spine.points[spine.points.length - 1];
+        walker.x += Math.sin(walker.heading) * ROOT_STEP;
+        walker.y += Math.cos(walker.heading) * ROOT_STEP;
+
+        // A root never leaves the window: at the border it turns back in, as
+        // though it met the frame of the page.
+        if (walker.x < leftLimit) {
+          // Bounce back inside with a broad inward turn rather than a hard
+          // corner on the border.
+          walker.x = leftLimit;
+          walker.heading = Math.max(
+            walker.heading,
+            0.3,
+            -walker.heading * 0.6
+          );
+          walker.drift = 0;
+        } else if (walker.x > rightLimit) {
+          walker.x = rightLimit;
+          walker.heading = Math.min(
+            walker.heading,
+            -0.3,
+            -walker.heading * 0.6
+          );
+          walker.drift = 0;
+        }
+
+        const length =
+          spine.length +
+          Math.hypot(walker.x - previous.x, walker.y - previous.y);
+
+        spine.points.push({ x: walker.x, y: walker.y });
+        spine.lengths.push(length);
+        spine.widths.push(
+          (TAPROOT_WIDTH -
+            (TAPROOT_WIDTH - 4.2) * (1 - Math.exp(-length / 4200))) *
+            scale
+        );
+        spine.shades.push(spine.shades.length % 2);
+        spine.length = length;
+
+        if (length >= trunk.nextSpawn) {
+          spawnBranch(trunk, spine.points.length - 1);
+          // Three trunks share one page, and the spacing is measured for
+          // two smaller roots where one used to grow, so the page carries
+          // twice the offshoots at a sane density for three trunks.
+          trunk.nextSpawn =
+            length +
+            (170 + networkRandom() * 100) *
+              Math.max(0.8, scale) *
+              (1 + roots.length / 900) *
+              BRANCH_SPACING_SCALE;
+        }
+      }
+    }
+
+    function spawnBranch(trunk: Trunk, index: number) {
+      const spine = trunk.spine;
+
+      if (roots.length >= MAX_ROOT_COUNT) {
+        return;
+      }
+
+      // A branch leaves the main root at a wide angle but soon curls away on
+      // its own; some leave closer to straight down.
+      const spread = networkRandom() < 0.42 ? 0.72 : 1;
+      const point = spine.points[index];
+      // Near a window border the branch is turned toward the window, so it
+      // sweeps down into the page instead of off the edge.
+      const inward =
+        point.x < leftLimit + 140
+          ? 1 - (point.x - leftLimit) / 140
+          : point.x > rightLimit - 140
+            ? -(1 - (rightLimit - point.x) / 140)
+            : 0;
+      const heading = clamp(
+        (downwardNormal(headingAt(spine.points, index)) * spread +
+          (networkRandom() - 0.5) * 0.6) *
+          (1 - Math.abs(inward)) +
+          inward * 0.4,
+        -MAX_ROOT_ANGLE,
+        MAX_ROOT_ANGLE
+      );
+      const startWidth = Math.max(
+        MIN_ROOT_WIDTH,
+        spine.widths[index] * DIVIDE_CUT
+      );
+      const traced = traceRoot(
+        networkRandom,
+        spine.points[index],
+        heading,
+        (230 + networkRandom() * 260) * Math.max(0.72, scale),
+        startWidth,
+        Math.max(MIN_ROOT_WIDTH * 0.7, startWidth * 0.4)
+      );
+      const branch = createRoot(
+        traced.points,
+        traced.widths,
+        traced.shades,
+        0.74,
+        0.6
+      );
+
+      roots.push(branch);
+      divide(branch, 2);
+    }
+
+    function divide(parent: Root, level: number) {
+      if (level > MAX_DIVIDE_LEVEL || roots.length >= MAX_ROOT_COUNT) {
+        return;
+      }
+
+      const fractions = [
+        0.26 + networkRandom() * 0.2,
+        0.58 + networkRandom() * 0.24
+      ];
+
+      for (const fraction of fractions) {
+        if (roots.length >= MAX_ROOT_COUNT) {
+          return;
+        }
+
+        const index = findIndex(parent.lengths, parent.length * fraction);
+        // Each split only trims the root a little, so it can keep dividing
+        // several more times before it becomes too thin to split.
+        const childWidth = parent.widths[index] * DIVIDE_CUT;
+
+        // Once a root is this thin it cannot split again.
+        if (childWidth < MIN_DIVIDE_WIDTH) {
           continue;
         }
-        const progress = Math.min(1, (growthFront - segment.startY) / (segment.endY - segment.startY));
-        const endX = segment.startX + (segment.endX - segment.startX) * progress;
-        const endY = segment.startY + (segment.endY - segment.startY) * progress;
-        context.beginPath();
-        context.moveTo(segment.startX, segment.startY);
-        context.lineTo(endX, endY);
-        context.strokeStyle = ROOT_COLORS[segment.shade];
-        context.globalAlpha = segment.opacity;
-        context.lineWidth = segment.width;
-        context.stroke();
-      }
-      context.globalAlpha = 1;
 
-      if (growthFront < pageHeight + window.innerHeight) {
-        frame = window.requestAnimationFrame(redraw);
+        const heading = clamp(
+          downwardNormal(headingAt(parent.points, index)) +
+            (networkRandom() - 0.5) * 0.7,
+          -MAX_ROOT_ANGLE,
+          MAX_ROOT_ANGLE
+        );
+        const traced = traceRoot(
+          networkRandom,
+          parent.points[index],
+          heading,
+          Math.max(30, parent.length * (0.58 + networkRandom() * 0.16)),
+          childWidth,
+          Math.max(MIN_ROOT_WIDTH * 0.6, childWidth * 0.5)
+        );
+        const child = createRoot(
+          traced.points,
+          traced.widths,
+          traced.shades,
+          Math.max(0.46, 0.64 - (level - 2) * 0.08),
+          0.7 + (level - 2) * 0.08
+        );
+
+        roots.push(child);
+        divide(child, level + 1);
+      }
+    }
+
+    function plantGrips() {
+      for (const root of roots) {
+        crossSegments(root, surfaces, Number.POSITIVE_INFINITY);
+      }
+    }
+
+    function plantGripsAt(
+      point: Point,
+      edge: Edge,
+      surface: Surface,
+      sourceWidth: number
+    ) {
+      if (grips.length >= MAX_GRIPS) {
+        return;
+      }
+
+      if ((gripCounts.get(surface.key) ?? 0) >= MAX_GRIPS_PER_SURFACE) {
+        return;
+      }
+
+      const duplicate = grips.some((grip) => {
+        // Forks start just inside the edge, so only the grips that anchor
+        // a cluster can mark a crossing.
+        if (!grip.main) {
+          return false;
+        }
+
+        const gap = Math.hypot(
+          grip.points[0].x - point.x,
+          grip.points[0].y - point.y
+        );
+
+        // The same crossing can be met again when a moved panel is
+        // crossed again; that must not grow a second grip there.
+        if (gap < 10) {
+          return true;
+        }
+
+        return (
+          grip.surface === surface.key &&
+          grip.edge === edge &&
+          gap < GRIP_MIN_GAP
+        );
+      });
+
+      if (duplicate) {
+        return;
+      }
+
+      // The cluster is seeded by its panel, its edge and its place on that
+      // edge, not by the order it happens to be planted in or where on the
+      // page the panel sits, so a shifted or reflowed panel gets exactly
+      // the same little roots again instead of fresh curls.
+      const slot = gripCounts.get(surface.key) ?? 0;
+      const crossingRandom = createRandom(gripSeed(surface.key, edge, slot));
+      const grip = buildGrip(
+        crossingRandom,
+        point,
+        edge,
+        surface.key,
+        scale,
+        sourceWidth
+      );
+      const cluster = [grip, ...spawnGripTwigs(crossingRandom, grip, 0)];
+
+      for (const member of cluster) {
+        if (grips.length >= MAX_GRIPS) {
+          break;
+        }
+
+        grips.push(member);
+      }
+
+      gripCounts.set(surface.key, (gripCounts.get(surface.key) ?? 0) + 1);
+    }
+
+    function testSegment(root: Root, index: number, targets: Surface[]) {
+      const from = root.points[index];
+      const to = root.points[index + 1];
+      const sourceWidth = (root.widths[index] + root.widths[index + 1]) / 2;
+      const minX = Math.min(from.x, to.x);
+      const maxX = Math.max(from.x, to.x);
+      const minY = Math.min(from.y, to.y);
+      const maxY = Math.max(from.y, to.y);
+
+      for (const surface of targets) {
+        if (
+          maxX < surface.left - 1 ||
+          minX > surface.right + 1 ||
+          maxY < surface.top - 1 ||
+          minY > surface.bottom + 1
+        ) {
+          continue;
+        }
+
+        const edges: Array<{
+          edge: Edge;
+          x1: number;
+          y1: number;
+          x2: number;
+          y2: number;
+        }> = [
+          {
+            edge: "top",
+            x1: surface.left,
+            y1: surface.top,
+            x2: surface.right,
+            y2: surface.top
+          },
+          {
+            edge: "bottom",
+            x1: surface.left,
+            y1: surface.bottom,
+            x2: surface.right,
+            y2: surface.bottom
+          },
+          {
+            edge: "left",
+            x1: surface.left,
+            y1: surface.top,
+            x2: surface.left,
+            y2: surface.bottom
+          },
+          {
+            edge: "right",
+            x1: surface.right,
+            y1: surface.top,
+            x2: surface.right,
+            y2: surface.bottom
+          }
+        ];
+
+        for (const crossing of edges) {
+          const time = crossingTime(
+            from.x,
+            from.y,
+            to.x,
+            to.y,
+            crossing.x1,
+            crossing.y1,
+            crossing.x2,
+            crossing.y2
+          );
+
+          if (time === null) {
+            continue;
+          }
+
+          plantGripsAt(
+            {
+              x: from.x + (to.x - from.x) * time,
+              y: from.y + (to.y - from.y) * time
+            },
+            crossing.edge,
+            surface,
+            sourceWidth
+          );
+        }
+      }
+    }
+
+    /**
+     * Cross the grown part of a root with some panels, from `from` (the
+     * growth cursor by default) up to `reveal`, so a grip can only be
+     * planted where the root itself has reached.
+     */
+    function crossSegments(
+      root: Root,
+      targets: Surface[],
+      reveal: number,
+      from?: number
+    ) {
+      const start = from ?? root.tested;
+      let index = start;
+
+      while (
+        index < root.points.length - 1 &&
+        root.lengths[index + 1] <= reveal
+      ) {
+        testSegment(root, index, targets);
+        index += 1;
+      }
+
+      if (from === undefined) {
+        root.tested = index;
+      }
+    }
+
+    function advanceGrowth(delta: number) {
+      const viewport = document.documentElement.clientHeight;
+      const visibleBottom = window.scrollY + viewport;
+      const before = growthFront;
+
+      // The front is measured down the page from under the logo, so the
+      // depth it may reach is the part of the page the reader can see: it
+      // pauses at the bottom of the viewport and resumes on the next
+      // scroll, and on a page with an end it stops at that end.
+      growthFront = advanceFront(
+        growthFront,
+        delta,
+        ROOT_GROWTH_RATE,
+        visibleBottom - anchor.y,
+        docBottom > 0 ? docBottom - anchor.y : visibleBottom - anchor.y
+      );
+
+      // The reader can scroll faster than the clock. The part of the page
+      // they have already scrolled past is shown at once, so the root never
+      // ends above the viewport and then grows back in under them; the
+      // constant speed still governs the growth below the reader.
+      growthFront = Math.max(growthFront, window.scrollY - anchor.y);
+
+      for (const root of roots) {
+        crossSegments(
+          root,
+          surfaces,
+          revealedLength(root.points, root.lengths, anchor.y + growthFront)
+        );
+      }
+
+      // Keep every main root generated just ahead of the tip, so growth can
+      // keep running at the same steady pace as the reader scrolls on.
+      const ahead =
+        anchor.y + growthFront + Math.max(SPINE_AHEAD, networkHeight * 2.4);
+
+      growTrunks(ahead);
+
+      return growthFront > before;
+    }
+
+    function advanceGrips(delta: number) {
+      let growing = false;
+
+      for (const grip of grips) {
+        if (grip.grow < grip.length) {
+          grip.grow = Math.min(grip.length, grip.grow + delta * grip.rate);
+          growing = true;
+        }
+      }
+
+      return growing;
+    }
+
+    function refreshSurfaces(timestamp: number, force = false) {
+      if (!force && timestamp < nextSurfaceRefresh) {
+        return;
+      }
+
+      nextSurfaceRefresh = timestamp + SURFACE_REFRESH_MS;
+
+      const all = collectSurfaces(Number.POSITIVE_INFINITY);
+      const next = all.slice(0, MAX_SURFACES);
+      // A panel that was moved (a scrollbar appeared, the feed was sorted)
+      // keeps its identity and its little roots, carried with it by its own
+      // shift; a panel that only changed shape (a line of text wrapping, a
+      // card growing) has them planted again where the root now crosses it.
+      const { added, shifted } = surfaceChanges(surfaces, next);
+      const shiftedBy = new Map(shifted.map((surface) => [surface.key, surface]));
+      const previousBy = new Map(
+        surfaces.map((surface) => [surface.key, surface])
+      );
+
+      surfaces = next;
+
+      // Grips on panels that are no longer in the document would otherwise
+      // stay painted over the page, so they are dropped with their panels.
+      // The list of panels is capped, though: a panel further down the page
+      // can push a smaller panel out of the list without the panel itself
+      // leaving the page, so the grips are checked against every panel on
+      // the page, not only the ones the list keeps.
+      const live = new Set(all.map((surface) => surface.key));
+
+      // A moved panel's little roots are carried along with it by their
+      // own shift, so they never vanish and grow back. A panel that only
+      // changed shape has them planted again on the crossings along its
+      // new edges, where the root now crosses it.
+      const resized = new Set<string>();
+
+      if (shifted.length > 0) {
+        for (const grip of grips) {
+          const moved = shiftedBy.get(grip.surface);
+          const before = previousBy.get(grip.surface);
+
+          if (!moved || !before) {
+            continue;
+          }
+
+          const { dx, dy } = shiftDelta(before, moved);
+
+          if (dx === 0 && dy === 0) {
+            resized.add(grip.surface);
+          } else {
+            translateGrip(grip, dx, dy);
+          }
+        }
+      }
+
+      const dropped = grips.filter(
+        (grip) => !live.has(grip.surface) || resized.has(grip.surface)
+      );
+
+      if (dropped.length > 0) {
+        const stale = new Set(dropped);
+
+        grips = grips.filter((grip) => !stale.has(grip));
+        gripCounts = new Map<string, number>();
+
+        for (const grip of grips) {
+          if (grip.main) {
+            gripCounts.set(
+              grip.surface,
+              (gripCounts.get(grip.surface) ?? 0) + 1
+            );
+          }
+        }
+
+        needsPaint = true;
+        schedule();
+      }
+
+      if ((added.length === 0 && resized.size === 0) || trunks.length === 0) {
+        return;
+      }
+
+      // Panels that arrived after the roots had already passed still get
+      // gripped, so freshly loaded cards are anchored too, and a panel that
+      // only changed shape is gripped again where the root now crosses it.
+      const replant = [
+        ...added,
+        ...shifted.filter((surface) => resized.has(surface.key)),
+      ];
+
+      // A panel that changed shape has its little roots shown on their new
+      // crossings at once, instead of being painted growing in again.
+      for (const grip of grips) {
+        if (resized.has(grip.surface)) {
+          grip.grow = grip.length;
+        }
+      }
+
+      for (const root of roots) {
+        const reveal = revealedLength(
+          root.points,
+          root.lengths,
+          anchor.y + growthFront
+        );
+
+        if (reveal <= 0) {
+          continue;
+        }
+
+        crossSegments(root, replant, reveal, 0);
+      }
+
+      if (growthPreference.matches) {
+        // Without a growth clock the new grips are shown at once.
+        for (const grip of grips) {
+          grip.grow = grip.length;
+        }
+      }
+
+      // The new grips have to be painted even while the growth is paused.
+      needsPaint = true;
+      schedule();
+    }
+
+    /**
+     * A new page has its own panels and its own root, so the network is
+     * seeded again and the roots regrow from under the logo, exactly as on
+     * a fresh load, instead of the previous page's root standing already
+     * grown over the new page.
+     */
+    function restartNetwork() {
+      // The logo and the viewport are the same on the new page, so
+      // startNetwork would treat the layout as unchanged and only pick up
+      // the new panels; clearing the key seeds the network again.
+      layoutKey = "";
+      startNetwork();
+      // Without a running clock (reduced motion) nothing else would paint
+      // the new page, so the restart paints the new root itself.
+      needsPaint = true;
+      schedule();
+    }
+
+    restartRef.current = restartNetwork;
+
+    // The artwork can be measured by hand from the browser's console, so a
+    // hole in it can be told from a painted window that has merely moved.
+    window.__nativProbe = () => ({
+      windowTop,
+      windowHeight,
+      growthFront,
+      docBottom,
+      trunks: trunks.length,
+      roots: roots.length,
+      grips: grips.length,
+      rootInk: canvasRows(rootCanvas, rootContext),
+      gripInk: canvasRows(gripsLayer, gripContext)
+    });
+
+    function prepareLayer(
+      element: HTMLCanvasElement,
+      drawingContext: CanvasRenderingContext2D,
+      width: number,
+      height: number,
+      pixelRatio: number,
+      top: number
+    ) {
+      const canvasWidth = Math.max(1, Math.round(width * pixelRatio));
+      const canvasHeight = Math.max(1, Math.round(height * pixelRatio));
+
+      if (element.width !== canvasWidth || element.height !== canvasHeight) {
+        element.width = canvasWidth;
+        element.height = canvasHeight;
+      }
+
+      element.style.width = `${width}px`;
+      element.style.height = `${height}px`;
+      element.style.top = `${top}px`;
+
+      // Paint in the page's own coordinates, so the canvas can move to any
+      // window on the page without rebuilding the artwork twice.
+      drawingContext.setTransform(
+        pixelRatio,
+        0,
+        0,
+        pixelRatio,
+        0,
+        -top * pixelRatio
+      );
+      drawingContext.lineCap = "round";
+      drawingContext.lineJoin = "round";
+    }
+
+    function draw(known?: ArtworkWindow) {
+      let width = document.documentElement.clientWidth;
+      let height = document.documentElement.clientHeight;
+      let fallback = known;
+
+      if (trunks.length > 0 && (width !== networkWidth || height !== networkHeight)) {
+        // A scrollbar appeared without a resize event: the page box moved
+        // by a few pixels, so the new size is taken and the page measured
+        // again, but the roots are not rebuilt — a scrollbar must never
+        // pull the artwork back to the logo and grow it again.
+        width = document.documentElement.clientWidth;
+        height = document.documentElement.clientHeight;
+        networkWidth = width;
+        networkHeight = height;
+        measureWorld();
+        // The network kept its path, so the caller's window is stale.
+        fallback = undefined;
+      }
+
+      if (docBottom <= 0) {
+        measureWorld();
+        fallback = undefined;
+      }
+
+      // The canvas is a window on the page, so inside it the browser
+      // scrolls it natively, at exactly the page's speed. The window only
+      // moves when the viewport nears one of its edges, and because its
+      // bottom follows the page's, the artwork never ends at a fixed depth.
+      // The growth loop has just computed the same window, so it reuses it.
+      const view =
+        fallback ??
+        artworkWindow(
+          window.scrollY,
+          height,
+          docBottom,
+          windowTop,
+          windowHeightBudget(width)
+        );
+      // A very large display lowers the paint ratio instead of growing the
+      // bitmap, so the canvases stay near their pixel budget.
+      const pixelRatio = artworkRatio(
+        width,
+        view.height,
+        window.devicePixelRatio
+      );
+
+      windowTop = view.top;
+
+      const widthChanged = width !== windowWidth;
+      const heightChanged = view.height !== windowHeight;
+      windowWidth = width;
+      windowHeight = view.height;
+
+      // While the roots grow, the picture changes every frame anyway. A still
+      // picture is only repainted when its window has to move.
+      if (
+        growthPreference.matches &&
+        !needsPaint &&
+        !widthChanged &&
+        !heightChanged &&
+        !view.moved
+      ) {
+        return;
+      }
+      needsPaint = false;
+
+      prepareLayer(
+        rootCanvas,
+        rootContext,
+        width,
+        windowHeight,
+        pixelRatio,
+        windowTop
+      );
+      prepareLayer(
+        gripsLayer,
+        gripContext,
+        width,
+        windowHeight,
+        pixelRatio,
+        windowTop
+      );
+
+      if (roots.length === 0) {
+        rootContext.clearRect(0, windowTop, width, windowHeight);
+        gripContext.clearRect(0, windowTop, width, windowHeight);
+        return;
+      }
+
+      const palette =
+        GOLD_PALETTES[
+          document.documentElement.dataset.theme === "light" ? "light" : "dark"
+        ];
+      // The whole window is cleared and rebuilt each frame. Its edges sit a
+      // screen away from the viewport, except where the page itself ends, so
+      // the window can slide down the page as the reader scrolls.
+      const top = windowTop;
+      const bottom = windowTop + windowHeight;
+
+      // The three main roots, which alone are never limited at the top.
+      const mains = new Set(trunks.map((trunk) => trunk.spine));
+
+      rootContext.clearRect(0, windowTop, width, windowHeight);
+      gripContext.clearRect(0, windowTop, width, windowHeight);
+
+      // The crown is drawn whenever its glow reaches into the painted
+      // window, so the root's base is never cut off at the window's top.
+      if (
+        anchor.y + CROWN_RADIUS >= windowTop &&
+        anchor.y - CROWN_RADIUS <= windowTop + windowHeight
+      ) {
+        // The base is shown at full strength on the first paint, so the
+        // crown never fades in under the reader as a patch of the root
+        // changes by itself.
+        drawCrown(rootContext, anchor.x, anchor.y, palette, 1);
+      }
+
+      for (const root of roots) {
+        // Only the three main roots are unbounded at the top: a main
+        // root must never lose a visible part near the top of the view
+        // (the disappearing-root fix), while a smaller root that has
+        // already grown past the window's top is not painted at all —
+        // with twice as many offshoots that saves the fill without
+        // changing the picture.
+        const rootTop = mains.has(root)
+          ? Number.NEGATIVE_INFINITY
+          : top;
+
+        drawRevealedPath(
+          rootContext,
+          root.points,
+          root.widths,
+          root.shades,
+          root.lengths,
+          revealedLength(root.points, root.lengths, anchor.y + growthFront),
+          root.alpha,
+          root.fade,
+          palette,
+          rootTop,
+          bottom
+        );
+      }
+
+      for (const grip of grips) {
+        // Forks curl back over their edge, so their points are not sorted
+        // and cannot be windowed by y like a root; instead they are skipped
+        // when their whole curl lies outside the painted window.
+        if (grip.bottom < top || grip.top > bottom) {
+          continue;
+        }
+
+        drawRevealedPath(
+          gripContext,
+          grip.points,
+          grip.widths,
+          grip.shades,
+          grip.lengths,
+          grip.grow,
+          grip.alpha,
+          grip.fade,
+          palette,
+          Number.NEGATIVE_INFINITY,
+          Number.POSITIVE_INFINITY
+        );
+      }
+
+      rootContext.globalAlpha = 1;
+      gripContext.globalAlpha = 1;
+    }
+
+    function animate(timestamp: number) {
+      frame = 0;
+
+      if (needsMeasure) {
+        needsMeasure = false;
+        startNetwork();
+      }
+
+      const elapsed = lastFrame
+        ? Math.min((timestamp - lastFrame) / 1000, 0.1)
+        : 0;
+      lastFrame = timestamp;
+
+      refreshSurfaces(timestamp);
+
+      let changed = needsPaint;
+      let view: ArtworkWindow | undefined;
+
+      if (!growthPreference.matches) {
+        // One steady clock, at the same speed however the reader scrolls:
+        // the roots grow on at the same pace, and only into the page the
+        // reader can see, instead of jumping ahead of the viewport.
+        const grew = advanceGrowth(elapsed);
+        const gripGrew = advanceGrips(elapsed);
+        const next = artworkWindow(
+          window.scrollY,
+          document.documentElement.clientHeight,
+          docBottom,
+          windowTop,
+          windowHeightBudget(document.documentElement.clientWidth)
+        );
+
+        // A scroll also has to move the window, even when the growth is
+        // paused, or the page above the window would be left unpainted.
+        view = next;
+        changed = grew || gripGrew || needsPaint || next.moved;
+      }
+
+      // A root paused at the bottom of the viewport no longer changes
+      // anything, so the frame is skipped instead of repainting the whole
+      // window until the reader scrolls on.
+      if (changed) {
+        draw(view);
+      }
+
+      if (!growthPreference.matches) {
+        // The root grows on until it reaches the bottom of the viewport (or
+        // the end of the page) and pauses there; painting is windowed to a
+        // few screens, so this stays cheap either way.
+        frame = window.requestAnimationFrame(animate);
       } else {
         lastFrame = 0;
       }
     }
 
-    function scheduleRedraw() {
+    function schedule() {
       if (!frame) {
-        frame = window.requestAnimationFrame(redraw);
+        frame = window.requestAnimationFrame(animate);
       }
     }
 
-    const resizeObserver = new ResizeObserver(scheduleRedraw);
+    function handleLayoutChange() {
+      needsMeasure = true;
+      schedule();
+    }
+
+    function handleThemeChange() {
+      // Every root changes colour, so the whole window is repainted.
+      needsPaint = true;
+      schedule();
+    }
+
+    function handleScroll() {
+      // Move and repaint the window inside the scroll event itself, before
+      // the browser paints this frame, so the browser's own scrolling can
+      // never show a part of the page the window has not covered yet. While
+      // the growth loop is running its next frame moves and paints the
+      // window anyway.
+      if (!frame) {
+        draw();
+      }
+    }
+
+    function handleMotionPreference() {
+      if (growthPreference.matches) {
+        completeGrowth();
+      }
+
+      // The growth clock stopped or started, so the already revealed roots
+      // have to be repainted on their new setting.
+      needsPaint = true;
+      schedule();
+    }
+
+    const resizeObserver = new ResizeObserver(handleLayoutChange);
     resizeObserver.observe(document.documentElement);
     resizeObserver.observe(document.body);
-    const logo = document.querySelector(".nativ-logo-mark");
-    if (logo) {
-      resizeObserver.observe(logo);
+
+    const themeObserver = new MutationObserver(handleThemeChange);
+    themeObserver.observe(document.documentElement, {
+      attributeFilter: ["data-theme"]
+    });
+
+    window.addEventListener("resize", handleLayoutChange);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    growthPreference.addEventListener("change", handleMotionPreference);
+
+    startNetwork();
+
+    if (!growthPreference.matches) {
+      // A small head start means the root is already peeking out from beneath
+      // the nav bar on the first paint, before any animation frame runs.
+      advanceGrowth(0.3);
+      advanceGrips(0.3);
     }
-    window.addEventListener("resize", scheduleRedraw);
-    window.addEventListener("scroll", scheduleRedraw, { passive: true });
-    scheduleRedraw();
+
+    // Paint once immediately so the artwork exists even before the first
+    // animation frame (a hidden or throttled tab would otherwise stay blank).
+    draw();
+    schedule();
 
     return () => {
       resizeObserver.disconnect();
-      window.removeEventListener("resize", scheduleRedraw);
-      window.removeEventListener("scroll", scheduleRedraw);
+      themeObserver.disconnect();
+      restartRef.current = null;
+      window.__nativProbe = undefined;
+      window.removeEventListener("resize", handleLayoutChange);
+      window.removeEventListener("scroll", handleScroll);
+      growthPreference.removeEventListener("change", handleMotionPreference);
+
       if (frame) {
         window.cancelAnimationFrame(frame);
       }
     };
   }, []);
 
-  return <canvas ref={canvasRef} className="root-background" aria-hidden="true" />;
+  return (
+    <>
+      <canvas ref={canvasRef} className="root-background" aria-hidden="true" />
+      <canvas ref={gripsRef} className="root-grips" aria-hidden="true" />
+    </>
+  );
 }

@@ -85,6 +85,10 @@ html {
 
 body {
   min-height: 100vh;
+  /* The shell's space above and below belongs to the body itself. A margin
+     on the shell would collapse out through the body, leaving the scrollable
+     page a strip longer than the body, where the artwork cannot reach. */
+  padding: 32px 0;
   color: var(--text);
   background:
     radial-gradient(circle at 18% -10%, rgba(17, 139, 136, 0.22), transparent 28%),
@@ -107,14 +111,26 @@ textarea {
   position: relative;
   z-index: 1;
   width: min(1400px, calc(100vw - 32px));
-  margin: 32px auto;
+  margin: 0 auto;
+}
+
+/* The artwork canvases are a window on the document, so the browser scrolls
+   them natively, at the page's own speed. */
+.root-background,
+.root-grips {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
 }
 
 .root-background {
-  position: fixed;
   z-index: 0;
-  inset: 0;
-  pointer-events: none;
+}
+
+/* Grips sit in front of the panels they curl over. */
+.root-grips {
+  z-index: 2;
 }
 
 .topbar {
