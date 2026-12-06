@@ -273,7 +273,11 @@ export function ProfileSpace({
   developerCosmeticsPreview: boolean;
   initialViewedAccountId?: string;
 }) {
-  const { nameColor: sharedNameColor, setNameColor: setSharedNameColor } = useProfileAppearance();
+  const {
+    nameColor: sharedNameColor,
+    setNameColor: setSharedNameColor,
+    setDisplayName: setSharedDisplayName
+  } = useProfileAppearance();
   const [viewedAccountId, setViewedAccountId] = useState(initialViewedAccountId ?? owner.id);
   const [followerCountExpanded, setFollowerCountExpanded] = useState(false);
   const [isCustomizing, setIsCustomizing] = useState(false);
@@ -616,6 +620,13 @@ export function ProfileSpace({
     }
   }, [isCustomizing]);
 
+  // Keep the header in step with a saved profile edit (owner only).
+  useEffect(() => {
+    if (isOwner) {
+      setSharedDisplayName(profileEdit.saved.displayName);
+    }
+  }, [isOwner, profileEdit.saved.displayName, setSharedDisplayName]);
+
   useEffect(() => {
     if (!activeBadgeSlug) {
       return;
@@ -655,7 +666,7 @@ export function ProfileSpace({
   }, [activeBadgeSlug]);
 
   return (
-    <main className="profile-page">
+    <div className="profile-page">
       <div className="profile-view-switcher" aria-label="Prototype profile states">
         <span>Viewing</span>
         <button className={isOwner ? "active" : ""} type="button" onClick={() => setViewedAccountId(owner.id)}>My profile</button>
@@ -1098,6 +1109,6 @@ export function ProfileSpace({
           </section>
         ) : null}
       </section>
-    </main>
+    </div>
   );
 }

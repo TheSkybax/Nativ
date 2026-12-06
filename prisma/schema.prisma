@@ -2,31 +2,11 @@ generator client {
   provider = "prisma-client-js"
 }
 
+// SQLite does not support Prisma enums, so verification and visibility are
+// stored as strings; the TypeScript unions keep the allowed values.
 datasource db {
   provider = "sqlite"
-}
-
-enum VerificationStatus {
-  UNVERIFIED
-  PENDING
-  VERIFIED
-  FAILED
-}
-
-enum VisibilityLevel {
-  EVERYONE
-  VERIFIED_ONLY
-  FOLLOWERS
-  VERIFIED_FOLLOWERS
-  PRIVATE
-}
-
-enum InteractionSetting {
-  EVERYONE
-  VERIFIED_ONLY
-  FOLLOWERS
-  VERIFIED_FOLLOWERS
-  DISABLED
+  url      = "file:./dev.db"
 }
 
 model User {
@@ -35,7 +15,7 @@ model User {
   passwordHash    String
   username        String    @unique
   verified        Boolean   @default(false)
-  verificationStatus VerificationStatus @default(UNVERIFIED)
+  verificationStatus String    @default("UNVERIFIED")
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   profile         Profile?
@@ -91,7 +71,7 @@ model Post {
   authorId    String
   author      User            @relation(fields: [authorId], references: [id])
   body        String
-  visibility  VisibilityLevel @default(EVERYONE)
+  visibility  String          @default("EVERYONE")
   isAd        Boolean         @default(false)
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt

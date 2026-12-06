@@ -75,7 +75,7 @@ export function FeedPostCard({
   viewerId?: string;
   viewerVerificationType?: VerificationSealVariant;
 }) {
-  const { nameColor } = useProfileAppearance();
+  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
   const { resolvePost, isDeleted, updatePost, deletePost } = usePostMutations();
   const currentPost = resolvePost(post);
   const [liked, setLiked] = useState(false);
@@ -96,6 +96,12 @@ export function FeedPostCard({
     return null;
   }
 
+  // A repost references the original post, so it cannot outlive it: hide the
+  // repost instead of leaving an empty shell where the original used to be.
+  if (currentPost.originalPost && isDeleted(currentPost.originalPost.id)) {
+    return null;
+  }
+
   function startEditing() {
     setDraftText(currentPost.text ?? "");
     setDraftTags((currentPost.tags ?? []).join(", "));
@@ -105,9 +111,14 @@ export function FeedPostCard({
   }
 
   function savePost() {
+    const text = draftText.trim();
+    if (!text) {
+      return;
+    }
+
     const tags = [...new Set(draftTags.split(",").map((tag) => tag.trim().replace(/^#/, "")).filter(Boolean))];
     updatePost(currentPost.id, {
-      text: draftText.trim(),
+      text,
       tags,
       visibility: draftVisibility
     });
@@ -126,12 +137,13 @@ export function FeedPostCard({
 
   function submitComment() {
     if (!comment.trim()) return;
+    const commenterName = profileDisplayName ?? "You";
     setComments((current) => [...current, {
       id: `comment-${Date.now()}`,
       userId: viewerId ?? "user-1",
-      displayName: "Calvin M.",
-      username: "calvinm",
-      avatar: "CM",
+      displayName: commenterName,
+      username: "you",
+      avatar: commenterName.slice(0, 2).toUpperCase(),
       text: comment.trim(),
       verified: true,
       verificationType: viewerVerificationType
@@ -266,7 +278,7 @@ export function FeedPostCard({
             </select>
           </label>
           <div className="post-owner-actions">
-            <button type="button" onClick={savePost}>Save changes</button>
+            <button type="button" onClick={savePost} disabled={!draftText.trim()}>Save changes</button>
             <button type="button" onClick={() => setEditing(false)}>Cancel</button>
           </div>
         </div>

@@ -1,18 +1,22 @@
 export const dynamic = "force-static";
 
 import { NextResponse } from "next/server";
-import { getDailyPrompt, getPromptAchievement, recordPromptParticipation } from "@/lib/daily-prompt";
+import { getCurrentDailyPrompt, getPromptAchievement, recordPromptParticipation } from "@/lib/daily-prompt";
 
 export async function GET() {
-  const date = new Date("2026-08-18T12:00:00Z");
+  // Use the same prompt as the page, so the API and the UI cannot disagree.
+  const prompt = getCurrentDailyPrompt();
   const history = [
     { userId: "user-1", date: "2026-08-10" },
     { userId: "user-1", date: "2026-08-18" }
   ];
 
+  // Judge the achievement on the participation that includes today's answer.
+  const participation = recordPromptParticipation(history, "user-1", prompt.date);
+
   return NextResponse.json({
-    prompt: getDailyPrompt(date),
-    participation: recordPromptParticipation(history, "user-1", "2026-08-18"),
-    achievement: getPromptAchievement(history)
+    prompt,
+    participation,
+    achievement: getPromptAchievement(participation, "user-1")
   });
 }

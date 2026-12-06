@@ -32,10 +32,21 @@ describe("phase 3 communities", () => {
     ).toBe(true);
 
     expect(
-      canModerateCommunity("user-1", { "c-1": "moderator" })
+      canModerateCommunity("user-1", { "user-1": "moderator" })
     ).toBe(true);
     expect(
-      canModerateCommunity("user-2", { "c-1": "member" })
+      canModerateCommunity("user-2", { "user-2": "member" })
+    ).toBe(false);
+  });
+
+  it("never borrows another member's role", () => {
+    expect(canModerateCommunity("user-99", { "user-1": "moderator" })).toBe(false);
+    expect(
+      canJoinCommunity(
+        { id: "user-99", verified: true },
+        { ...community, visibility: "restricted" },
+        { "user-1": "moderator" }
+      )
     ).toBe(false);
   });
 
@@ -70,7 +81,7 @@ describe("phase 3 communities", () => {
       canPostToCommunity(
         { id: "user-1", verified: true },
         community,
-        { "c-1": "moderator" }
+        { "user-1": "moderator" }
       )
     ).toBe(true);
 
@@ -78,7 +89,7 @@ describe("phase 3 communities", () => {
       canPostToCommunity(
         { id: "user-2", verified: false },
         community,
-        { "c-1": "member" }
+        { "user-2": "member" }
       )
     ).toBe(true);
 
@@ -91,7 +102,7 @@ describe("phase 3 communities", () => {
       canPostToCommunity(
         { id: "new-user", verified: false },
         restrictedCommunity,
-        { "c-1": "member" }
+        { "new-user": "member" }
       )
     ).toBe(true);
 

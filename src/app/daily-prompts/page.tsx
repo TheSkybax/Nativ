@@ -10,9 +10,9 @@ export default function DailyPromptPage() {
   return (
     <AppShell viewer={{ id: "user-1", username: "calvinm", displayName: "Calvin M.", verified: true, badge: getDemoPrimaryBadge("user-1") }}>
       <PageAdRails>
-        <main className="prompt-page">
+        <div className="prompt-page">
           <PromptExperience prompt={prompt} />
-        </main>
+        </div>
       </PageAdRails>
     </AppShell>
   );

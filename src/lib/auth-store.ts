@@ -31,7 +31,8 @@ export async function registerUser(input: {
 }) {
   const username = input.username.trim();
   const email = input.email.trim().toLowerCase();
-  const password = input.password.trim();
+  // Passwords are used exactly as typed; trimming would silently change them.
+  const password = input.password;
 
   if (!username || !email || !password) {
     throw new Error("Username, email, and password are required.");
@@ -43,6 +44,10 @@ export async function registerUser(input: {
 
   if (userStore.has(username.toLowerCase())) {
     throw new Error("That username is already taken.");
+  }
+
+  if ([...userStore.values()].some((user) => user.email === email)) {
+    throw new Error("That email is already in use.");
   }
 
   const passwordHash = await hash(password, 12);
@@ -66,7 +71,7 @@ export async function authenticateUser(input: {
   password: string;
 }) {
   const username = input.username.trim().toLowerCase();
-  const password = input.password.trim();
+  const password = input.password;
 
   const user = userStore.get(username);
   if (!user) {

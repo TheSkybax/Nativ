@@ -54,11 +54,15 @@ export function canAccessProfile(
   return !isBlockedPair(viewerId, targetId, blocks);
 }
 
+// The followers settings mean only people who follow the target may interact,
+// so they need the target's follower ids. Without them the setting fails
+// closed: an unknown follower must never be treated as one.
 export function canInteractWithUser(
   viewer: Viewer,
   target: Viewer,
   setting: InteractionSetting,
-  blocks: Set<string>
+  blocks: Set<string>,
+  options: { targetFollowers?: ReadonlySet<string> } = {}
 ) {
   if (viewer.id === target.id) {
     return true;
@@ -68,15 +72,17 @@ export function canInteractWithUser(
     return false;
   }
 
+  const isTargetFollower = options.targetFollowers?.has(viewer.id) === true;
+
   switch (setting) {
     case "everyone":
       return true;
     case "verified-only":
       return viewer.verified;
     case "followers":
-      return true;
+      return isTargetFollower;
     case "verified-followers":
-      return viewer.verified;
+      return viewer.verified && isTargetFollower;
     case "disabled":
       return false;
     default:
@@ -175,7 +181,8 @@ export function getChronologicalFollowingFeed(
           return false;
       }
     })
+    // Newest first, matching the following feed and the post list rule above.
     .sort(
-      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
 }

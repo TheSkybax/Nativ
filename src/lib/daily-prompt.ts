@@ -118,9 +118,13 @@ export function hasPromptParticipation(
 }
 
 export function getPromptAchievement(
-  history: PromptParticipation[]
+  history: PromptParticipation[],
+  userId?: string
 ): PromptAchievement | null {
-  const total = new Set(history.map((entry) => `${entry.userId}:${entry.date}`)).size;
+  const participation = userId
+    ? history.filter((entry) => entry.userId === userId)
+    : history;
+  const total = new Set(participation.map((entry) => entry.date)).size;
 
   if (total >= 3) {
     return {

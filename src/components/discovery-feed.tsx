@@ -15,11 +15,12 @@ export function DiscoveryFeed({
 }) {
   const [visibleCount, setVisibleCount] = useState(3);
   const loadMoreRef = useRef<HTMLDivElement>(null);
-  const visiblePosts = Array.from({ length: visibleCount }, (_, index) => posts[index % posts.length]);
+  const hasMore = visibleCount < posts.length;
+  const visiblePosts = posts.slice(0, Math.min(visibleCount, posts.length));
 
   useEffect(() => {
     const target = loadMoreRef.current;
-    if (!target) {
+    if (!target || !hasMore) {
       return;
     }
 
@@ -34,7 +35,7 @@ export function DiscoveryFeed({
 
     observer.observe(target);
     return () => observer.disconnect();
-  }, []);
+  }, [hasMore]);
 
   if (posts.length === 0) {
     return <div className="empty-state">No recommendations yet.</div>;
@@ -51,9 +52,13 @@ export function DiscoveryFeed({
           viewerVerificationType={viewerVerificationType}
         />
       ))}
-      <div ref={loadMoreRef} className="load-more-status" aria-live="polite">
-        Loading more recommendations...
-      </div>
+      {hasMore ? (
+        <div ref={loadMoreRef} className="load-more-status" aria-live="polite">
+          Loading more recommendations...
+        </div>
+      ) : (
+        <p className="load-more-status" role="status">You&apos;re all caught up.</p>
+      )}
     </div>
   );
 }

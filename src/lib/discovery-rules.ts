@@ -12,6 +12,13 @@ export type DiscoveryPost = {
   isAd?: boolean;
   text?: string;
   tags?: ReadonlyArray<string>;
+  author?: {
+    displayName?: string;
+    username?: string;
+    verified?: boolean;
+    verificationType?: "founder" | "standard" | "creator";
+    avatar?: string;
+  };
 };
 
 export type RankedDiscoveryPost = DiscoveryPost & {

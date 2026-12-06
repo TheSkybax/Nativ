@@ -47,6 +47,63 @@ describe("social access rules", () => {
     ).toBe(true);
   });
 
+  it("requires a follower relationship for followers-only interactions", () => {
+    const targetFollowers = new Set(["follower-1"]);
+
+    expect(
+      canInteractWithUser(
+        { id: "follower-1", verified: false },
+        { id: "target-1", verified: true },
+        "followers",
+        new Set(),
+        { targetFollowers }
+      )
+    ).toBe(true);
+
+    expect(
+      canInteractWithUser(
+        { id: "stranger-1", verified: false },
+        { id: "target-1", verified: true },
+        "followers",
+        new Set(),
+        { targetFollowers }
+      )
+    ).toBe(false);
+
+    expect(
+      canInteractWithUser(
+        { id: "stranger-1", verified: true },
+        { id: "target-1", verified: true },
+        "followers",
+        new Set()
+      )
+    ).toBe(false);
+  });
+
+  it("requires both verification and following for verified-followers", () => {
+    const targetFollowers = new Set(["follower-1"]);
+
+    expect(
+      canInteractWithUser(
+        { id: "follower-1", verified: true },
+        { id: "target-1", verified: true },
+        "verified-followers",
+        new Set(),
+        { targetFollowers }
+      )
+    ).toBe(true);
+
+    expect(
+      canInteractWithUser(
+        { id: "follower-1", verified: false },
+        { id: "target-1", verified: true },
+        "verified-followers",
+        new Set(),
+        { targetFollowers }
+      )
+    ).toBe(false);
+  });
+
   it("filters posts by visibility and block states", () => {
     const posts = [
       {
@@ -114,6 +171,6 @@ describe("social access rules", () => {
       showVerifiedOnly: false
     });
 
-    expect(feed.map((post) => post.id)).toEqual(["older", "newer"]);
+    expect(feed.map((post) => post.id)).toEqual(["newer", "older"]);
   });
 });

@@ -16,17 +16,7 @@ export async function GET() {
   });
 
   const discovery = buildDiscoveryFeed(
-    demoPosts.map((post) => {
-      const text = post.text ?? "";
-      return {
-        ...post,
-        tags: [
-          post.visibility === "everyone" ? "public" : post.visibility,
-          post.authorId === "user-1" ? "social" : "community",
-          text.toLowerCase().includes("community") ? "community" : "general"
-        ]
-      };
-    }),
+    demoPosts,
     {
       id: viewer.id,
       verified: viewer.verified,

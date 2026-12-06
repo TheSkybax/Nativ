@@ -24,7 +24,7 @@ export default async function CommunityPage({
   return (
     <AppShell viewer={{ id: "user-1", username: "calvinm", displayName: "Calvin M.", verified: true, badge: getDemoPrimaryBadge("user-1") }}>
       <PageAdRails>
-        <main className="community-space-page">
+        <div className="community-space-page">
       <section className="community-space-hero">
         <Link className="back-link" href="/communities">← Communities</Link>
         <div className="community-space-icon">{community.name.slice(0, 2).toUpperCase()}</div>
@@ -60,7 +60,7 @@ export default async function CommunityPage({
           </div>
         </div>
       </section>
-        </main>
+        </div>
       </PageAdRails>
     </AppShell>
   );

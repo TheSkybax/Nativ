@@ -1,5 +1,4 @@
 import { demoBlocks, demoFollowing, demoPosts, demoUsers, getDemoPrimaryBadge } from "@/lib/demo-data";
-import { buildDiscoveryFeed } from "@/lib/discovery-rules";
 import { getChronologicalFollowingFeed } from "@/lib/social-rules";
 import { SocialShell } from "@/components/social-shell";
 
@@ -20,33 +19,6 @@ export default function HomePage() {
     viewerVerified: viewer.verified
   });
 
-  const discovery = buildDiscoveryFeed(
-    demoPosts.map((post) => {
-      const text = post.text ?? "";
-      return {
-        ...post,
-        tags: [
-          post.visibility === "everyone" ? "public" : post.visibility,
-          post.authorId === "user-1" ? "social" : "community",
-          text.toLowerCase().includes("community") ? "community" : "general"
-        ]
-      };
-    }),
-    {
-      id: viewer.id,
-      verified: viewer.verified,
-      interests: ["community", "calm-internet", "design", "healthy-routines"]
-    },
-    {
-      followed: demoFollowing,
-      blocks: demoBlocks,
-      limit: 4
-    }
-  ).map((post) => ({
-    ...post,
-    author: demoUsers.find((user) => user.id === post.authorId)
-  }));
-
   const communityHighlights = [
     "Calm Communities",
     "Verified Circle",
@@ -61,5 +33,5 @@ export default function HomePage() {
     author: demoUsers.find((user) => user.id === post.authorId)
   }));
 
-  return <SocialShell viewer={viewer} feed={timeline} discovery={discovery} followedUserIds={demoFollowing} />;
+  return <SocialShell viewer={viewer} feed={timeline} followedUserIds={demoFollowing} />;
 }

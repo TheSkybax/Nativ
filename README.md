@@ -61,6 +61,8 @@ The app includes prototype route handlers for registration and login, feed data,
 
 These handlers are not a complete production backend. Most return demo data. The authentication helper stores users in a process-local in-memory map and hashes passwords, but there is no database, session/token system, or durable account storage.
 
+The static export used for GitHub Pages (`npm run build` → `out/`) exports only the `GET` handlers. The two `POST` authentication handlers exist in `next dev` only, so login and registration are not available on a deployed build.
+
 ## Prototype boundaries
 
 - Demo accounts, feed content, community membership, prompt responses, and badge assignments are used throughout the app.

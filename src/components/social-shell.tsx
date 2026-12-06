@@ -34,7 +34,8 @@ export function AppShell({
   children: ReactNode;
   adFree?: boolean;
 }) {
-  const { nameColor } = useProfileAppearance();
+  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
+  const viewerName = profileDisplayName ?? viewer.displayName;
 
   return (
     <AdvertisingProvider adFree={adFree}>
@@ -54,9 +55,9 @@ export function AppShell({
         <div className="header-user-controls">
           <ThemeToggle />
           <Link className="user-pill user-profile-link" href="/profile">
-            <span className="nav-avatar">{viewer.displayName?.slice(0, 2) ?? "NA"}</span>
+            <span className="nav-avatar">{viewerName?.slice(0, 2) ?? "NA"}</span>
             <span style={{ color: profileNameColorStyles[nameColor] }}>
-              {viewer.displayName ?? viewer.username ?? "Guest"}
+              {viewerName ?? viewer.username ?? "Guest"}
             </span>
             {viewer.verified ? (
               <VerifiedSeal
@@ -77,13 +78,11 @@ export function AppShell({
 export function SocialShell({
   viewer,
   feed,
-  discovery,
   mode = "following",
   followedUserIds = emptyFollowedUserIds
 }: {
   viewer: SocialViewer;
   feed: FeedPost[];
-  discovery: FeedPost[];
   mode?: "following" | "discovery";
   followedUserIds?: Set<string>;
 }) {

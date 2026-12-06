@@ -9,18 +9,10 @@ export default function DiscoveryPage() {
     interests: ["community", "calm-internet", "design", "healthy-routines"]
   };
 
+  // Rank on the posts' own topics so the cards show the topics they were
+  // tagged with, not labels invented for ranking.
   const rankedPosts = buildDiscoveryFeed(
-    [...demoPosts, ...demoDiscoveryPosts].map((post) => {
-      const text = post.text ?? "";
-      return {
-        ...post,
-        tags: [
-          post.visibility === "everyone" ? "public" : post.visibility,
-          post.authorId === "user-1" ? "social" : "community",
-          text.toLowerCase().includes("community") ? "community" : "general"
-        ]
-      };
-    }),
+    [...demoPosts, ...demoDiscoveryPosts],
     viewer,
     {
       followed: demoFollowing,
@@ -29,16 +21,17 @@ export default function DiscoveryPage() {
     }
   );
 
+  // `demoDiscoveryPosts` carries its own authors (user-4..6 are not in
+  // `demoUsers`), so only fill in authors the demo user list knows.
   const posts = rankedPosts.map((post) => ({
     ...post,
-    author: demoUsers.find((user) => user.id === post.authorId)
+    author: demoUsers.find((user) => user.id === post.authorId) ?? post.author
   }));
 
   return (
     <SocialShell
       viewer={{ id: viewer.id, username: "calvinm", displayName: "Calvin M.", verified: viewer.verified, verificationType: "founder", badge: getDemoPrimaryBadge(viewer.id) }}
       feed={posts}
-      discovery={posts}
       mode="discovery"
     />
   );

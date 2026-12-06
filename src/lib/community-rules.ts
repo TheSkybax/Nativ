@@ -21,25 +21,14 @@ export type CommunityPost = {
   createdAt: string;
 };
 
+// `memberships` maps a user id to that user's role, so a role is only ever
+// returned for the user it belongs to. Never fall back to another member's
+// role: that would hand a moderator's permissions to everyone else.
 function resolveMembershipRole(
   userId: string,
   memberships: Record<string, CommunityMemberRole>
 ): CommunityMemberRole | null {
-  if (memberships[userId]) {
-    return memberships[userId];
-  }
-
-  const values = Object.values(memberships);
-  if (values.length === 0) {
-    return null;
-  }
-
-  const uniqueRoles = new Set(values);
-  if (uniqueRoles.size === 1) {
-    return values[0] ?? null;
-  }
-
-  return null;
+  return Object.hasOwn(memberships, userId) ? memberships[userId] : null;
 }
 
 export function getCommunityRole(
