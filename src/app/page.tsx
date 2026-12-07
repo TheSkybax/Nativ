@@ -1,5 +1,12 @@
+import type { Metadata } from "next";
 import { demoPosts, demoUsers } from "@/lib/demo-data";
 import { SocialShell } from "@/components/social-shell";
+
+export const metadata: Metadata = {
+  twitter: {
+    creator: "@skybax14"
+  }
+};
 
 export default function HomePage() {
   // Pass the full demo pool: SocialShell applies the signed-in viewer and their
