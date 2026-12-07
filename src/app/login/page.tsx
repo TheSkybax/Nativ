@@ -1,0 +1,238 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { useAuth } from "@/components/auth-provider";
+import { NativLogo } from "@/components/nativ-logo";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { VerifiedSeal } from "@/components/verified-seal";
+import type { SignInErrors } from "@/lib/auth-session";
+
+const loginPoints = [
+  {
+    title: "A calmer feed",
+    body: "Following, discovery, and communities without the noise."
+  },
+  {
+    title: "Identity you can see",
+    body: "Verified seals show who has been trusted with a badge."
+  },
+  {
+    title: "Prototype session",
+    body: "No server, no password storage. This browser remembers the account."
+  }
+];
+
+export default function LoginPage() {
+  const router = useRouter();
+  const { user, ready, signIn, signOut } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [errors, setErrors] = useState<SignInErrors>({});
+  const [attempted, setAttempted] = useState(false);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAttempted(true);
+
+    const result = signIn({ email, password });
+    if (!result.ok) {
+      setErrors(result.errors);
+      (result.errors.email ? emailRef : passwordRef).current?.focus();
+      return;
+    }
+
+    setErrors({});
+    router.replace("/");
+  }
+
+  function changeEmail(value: string) {
+    setEmail(value);
+    if (errors.email) {
+      setErrors((current) => ({ ...current, email: undefined }));
+    }
+  }
+
+  function changePassword(value: string) {
+    setPassword(value);
+    if (errors.password) {
+      setErrors((current) => ({ ...current, password: undefined }));
+    }
+  }
+
+  return (
+    <div className="app-shell">
+      <header className="topbar login-topbar">
+        <Link className="brand-wrap" href="/" aria-label="Nativ home">
+          <NativLogo variant="primary" />
+        </Link>
+        <div className="header-user-controls login-topbar-actions">
+          <ThemeToggle />
+          <Link className="text-button login-back" href="/">← Back to feed</Link>
+        </div>
+      </header>
+
+      <main className="login-page">
+        <section className="login-card panel">
+          {user ? (
+            <div className="login-session">
+              <p className="eyebrow">Signed in</p>
+              <h1>You&apos;re already signed in.</h1>
+              <div className="login-session-identity">
+                <div className="avatar">{user.avatar}</div>
+                <div>
+                  <h3>
+                    {user.displayName}
+                    {user.verified ? (
+                      <VerifiedSeal
+                        className="profile-verified-seal"
+                        variant={user.verificationType ?? "standard"}
+                      />
+                    ) : null}
+                  </h3>
+                  <p className="muted">{user.email}</p>
+                </div>
+              </div>
+              <span className={`pill soft login-status${user.verified ? " verified" : ""}`}>
+                {user.verified ? "Verified account" : "Unverified account"}
+              </span>
+              <p className="muted login-session-note">
+                {user.verified
+                  ? "This account carries a founder seal, so verified-only posts and communities are open to you."
+                  : "This account is unverified, so verified-only posts, communities, and audiences stay locked. Sign in with the founder email to compare."}
+              </p>
+              <div className="login-session-actions">
+                <Link className="primary-action" href="/">Go to feed</Link>
+                <Link className="login-secondary-action" href="/profile">View profile</Link>
+              </div>
+              <button
+                className="text-button login-switch"
+                type="button"
+                onClick={() => {
+                  signOut();
+                  setEmail("");
+                  setPassword("");
+                  setShowPassword(false);
+                  setErrors({});
+                  setAttempted(false);
+                }}
+              >
+                Sign in with a different account
+              </button>
+            </div>
+          ) : (
+            <div className="login-form-wrap">
+              <p className="eyebrow">Welcome back</p>
+              <h1>Sign in to Nativ</h1>
+              <p className="muted login-intro">
+                Enter any email and any password. The email you use decides whether
+                this session is verified.
+              </p>
+
+              <form className="login-form" method="post" onSubmit={handleSubmit} noValidate>
+                {attempted && (errors.email || errors.password) ? (
+                  <p className="auth-form-alert" role="alert">
+                    Check the highlighted fields and try again.
+                  </p>
+                ) : null}
+
+                <div className="auth-field">
+                  <label htmlFor="login-email">Email</label>
+                  <input
+                    ref={emailRef}
+                    id="login-email"
+                    name="email"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    required
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(event) => changeEmail(event.target.value)}
+                    aria-invalid={Boolean(errors.email)}
+                    aria-describedby={errors.email ? "login-email-error" : undefined}
+                  />
+                </div>
+                {errors.email ? (
+                  <p className="auth-field-error" id="login-email-error">{errors.email}</p>
+                ) : null}
+
+                <div className="auth-field">
+                  <label htmlFor="login-password">Password</label>
+                  <span className="auth-password-wrap">
+                    <input
+                      ref={passwordRef}
+                      id="login-password"
+                      name="password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      required
+                      placeholder="Any password"
+                      value={password}
+                      onChange={(event) => changePassword(event.target.value)}
+                      aria-invalid={Boolean(errors.password)}
+                      aria-describedby={errors.password ? "login-password-error" : undefined}
+                    />
+                    <button
+                      className="auth-password-toggle"
+                      type="button"
+                      aria-pressed={showPassword}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      onClick={() => setShowPassword((value) => !value)}
+                    >
+                      {showPassword ? "Hide" : "Show"}
+                    </button>
+                  </span>
+                </div>
+                {errors.password ? (
+                  <p className="auth-field-error" id="login-password-error">{errors.password}</p>
+                ) : null}
+
+                <button className="primary-action auth-submit" type="submit" disabled={!ready}>
+                  Sign in
+                </button>
+              </form>
+
+              <p className="auth-legal">
+                Demo only: credentials never leave this browser and no password is
+                stored. Accounts are unverified unless their email is on the
+                verified list.
+              </p>
+            </div>
+          )}
+        </section>
+
+        <section className="login-story panel">
+          <p className="eyebrow">A calmer social space</p>
+          <h2>Welcome back to Nativ.</h2>
+          <p className="login-story-copy">
+            Pick up where you left off. Your feed, your people, and the communities
+            you care about are waiting — with fewer distractions in the way.
+          </p>
+
+          <ul className="login-points">
+            {loginPoints.map((point) => (
+              <li className="login-point" key={point.title}>
+                <span className="login-point-mark" aria-hidden="true">✓</span>
+                <span>
+                  <strong>{point.title}</strong>
+                  <span>{point.body}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <p className="login-story-footnote">
+            Prototype sign-in. Any password works; the email decides which demo
+            account you enter.
+          </p>
+        </section>
+      </main>
+    </div>
+  );
+}

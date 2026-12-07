@@ -2,7 +2,9 @@
 
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
+import { useRouter } from "next/navigation";
 import { BadgeIcon } from "@/components/badge-icon";
+import { useFollow } from "@/components/follow-provider";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { VerifiedSeal } from "@/components/verified-seal";
 import { FeedPostCard, type FeedPost } from "@/components/feed-post-card";
@@ -22,29 +24,13 @@ import {
   profileNameColorOptions,
   profilePanelColorOptions,
   profileNameColorStyles,
-  type BadgeDefinition,
   type BadgeSlug,
   type ProfileColorOption,
   type ProfileCustomization
 } from "@/lib/personalization";
 import { createProfileEditState, profileEditReducer } from "@/lib/profile-edit";
-import type { VerificationSealVariant } from "./verified-seal";
-
-type ProfileAccount = {
-  id: string;
-  username: string;
-  displayName: string;
-  verified: boolean;
-  verificationType?: VerificationSealVariant;
-  bio: string;
-  avatar: string;
-  followers: number;
-  verifiedFollowers?: number;
-  following: number;
-  posts: number;
-};
-
-type EarnedBadge = BadgeDefinition & { slug: BadgeSlug };
+import type { ProfileAccount, ProfileBadge, ProfileRecord } from "@/lib/demo-profiles";
+import { canViewPostForViewer } from "@/lib/social-rules";
 type ProfilePostFilter = "posts" | "reposts" | "all";
 type ActiveBadgeDrag = {
   slug: BadgeSlug;
@@ -74,8 +60,8 @@ const profilePanelBackgrounds: Record<ProfilePanelColor, string> = {
   "promotion-preview": "var(--profile-panel-green-tint)"
 };
 
-function orderBadgesBySlugs(badges: EarnedBadge[], orderedSlugs: readonly string[]) {
-  const badgesBySlug = new Map<string, EarnedBadge>(badges.map((badge) => [badge.slug, badge]));
+function orderBadgesBySlugs(badges: ProfileBadge[], orderedSlugs: readonly string[]) {
+  const badgesBySlug = new Map<string, ProfileBadge>(badges.map((badge) => [badge.slug, badge]));
   const ordered = orderedSlugs.flatMap((slug) => {
     const badge = badgesBySlug.get(slug);
     return badge ? [badge] : [];
@@ -253,38 +239,45 @@ function ColorChoiceGroup<T extends string>({
 }
 
 export function ProfileSpace({
-  owner,
-  visitor,
-  customization,
-  badges,
-  visitorBadges,
-  posts,
-  accountAgeDays,
+  viewer,
+  profiles,
   developerCosmeticsPreview,
   initialViewedAccountId
 }: {
-  owner: ProfileAccount;
-  visitor: ProfileAccount;
-  customization: ProfileCustomization;
-  badges: EarnedBadge[];
-  visitorBadges: EarnedBadge[];
-  posts: FeedPost[];
-  accountAgeDays: number;
+  viewer: ProfileAccount;
+  profiles: ProfileRecord[];
   developerCosmeticsPreview: boolean;
   initialViewedAccountId?: string;
 }) {
+  const router = useRouter();
   const {
     nameColor: sharedNameColor,
     setNameColor: setSharedNameColor,
     setDisplayName: setSharedDisplayName
   } = useProfileAppearance();
-  const [viewedAccountId, setViewedAccountId] = useState(initialViewedAccountId ?? owner.id);
+  const {
+    followedUserIds,
+    isFollowing,
+    toggleFollow,
+    followingCount,
+    followerCount
+  } = useFollow();
+  const viewerProfile =
+    profiles.find((profile) => profile.account.id === viewer.id) ?? profiles[0];
+  const viewedAccountId = initialViewedAccountId ?? viewer.id;
+  const viewedProfile =
+    profiles.find((profile) => profile.account.id === viewedAccountId) ??
+    viewerProfile;
+  const isOwner = viewedProfile.account.id === viewer.id;
+  const followsViewedProfile = !isOwner && isFollowing(viewedProfile.account.id);
   const [followerCountExpanded, setFollowerCountExpanded] = useState(false);
   const [isCustomizing, setIsCustomizing] = useState(false);
   const [developerCatalogVisible, setDeveloperCatalogVisible] = useState(false);
-  const [profileCustomization, setProfileCustomization] = useState(customization);
+  const [profileCustomization, setProfileCustomization] = useState(
+    viewerProfile.customization
+  );
   const [developerPreviewCustomization, setDeveloperPreviewCustomization] = useState<Partial<ProfileCustomization>>({});
-  const [profilePosts, setProfilePosts] = useState(posts);
+  const [profilePosts, setProfilePosts] = useState(viewerProfile.posts);
   const [profilePostFilter, setProfilePostFilter] = useState<ProfilePostFilter>("all");
   const [visibleProfilePostCount, setVisibleProfilePostCount] = useState(PROFILE_POSTS_PAGE_SIZE);
   const customizationPanelRef = useRef<HTMLElement | null>(null);
@@ -313,55 +306,87 @@ export function ProfileSpace({
   const [profileEdit, dispatchProfileEdit] = useReducer(
     profileEditReducer,
     {
-      displayName: owner.displayName,
-      bio: owner.bio,
-      visibleBadgeSlugs: badges.map((badge) => badge.slug)
+      displayName: viewerProfile.account.displayName,
+      bio: viewerProfile.account.bio,
+      visibleBadgeSlugs: viewerProfile.badges.map((badge) => badge.slug)
     },
     createProfileEditState
   );
   const profileEditRef = useRef(profileEdit);
   profileEditRef.current = profileEdit;
   const { editing } = profileEdit;
-  const isOwner = viewedAccountId === owner.id;
-  const account = isOwner ? { ...owner, ...profileEdit.saved } : visitor;
-  const earnedBadges = isOwner ? badges : visitorBadges;
-  const displayedBadges = isOwner
-    ? orderBadgesBySlugs(badges.filter((badge) => profileEdit.saved.visibleBadgeSlugs.includes(badge.slug)), profileEdit.saved.visibleBadgeSlugs)
-    : visitorBadges;
-  const profileBadges = isOwner && editing
-    ? orderBadgesBySlugs(badges, profileEdit.draft.visibleBadgeSlugs)
-    : displayedBadges;
-  const filteredProfilePosts = profilePosts
+  const account = isOwner
+    ? { ...viewerProfile.account, ...profileEdit.saved }
+    : viewedProfile.account;
+  const earnedBadges = viewedProfile.badges;
+  const visibleBadgeSlugs = isOwner
+    ? profileEdit.saved.visibleBadgeSlugs
+    : viewedProfile.visibleBadgeSlugs;
+  const displayedBadges = orderBadgesBySlugs(
+    viewedProfile.badges.filter((badge) => visibleBadgeSlugs.includes(badge.slug)),
+    visibleBadgeSlugs
+  );
+  const profileBadges =
+    isOwner && editing
+      ? orderBadgesBySlugs(viewerProfile.badges, profileEdit.draft.visibleBadgeSlugs)
+      : displayedBadges;
+  const filteredProfilePosts = (isOwner ? profilePosts : viewedProfile.posts)
     .map((post) => postMutations.resolvePost(post))
     .filter((post) => !postMutations.isDeleted(post.id))
     .filter((post) => {
-    const isRepost = post.repostedBy?.id === owner.id;
-    if (profilePostFilter === "reposts") {
-      return isRepost;
-    }
-    if (profilePostFilter === "posts") {
-      return !isRepost;
-    }
-    return true;
-    });
+      const isRepost = post.repostedBy?.id === viewedProfile.account.id;
+      if (profilePostFilter === "reposts") {
+        return isRepost;
+      }
+      if (profilePostFilter === "posts") {
+        return !isRepost;
+      }
+      return true;
+    })
+    .filter((post) => canViewPostForViewer(post, viewer, followedUserIds));
   const visibleProfilePosts = filteredProfilePosts.slice(0, visibleProfilePostCount);
   const hasMoreProfilePosts = visibleProfilePosts.length < filteredProfilePosts.length;
   const activeBadge = earnedBadges.find((badge) => badge.slug === activeBadgeSlug);
   const hoveredBadge = activeBadgeDrag ? undefined : earnedBadges.find((badge) => badge.slug === hoveredBadgeSlug);
-  const draggedBadge = activeBadgeDrag ? badges.find((badge) => badge.slug === activeBadgeDrag.slug) : undefined;
-  const earnedBadgeSlugs = earnedBadges.map((badge) => badge.slug);
+  const draggedBadge = activeBadgeDrag ? viewedProfile.badges.find((badge) => badge.slug === activeBadgeDrag.slug) : undefined;
+  const earnedBadgeSlugs = viewerProfile.badges.map((badge) => badge.slug);
   const lockedBadges = getLockedProfileBadges(earnedBadgeSlugs);
   const cosmeticEligibility: ProfileCosmeticEligibility = {
     earnedBadgeSlugs,
-    accountAgeDays
+    accountAgeDays: viewerProfile.accountAgeDays
   };
-  const displayCustomization = {
-    ...profileCustomization,
-    nameColor: sharedNameColor,
-    ...developerPreviewCustomization
-  };
+  const displayCustomization = isOwner
+    ? {
+        ...profileCustomization,
+        nameColor: sharedNameColor,
+        ...developerPreviewCustomization
+      }
+    : viewedProfile.customization;
   const bannerBackground = backgroundStyles[displayCustomization.background];
   const nameColor = profileNameColorStyles[displayCustomization.nameColor];
+
+  // The URL is the source of truth for which profile is open. View-only state
+  // belongs to one profile, so reset filters, pagination, popups and the badge
+  // drag when the viewed account changes; the owner's saved edit does not.
+  useEffect(() => {
+    setProfilePostFilter("all");
+    setVisibleProfilePostCount(PROFILE_POSTS_PAGE_SIZE);
+    setFollowerCountExpanded(false);
+    setActiveBadgeSlug(null);
+    setHoveredBadgeSlug(null);
+    setIsBadgePopupClosing(false);
+    setActiveBadgeDrag(null);
+    setBadgeReorderAnnouncement("");
+    setIsCustomizing(false);
+    setDeveloperCatalogVisible(false);
+    setDeveloperPreviewCustomization({});
+    pendingBadgeDragRef.current = null;
+    suppressBadgeClickRef.current = false;
+  }, [viewedProfile.account.id]);
+
+  function goToOwnProfile() {
+    router.push("/profile");
+  }
 
   function chooseCosmetic<K extends keyof ProfileCustomization>(
     key: K,
@@ -407,7 +432,7 @@ export function ProfileSpace({
   }
 
   function isEarnedBadgeSlug(slug: string): slug is BadgeSlug {
-    return badges.some((badge) => badge.slug === slug);
+    return viewerProfile.badges.some((badge) => badge.slug === slug);
   }
 
   function moveBadgeToIndex(slug: BadgeSlug, targetIndex: number, announce = true) {
@@ -445,7 +470,7 @@ export function ProfileSpace({
   }
 
   function startBadgePointerDrag(event: PointerEvent<HTMLDivElement>, slug: BadgeSlug, selected: boolean) {
-    if (!editing || !selected || !event.isPrimary || event.button !== 0 || (event.target as Element).closest(".badge-reorder-actions")) {
+    if (!isOwner || !editing || !selected || !event.isPrimary || event.button !== 0 || (event.target as Element).closest(".badge-reorder-actions")) {
       return;
     }
 
@@ -599,15 +624,15 @@ export function ProfileSpace({
 
       return [{
         id: `repost-${originalPost.id}`,
-        authorId: owner.id,
+        authorId: viewer.id,
         createdAt: new Date().toISOString(),
         visibility: "everyone",
         repostedBy: {
-          id: owner.id,
+          id: viewer.id,
           displayName: account.displayName,
-          avatar: owner.avatar,
-          verified: owner.verified,
-          verificationType: owner.verificationType
+          avatar: viewer.avatar,
+          verified: viewer.verified,
+          verificationType: viewer.verificationType
         },
         originalPost
       }, ...currentPosts];
@@ -667,11 +692,21 @@ export function ProfileSpace({
 
   return (
     <div className="profile-page">
-      <div className="profile-view-switcher" aria-label="Prototype profile states">
-        <span>Viewing</span>
-        <button className={isOwner ? "active" : ""} type="button" onClick={() => setViewedAccountId(owner.id)}>My profile</button>
-        <button className={!isOwner ? "active" : ""} type="button" onClick={() => setViewedAccountId(visitor.id)}>Another profile</button>
-      </div>
+      {isOwner && !viewer.verified ? (
+        <div className="profile-session-note" role="status">
+          <strong>Unverified demo account</strong>
+          <span>
+            You can post, edit this profile, and customize your look. Verified-only
+            posts and communities stay locked until the account is verified.
+          </span>
+        </div>
+      ) : null}
+      {!isOwner ? (
+        <div className="profile-view-switcher" aria-label="Profile navigation">
+          <span>Viewing @{account.username}</span>
+          <button type="button" onClick={goToOwnProfile}>Back to my profile</button>
+        </div>
+      ) : null}
 
       <section
         className="profile-panel panel"
@@ -687,7 +722,7 @@ export function ProfileSpace({
             <div className="avatar large">{account.avatar}</div>
             <div className="profile-heading-copy">
               <p className="eyebrow">{isOwner ? "My profile" : "Public profile"}</p>
-              <h1 style={{ color: isOwner ? nameColor : "var(--text-primary)" }}>
+              <h1 style={{ color: nameColor }}>
                 <span className="profile-display-name">{account.displayName}</span>
                 {account.verified ? (
                   <VerifiedSeal className="profile-verified-seal" variant={account.verificationType ?? "standard"} />
@@ -721,7 +756,15 @@ export function ProfileSpace({
                 </>
               ) : (
                 <>
-                  <button className="profile-action light-action" type="button">Follow</button>
+                  <button
+                    className={`profile-action light-action follow-action${followsViewedProfile ? " is-following" : ""}`}
+                    type="button"
+                    aria-pressed={followsViewedProfile}
+                    aria-label={followsViewedProfile ? `Following ${account.displayName}` : `Follow ${account.displayName}`}
+                    onClick={() => toggleFollow(account.id)}
+                  >
+                    {followsViewedProfile ? "Following" : "Follow"}
+                  </button>
                   <button className="profile-action subtle-action" type="button">More</button>
                 </>
               )}
@@ -731,8 +774,8 @@ export function ProfileSpace({
 
         {isOwner ? (
           <div className="profile-stats profile-stats-owner">
-            <span><strong>{account.posts}</strong> Posts</span>
-            <span><strong>{account.following}</strong> Following</span>
+            <span><strong>{account.posts.toLocaleString("en-US")}</strong> Posts</span>
+            <span><strong>{followingCount(account.following, account.id).toLocaleString("en-US")}</strong> Following</span>
             <div className="profile-follower-stat">
               <span className="profile-follower-count">
                 <strong>{(account.verifiedFollowers ?? 0).toLocaleString("en-US")}</strong>{" "}
@@ -757,9 +800,9 @@ export function ProfileSpace({
           </div>
         ) : (
           <div className="profile-stats">
-            <span><strong>{account.posts}</strong> Posts</span>
-            <span><strong>{account.followers}</strong> Followers</span>
-            <span><strong>{account.following}</strong> Following</span>
+            <span><strong>{account.posts.toLocaleString("en-US")}</strong> Posts</span>
+            <span><strong>{followerCount(account.followers, account.id).toLocaleString("en-US")}</strong> Followers</span>
+            <span><strong>{account.following.toLocaleString("en-US")}</strong> Following</span>
           </div>
         )}
 
@@ -792,10 +835,10 @@ export function ProfileSpace({
               <p className="profile-bio">{account.bio}</p>
             )}
             <div className="profile-meta-row">
-              <span>Joined August 2024</span>
+              <span>{account.joinedLabel}</span>
               <span>Public profile</span>
             </div>
-            {isOwner && customization.musicMood !== "none" ? <div className="music-control"><span>♫</span><span>{customization.musicMood} profile music</span><button type="button" aria-label="Play profile music">▶</button></div> : null}
+            {isOwner && displayCustomization.musicMood !== "none" ? <div className="music-control"><span>♫</span><span>{displayCustomization.musicMood} profile music</span><button type="button" aria-label="Play profile music">▶</button></div> : null}
           </section>
 
           <section className="profile-badges-card panel dark-panel" data-profile-color={displayCustomization.profileCardsColor}>
@@ -826,22 +869,22 @@ export function ProfileSpace({
                       data-badge-slug={badge.slug}
                       onPointerDown={(event) => startBadgePointerDrag(event, badge.slug, isSelected)}
                       onMouseEnter={() => {
-                        if (editing) {
+                        if (selectable) {
                           setHoveredBadgeSlug(badge.slug);
                         }
                       }}
                       onMouseLeave={() => {
-                        if (editing) {
+                        if (selectable) {
                           setHoveredBadgeSlug(null);
                         }
                       }}
                       onFocusCapture={() => {
-                        if (editing) {
+                        if (selectable) {
                           setHoveredBadgeSlug(badge.slug);
                         }
                       }}
                       onBlurCapture={(event) => {
-                        if (editing && !event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                        if (selectable && !event.currentTarget.contains(event.relatedTarget as Node | null)) {
                           setHoveredBadgeSlug(null);
                         }
                       }}
@@ -891,13 +934,13 @@ export function ProfileSpace({
                           </button>
                         </div>
                       ) : null}
-                      {(editing ? hoveredBadge?.slug === badge.slug : activeBadge?.slug === badge.slug) ? (
-                        <div className={`badge-description-popup${editing ? " edit-mode" : ""}${isBadgePopupClosing ? " closing" : ""}`} role={editing ? "tooltip" : "status"} aria-live={editing ? undefined : "polite"}>
+                      {(selectable ? hoveredBadge?.slug === badge.slug : activeBadge?.slug === badge.slug) ? (
+                        <div className={`badge-description-popup${selectable ? " edit-mode" : ""}${isBadgePopupClosing ? " closing" : ""}`} role={selectable ? "tooltip" : "status"} aria-live={selectable ? undefined : "polite"}>
                           <div>
                             <strong>{badge.label}</strong>
                             <p>{badge.description}</p>
                           </div>
-                          {!editing ? <button type="button" aria-label="Dismiss badge details" onClick={() => setIsBadgePopupClosing(true)}>×</button> : null}
+                          {!selectable ? <button type="button" aria-label="Dismiss badge details" onClick={() => setIsBadgePopupClosing(true)}>×</button> : null}
                         </div>
                       ) : null}
                     </div>
@@ -941,11 +984,13 @@ export function ProfileSpace({
           </section>
         </div>
 
-        {isOwner ? (
-          <section className="profile-posts" aria-labelledby="profile-posts-heading">
+        <section className="profile-posts" aria-labelledby="profile-posts-heading">
             <div className="profile-section-heading">
               <h2 id="profile-posts-heading">Posts</h2>
             </div>
+            {account.posts > 1 ? (
+              <p className="profile-post-sample muted">Post history is sampled in this prototype.</p>
+            ) : null}
             <div className="profile-post-filters" role="group" aria-label="Filter profile posts">
               <button
                 className={profilePostFilter === "posts" ? "active" : ""}
@@ -973,13 +1018,21 @@ export function ProfileSpace({
               </button>
             </div>
             <div className="feed-stack">
+              {visibleProfilePosts.length === 0 ? (
+                <div className="empty-state">
+                  {isOwner
+                    ? "No posts yet. Share something from the Following feed."
+                    : "No public posts yet."}
+                </div>
+              ) : null}
               {visibleProfilePosts.map((post) => (
                 <FeedPostCard
                   key={post.id}
                   post={post}
-                  onRepost={repostProfilePost}
-                  viewerId={owner.id}
-                  viewerVerificationType={owner.verificationType ?? "standard"}
+                  onRepost={isOwner ? repostProfilePost : undefined}
+                  canRepost={isOwner}
+                  viewerId={viewer.id}
+                  viewerVerificationType={viewer.verificationType ?? "standard"}
                 />
               ))}
             </div>
@@ -991,11 +1044,10 @@ export function ProfileSpace({
               >
                 Show more posts
               </button>
-            ) : (
+            ) : visibleProfilePosts.length > 0 ? (
               <p className="profile-posts-end" role="status">No More Posts</p>
-            )}
+            ) : null}
           </section>
-        ) : null}
 
         {isOwner ? (
           <section

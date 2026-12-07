@@ -47,7 +47,7 @@ export function buildDiscoveryFeed(
   posts: ReadonlyArray<DiscoveryPost>,
   viewer: DiscoveryViewer,
   options: {
-    followed?: Set<string>;
+    followed?: ReadonlySet<string>;
     blocks?: Set<string>;
     limit?: number;
   } = {}

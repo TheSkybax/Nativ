@@ -1,41 +1,36 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { getCurrentDailyPrompt, promptResponsePreviews } from "@/lib/daily-prompt";
-import { profileNameColorStyles, type BadgeDefinition } from "@/lib/personalization";
+import { profileNameColorStyles } from "@/lib/personalization";
+import { canViewPostForViewer } from "@/lib/social-rules";
+import { useAuth } from "./auth-provider";
 import { AdvertisingProvider, SidebarAd, TopBannerAd } from "./banner-ad";
 import { DiscoveryFeed } from "./discovery-feed";
+import { useFollow } from "./follow-provider";
 import { FeedPostCard, type FeedPost } from "./feed-post-card";
 import { useProfileAppearance } from "./profile-appearance-provider";
 import { usePostMutations } from "./post-mutations-provider";
 import { NativLogo } from "./nativ-logo";
+import { SignInPrompt } from "./sign-in-prompt";
 import { ThemeToggle } from "./theme-toggle";
-import { VerifiedSeal, type VerificationSealVariant } from "./verified-seal";
-
-export type SocialViewer = {
-  id: string;
-  username?: string;
-  displayName?: string;
-  verified?: boolean;
-  verificationType?: VerificationSealVariant;
-  badge?: BadgeDefinition;
-};
-
-const emptyFollowedUserIds = new Set<string>();
+import { VerifiedSeal } from "./verified-seal";
 
 export function AppShell({
-  viewer,
   children,
   adFree = false
 }: {
-  viewer: SocialViewer;
   children: ReactNode;
   adFree?: boolean;
 }) {
   const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
-  const viewerName = profileDisplayName ?? viewer.displayName;
+  const { user: viewer, signOut } = useAuth();
+  // The profile editor's shared name only applies while that person is signed
+  // in; otherwise a signed-out header would keep the last account's name.
+  const viewerName = viewer ? profileDisplayName ?? viewer.displayName : null;
 
   return (
     <AdvertisingProvider adFree={adFree}>
@@ -54,18 +49,25 @@ export function AppShell({
 
         <div className="header-user-controls">
           <ThemeToggle />
-          <Link className="user-pill user-profile-link" href="/profile">
-            <span className="nav-avatar">{viewerName?.slice(0, 2) ?? "NA"}</span>
-            <span style={{ color: profileNameColorStyles[nameColor] }}>
-              {viewerName ?? viewer.username ?? "Guest"}
-            </span>
-            {viewer.verified ? (
-              <VerifiedSeal
-                className="user-profile-verified-seal"
-                variant={viewer.verificationType ?? (viewer.badge?.slug === "founder" ? "founder" : "standard")}
-              />
-            ) : null}
-          </Link>
+          {viewer ? (
+            <div className="header-account">
+              <Link className="user-pill user-profile-link" href="/profile">
+                <span className="nav-avatar">{viewer.avatar ?? viewerName?.slice(0, 2) ?? "NA"}</span>
+                <span style={{ color: profileNameColorStyles[nameColor] }}>
+                  {viewerName ?? viewer.username}
+                </span>
+                {viewer.verified ? (
+                  <VerifiedSeal
+                    className="user-profile-verified-seal"
+                    variant={viewer.verificationType ?? "standard"}
+                  />
+                ) : null}
+              </Link>
+              <button className="sign-out-button" type="button" onClick={signOut}>Sign out</button>
+            </div>
+          ) : (
+            <Link className="sign-in-link" href="/login">Sign in</Link>
+          )}
         </div>
         </header>
         <TopBannerAd />
@@ -75,17 +77,22 @@ export function AppShell({
   );
 }
 
+const peopleToFollow = [
+  { id: "user-3", name: "Horizon", username: "@horizon" },
+  { id: "user-5", name: "Studio North", username: "@studionorth" },
+  { id: "user-4", name: "Field Notes", username: "@fieldnotes" }
+] as const;
+
 export function SocialShell({
-  viewer,
   feed,
-  mode = "following",
-  followedUserIds = emptyFollowedUserIds
+  mode = "following"
 }: {
-  viewer: SocialViewer;
   feed: FeedPost[];
   mode?: "following" | "discovery";
-  followedUserIds?: Set<string>;
 }) {
+  const { user: viewer } = useAuth();
+  const router = useRouter();
+  const { followedUserIds, isFollowing, toggleFollow } = useFollow();
   const { nameColor } = useProfileAppearance();
   const isDiscovery = mode === "discovery";
   const [audience, setAudience] = useState<"all" | "people" | "communities">("all");
@@ -95,12 +102,21 @@ export function SocialShell({
   const [localPosts, setLocalPosts] = useState<FeedPost[]>([]);
   const postMutations = usePostMutations();
   const prompt = getCurrentDailyPrompt();
-  const followedResponses = promptResponsePreviews.filter((response) => followedUserIds.has(response.userId));
+  // The follow graph is session-scoped demo state: seeded per account, then
+  // changed by the Follow buttons and reset on sign-out.
+  const activeFollowedUserIds = followedUserIds;
+  const followedResponses = promptResponsePreviews.filter((response) => activeFollowedUserIds.has(response.userId));
   const [promptResponses, setPromptResponses] = useState(followedResponses.slice(0, 3));
 
   useEffect(() => {
     setPromptResponses([...followedResponses].sort(() => Math.random() - 0.5).slice(0, 3));
-  }, [followedUserIds, viewer.id]);
+  }, [activeFollowedUserIds, viewer?.id]);
+
+  // Draft posts and reposts belong to the account that made them.
+  useEffect(() => {
+    setLocalPosts([]);
+    setComposerText("");
+  }, [viewer?.id]);
 
   const followingPosts = useMemo(() => {
     const posts = [...localPosts, ...feed]
@@ -110,13 +126,16 @@ export function SocialShell({
       .filter((post) => audience === "all" || (audience === "people" ? !post.communityId : Boolean(post.communityId)))
       .filter((post) => contentType === "all" || (post.contentType ?? "text") === contentType)
       .filter((post) => !verifiedOnly || post.author?.verified)
+      // Audience rules use this viewer's follow graph, and a repost is only
+      // visible when its original is visible to the same viewer.
+      .filter((post) => canViewPostForViewer(post, viewer, activeFollowedUserIds))
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     return posts;
-  }, [audience, contentType, feed, localPosts, postMutations, verifiedOnly]);
+  }, [activeFollowedUserIds, audience, contentType, feed, localPosts, postMutations, verifiedOnly, viewer]);
 
   function submitPost() {
     const text = composerText.trim();
-    if (!text) return;
+    if (!text || !viewer) return;
     setLocalPosts((posts) => [{
       id: `local-${Date.now()}`,
       authorId: viewer.id,
@@ -129,13 +148,14 @@ export function SocialShell({
         username: viewer.username,
         verified: viewer.verified,
         verificationType: viewer.verificationType,
-        avatar: viewer.displayName?.slice(0, 2) ?? "NA"
+        avatar: viewer.avatar
       }
     }, ...posts]);
     setComposerText("");
   }
 
   function repostPost(originalPost: FeedPost) {
+    if (!viewer) return;
     setLocalPosts((posts) => {
       if (posts.some((post) => post.originalPost?.id === originalPost.id)) {
         return posts;
@@ -149,9 +169,9 @@ export function SocialShell({
         repostedBy: {
           id: viewer.id,
           displayName: viewer.displayName ?? viewer.username ?? "You",
-          avatar: viewer.displayName?.slice(0, 2) ?? "NA",
+          avatar: viewer.avatar,
           verified: viewer.verified,
-          verificationType: viewer.verificationType ?? (viewer.badge?.slug === "founder" ? "founder" : "standard")
+          verificationType: viewer.verificationType
         },
         originalPost
       }, ...posts];
@@ -159,7 +179,7 @@ export function SocialShell({
   }
 
   return (
-    <AppShell viewer={viewer}>
+    <AppShell>
       <main className="layout">
         <aside className="rail left-rail">
           {isDiscovery ? (
@@ -213,24 +233,33 @@ export function SocialShell({
           </div>
 
           {!isDiscovery ? (
-            <section className="composer panel">
-              <div className="composer-head">
-                <div className="avatar">{viewer.displayName?.slice(0, 2) ?? "NA"}</div>
-                <span>Share something with your network</span>
-              </div>
-              <textarea aria-label="Create a post" value={composerText} onChange={(event) => setComposerText(event.target.value)} placeholder="What is on your mind?" rows={3} />
-              <div className="composer-actions">
-                <button className="text-button" type="button">Add image</button>
-                <button className="primary-action" type="button" onClick={submitPost} disabled={!composerText.trim()}>Post</button>
-              </div>
-            </section>
+            viewer ? (
+              <section className="composer panel">
+                <div className="composer-head">
+                  <div className="avatar">{viewer.avatar}</div>
+                  <span>Share something with your network</span>
+                </div>
+                <textarea aria-label="Create a post" value={composerText} onChange={(event) => setComposerText(event.target.value)} placeholder="What is on your mind?" rows={3} />
+                <div className="composer-actions">
+                  <button className="text-button" type="button">Add image</button>
+                  <button className="primary-action" type="button" onClick={submitPost} disabled={!composerText.trim()}>Post</button>
+                </div>
+              </section>
+            ) : (
+              <SignInPrompt
+                eyebrow="Your feed"
+                title="Sign in to share a post"
+                description="Reading is open to everyone. Sign in to post, comment, and repost."
+                actionLabel="Sign in to post"
+              />
+            )
           ) : null}
 
           {isDiscovery ? (
             <DiscoveryFeed
               posts={feed}
-              viewerId={viewer.id}
-              viewerVerificationType={viewer.verificationType ?? (viewer.badge?.slug === "founder" ? "founder" : "standard")}
+              viewerId={viewer?.id}
+              viewerVerificationType={viewer?.verificationType ?? "standard"}
             />
             ) : (
               <div className="feed-stack">
@@ -238,9 +267,10 @@ export function SocialShell({
                   <FeedPostCard
                     key={post.id}
                     post={post}
-                    onRepost={repostPost}
-                    viewerId={viewer.id}
-                    viewerVerificationType={viewer.verificationType ?? (viewer.badge?.slug === "founder" ? "founder" : "standard")}
+                    onRepost={viewer ? repostPost : undefined}
+                    canRepost={Boolean(viewer)}
+                    viewerId={viewer?.id}
+                    viewerVerificationType={viewer?.verificationType ?? "standard"}
                   />
                 ))}
             </div>
@@ -253,9 +283,30 @@ export function SocialShell({
               <section className="panel">
                 <p className="panel-label">People to follow</p>
                 <div className="rail-list people-list">
-                  <div><strong>Horizon</strong><span>@horizon</span><button type="button">Follow</button></div>
-                  <div><strong>Studio North</strong><span>@studionorth</span><button type="button">Follow</button></div>
-                  <div><strong>Field Notes</strong><span>@fieldnotes</span><button type="button">Follow</button></div>
+                  {peopleToFollow.map((person) => {
+                    const following = isFollowing(person.id);
+                    return (
+                      <div key={person.id}>
+                        <Link className="rail-person-name" href={`/profile?user=${person.id}`}><strong>{person.name}</strong></Link>
+                        <span>{person.username}</span>
+                        <button
+                          className={following ? "is-following" : ""}
+                          type="button"
+                          aria-pressed={following}
+                          aria-label={following ? `Following ${person.name}` : `Follow ${person.name}`}
+                          onClick={() => {
+                            if (!viewer) {
+                              router.push("/login");
+                              return;
+                            }
+                            toggleFollow(person.id);
+                          }}
+                        >
+                          {following ? "Following" : "Follow"}
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
               <section className="panel">
@@ -269,17 +320,25 @@ export function SocialShell({
               <section className="panel prompt-teaser">
                 <p className="panel-label">Today&apos;s prompt</p>
                 <Link className="prompt-teaser-link" href="/daily-prompts"><h3>{prompt.question}</h3></Link>
-                <p className="muted">{followedResponses.length} people you follow have answered.</p>
+                {viewer ? (
+                  <p className="muted">
+                    {followedResponses.length === 0
+                      ? "Follow people to see their answers here."
+                      : `${followedResponses.length} people you follow have answered.`}
+                  </p>
+                ) : (
+                  <p className="muted">Sign in to see responses from people you follow.</p>
+                )}
                 <div className="prompt-response-list">
                   {promptResponses.map((response) => (
                     <p key={response.userId}>
-                      <strong style={response.userId === viewer.id ? { color: profileNameColorStyles[nameColor] } : undefined}>
+                      <strong style={response.userId === viewer?.id ? { color: profileNameColorStyles[nameColor] } : undefined}>
                         {response.displayName}
                       </strong>
-                      {response.userId === viewer.id && viewer.verified ? (
+                      {response.userId === viewer?.id && viewer?.verified ? (
                         <VerifiedSeal
                           className="comment-verified-seal"
-                          variant={viewer.verificationType ?? (viewer.badge?.slug === "founder" ? "founder" : "standard")}
+                          variant={viewer.verificationType ?? "standard"}
                         />
                       ) : null}
                       : &quot;{response.text}&quot;

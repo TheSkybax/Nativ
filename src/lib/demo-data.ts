@@ -1,6 +1,7 @@
 import type { BadgeSlug } from "@/lib/personalization";
 import type { VerificationSealVariant } from "@/components/verified-seal";
 import { getProfileBadges } from "./personalization";
+import { VERIFIED_DEMO_USER_ID } from "./auth-session";
 
 type DemoUser = {
   id: string;
@@ -44,13 +45,32 @@ export const demoUsers = [
     createdAt: "2023-06-02T00:00:00Z"
   },
   {
-    id: "user-9",
-    username: "sponsorbot",
-    displayName: "Sponsored",
+    id: "user-4",
+    username: "fieldnotes",
+    displayName: "Field Notes",
     verified: false,
-    bio: "Essential ad placement",
-    avatar: "SP",
-    createdAt: "2025-04-20T00:00:00Z"
+    bio: "Notes from slow walks, old markets, and the places in between.",
+    avatar: "FN",
+    createdAt: "2024-11-06T00:00:00Z"
+  },
+  {
+    id: "user-5",
+    username: "studionorth",
+    displayName: "Studio North",
+    verified: true,
+    verificationType: "creator",
+    bio: "A small studio making useful, beautiful things.",
+    avatar: "SN",
+    createdAt: "2023-02-21T00:00:00Z"
+  },
+  {
+    id: "user-6",
+    username: "horizon-labs",
+    displayName: "Horizon Labs",
+    verified: false,
+    bio: "Open tools for neighborhoods and small groups.",
+    avatar: "HL",
+    createdAt: "2025-09-14T00:00:00Z"
   }
 ] satisfies DemoUser[];
 
@@ -63,10 +83,21 @@ export const demoProfileCustomization = {
 
 export const demoBadgeAssignments: Record<string, BadgeSlug[]> = {
   "user-1": ["founder", "founding-member", "first-conversation", "community-member", "first-prompt"],
-  "user-2": ["first-conversation", "community-member", "first-prompt"]
+  "user-2": ["first-conversation", "community-member", "first-prompt"],
+  "user-3": ["first-post", "first-conversation", "community-member", "first-prompt"],
+  "user-4": ["first-post", "first-conversation", "community-member"],
+  "user-5": ["founding-member", "first-post", "community-member", "first-prompt"],
+  "user-6": ["first-post", "community-member"]
 };
 export const demoBadgeAsOf = "2026-10-12T00:00:00Z";
-const demoPostCounts: Record<string, number> = { "user-1": 18, "user-2": 42 };
+export const demoPostCounts: Record<string, number> = {
+  "user-1": 18,
+  "user-2": 42,
+  "user-3": 37,
+  "user-4": 9,
+  "user-5": 126,
+  "user-6": 12
+};
 
 export function getDemoPrimaryBadge(userId: string) {
   const user = demoUsers.find((demoUser) => demoUser.id === userId);
@@ -84,8 +115,44 @@ export function getDemoPrimaryBadge(userId: string) {
   return earnedBadges.find((badge) => badge.slug === "founder") ?? earnedBadges[0];
 }
 
-export const demoFollowing = new Set(["user-1", "user-2", "user-3"]);
+const publicAssetsBasePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
+export const demoFollowing = new Set(["user-2", "user-3"]);
+export const emptyFollowedUserIds = new Set<string>();
+
+/** The seeded demo follow graph belongs to the founder; other accounts start empty. */
+export function getFollowedUserIdsForViewer(userId: string | null | undefined) {
+  return userId === VERIFIED_DEMO_USER_ID ? demoFollowing : emptyFollowedUserIds;
+}
+
 export const demoBlocks = new Set<string>();
+
+/**
+ * A sponsored post is an ad from a brand, not a seeded account: it carries its
+ * own brand and product destinations instead of linking to a profile.
+ */
+export const demoSponsoredPost = {
+  id: "post-4",
+  authorId: "ad-mosaic",
+  visibility: "everyone",
+  createdAt: "2024-02-13T14:00:00Z",
+  isAd: true,
+  text: "Mosaic Studio brings briefs, feedback, and approvals into one calm workspace, so the work keeps moving without another meeting.",
+  ad: {
+    brandName: "Mosaic",
+    brandUrl: `${publicAssetsBasePath}/brand/mosaic/index.html`,
+    avatar: "MO",
+    productName: "Mosaic Studio",
+    productUrl: `${publicAssetsBasePath}/brand/mosaic/index.html#studio`,
+    ctaLabel: "Learn more"
+  },
+  author: {
+    displayName: "Mosaic",
+    username: "mosaic",
+    verified: false,
+    avatar: "MO"
+  }
+} as const;
 
 export const demoPosts = [
   {
@@ -115,15 +182,7 @@ export const demoPosts = [
     text: "Verified communities should help people feel safe, not performative.",
     author: demoUsers[2]
   },
-  {
-    id: "post-4",
-    authorId: "user-9",
-    visibility: "everyone",
-    createdAt: "2024-02-13T14:00:00Z",
-    isAd: true,
-    text: "Sponsored: discover a smarter way to run your creative workflow.",
-    author: demoUsers[3]
-  }
+  demoSponsoredPost
 ] as const;
 
 export const demoDiscoveryPosts = [

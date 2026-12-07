@@ -17,6 +17,73 @@ export type Viewer = {
   verified: boolean;
 };
 
+export type VisibilityChain = {
+  visibility: string;
+  originalPost?: VisibilityChain;
+};
+
+/**
+ * A repost carries its own visibility, but the original post's visibility is
+ * still authoritative. Walk the chain so a verified-only original cannot be
+ * exposed through an everyones repost.
+ */
+export function isHiddenFromUnverifiedViewer(
+  post: VisibilityChain,
+  viewerVerified: boolean
+) {
+  if (viewerVerified) {
+    return false;
+  }
+
+  let current: VisibilityChain | undefined = post;
+  while (current) {
+    if (current.visibility === "verified-only") {
+      return true;
+    }
+    current = current.originalPost;
+  }
+
+  return false;
+}
+
+export type FollowingVisibilityPost = {
+  visibility: string;
+  authorId?: string;
+  originalPost?: FollowingVisibilityPost;
+};
+
+/**
+ * The single visibility check for a feed whose follow graph belongs to the
+ * current viewer. A repost's original remains authoritative.
+ */
+export function canViewPostForViewer(
+  post: FollowingVisibilityPost,
+  viewer: Viewer | null,
+  followed: ReadonlySet<string>
+) {
+  if (post.originalPost && !canViewPostForViewer(post.originalPost, viewer, followed)) {
+    return false;
+  }
+
+  const isAuthor = viewer !== null && post.authorId === viewer.id;
+
+  switch (post.visibility) {
+    case "everyone":
+      return true;
+    case "verified-only":
+      return viewer?.verified === true;
+    case "followers":
+      return isAuthor || (viewer !== null && !!post.authorId && followed.has(post.authorId));
+    case "verified-followers":
+      return viewer?.verified === true &&
+        (isAuthor || (!!post.authorId && followed.has(post.authorId)));
+    case "private":
+      return isAuthor;
+    default:
+      return true;
+  }
+}
+
 export type PostLike = {
   id: string;
   authorId: string;

@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import { demoPostCounts, demoSponsoredPost, demoUsers } from "./demo-data";
+import { buildSession } from "./auth-session";
+import {
+  createDerivedProfile,
+  demoProfiles,
+  resolveProfileQuery
+} from "./demo-profiles";
+
+describe("demo profiles", () => {
+  it("gives every seeded demo account a profile, including the new mock accounts", () => {
+    expect(demoProfiles.map((profile) => profile.account.id)).toEqual(
+      demoUsers.map((user) => user.id)
+    );
+
+    const accounts = new Map(
+      demoProfiles.map((profile) => [profile.account.id, profile.account])
+    );
+    expect(accounts.get("user-4")).toMatchObject({
+      displayName: "Field Notes",
+      username: "fieldnotes",
+      verified: false
+    });
+    expect(accounts.get("user-5")).toMatchObject({
+      displayName: "Studio North",
+      verified: true,
+      verificationType: "creator"
+    });
+    expect(accounts.get("user-6")).toMatchObject({
+      displayName: "Horizon Labs",
+      verified: false
+    });
+  });
+
+  it("keeps the sponsored post as an ad from a brand instead of a user", () => {
+    expect(demoSponsoredPost).toMatchObject({
+      id: "post-4",
+      authorId: "ad-mosaic",
+      isAd: true,
+      ad: {
+        brandName: "Mosaic",
+        avatar: "MO",
+        productName: "Mosaic Studio",
+        ctaLabel: "Learn more"
+      }
+    });
+    expect(demoSponsoredPost.ad.brandUrl).toBe("/brand/mosaic/index.html");
+    expect(demoSponsoredPost.ad.productUrl).toBe("/brand/mosaic/index.html#studio");
+    expect(demoUsers.some((user) => user.id === demoSponsoredPost.authorId)).toBe(false);
+    expect(demoProfiles.some((profile) => profile.account.id === demoSponsoredPost.authorId)).toBe(false);
+    expect(resolveProfileQuery(demoProfiles, "ad-mosaic")).toBeUndefined();
+    expect(resolveProfileQuery(demoProfiles, "mosaic")).toBeUndefined();
+  });
+
+  it("keeps the founder profile verified so outsiders see the real account", () => {
+    const founder = resolveProfileQuery(demoProfiles, "user-1");
+
+    expect(founder?.account).toMatchObject({
+      displayName: "Calvin M.",
+      username: "calvinm",
+      verified: true,
+      verificationType: "founder",
+      joinedLabel: "Joined August 2024"
+    });
+    expect(founder?.posts.map((post) => post.id)).toEqual(["post-1"]);
+    expect(founder?.badges.some((badge) => badge.slug === "founder")).toBe(true);
+    expect(founder?.visibleBadgeSlugs).toContain("founder");
+  });
+
+  it("keeps each profile's posts authored by that account, leaves ads out, and aligns post totals", () => {
+    for (const profile of demoProfiles) {
+      expect(profile.posts.every((post) => post.authorId === profile.account.id)).toBe(true);
+      expect(profile.posts.some((post) => post.isAd)).toBe(false);
+      expect(profile.account.posts).toBe(demoPostCounts[profile.account.id] ?? 0);
+    }
+  });
+
+  it("resolves profile deep links by id or username, ignoring case and spacing", () => {
+    expect(resolveProfileQuery(demoProfiles, "user-5")?.account.displayName).toBe("Studio North");
+    expect(resolveProfileQuery(demoProfiles, " STUDIONORTH ")?.account.id).toBe("user-5");
+    expect(resolveProfileQuery(demoProfiles, "horizon-labs")?.account.id).toBe("user-6");
+    expect(resolveProfileQuery(demoProfiles, "not-a-user")).toBeUndefined();
+    expect(resolveProfileQuery(demoProfiles, null)).toBeUndefined();
+    expect(resolveProfileQuery(demoProfiles, "  ")).toBeUndefined();
+  });
+
+  it("resolves demo usernames before a derived viewer with the same username", () => {
+    const viewer = buildSession("fieldnotes@example.com");
+    const derived = createDerivedProfile(viewer);
+    const sessionProfiles = [...demoProfiles, derived];
+
+    expect(resolveProfileQuery(sessionProfiles, "fieldnotes")?.account.id).toBe("user-4");
+    expect(resolveProfileQuery(sessionProfiles, derived.account.id)?.account.id).toBe(derived.account.id);
+  });
+
+  it("derives an empty unverified profile for an email-only account", () => {
+    const viewer = buildSession("fieldnotes@example.com");
+    const profile = createDerivedProfile(viewer);
+
+    expect(profile.account.id).toBe(viewer.id);
+    expect(profile.account.verified).toBe(false);
+    expect(profile.account.joinedLabel).toBe("Joined this month");
+    expect(profile.account.followers).toBe(0);
+    expect(profile.account.posts).toBe(0);
+    expect(profile.posts).toEqual([]);
+    expect(profile.badges).toEqual([]);
+    expect(profile.visibleBadgeSlugs).toEqual([]);
+  });
+});

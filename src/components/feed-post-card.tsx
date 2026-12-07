@@ -3,11 +3,22 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { useAuth } from "@/components/auth-provider";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { profileNameColorStyles } from "@/lib/personalization";
 import { getPopularTagSuggestions } from "@/lib/post-tag-suggestions";
+import { isHiddenFromUnverifiedViewer } from "@/lib/social-rules";
 import { usePostMutations } from "./post-mutations-provider";
 import { VerifiedSeal, type VerificationSealVariant } from "./verified-seal";
+
+export type SponsoredPostDetails = {
+  brandName: string;
+  brandUrl: string;
+  avatar: string;
+  productName: string;
+  productUrl: string;
+  ctaLabel: string;
+};
 
 export type FeedPost = {
   id: string;
@@ -16,6 +27,8 @@ export type FeedPost = {
   createdAt: string;
   visibility: string;
   isAd?: boolean;
+  /** Present on sponsored posts: the brand behind the ad and what it sells. */
+  ad?: SponsoredPostDetails;
   author?: {
     displayName?: string;
     username?: string;
@@ -75,6 +88,7 @@ export function FeedPostCard({
   viewerId?: string;
   viewerVerificationType?: VerificationSealVariant;
 }) {
+  const { user: sessionUser } = useAuth();
   const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
   const { resolvePost, isDeleted, updatePost, deletePost } = usePostMutations();
   const currentPost = resolvePost(post);
@@ -99,6 +113,11 @@ export function FeedPostCard({
   // A repost references the original post, so it cannot outlive it: hide the
   // repost instead of leaving an empty shell where the original used to be.
   if (currentPost.originalPost && isDeleted(currentPost.originalPost.id)) {
+    return null;
+  }
+
+  // The original's visibility remains authoritative inside a repost.
+  if (isHiddenFromUnverifiedViewer(currentPost, Boolean(sessionUser?.verified))) {
     return null;
   }
 
@@ -136,17 +155,17 @@ export function FeedPostCard({
   }
 
   function submitComment() {
-    if (!comment.trim()) return;
-    const commenterName = profileDisplayName ?? "You";
+    if (!comment.trim() || !sessionUser) return;
+    const commenterName = profileDisplayName ?? sessionUser.displayName ?? "You";
     setComments((current) => [...current, {
       id: `comment-${Date.now()}`,
-      userId: viewerId ?? "user-1",
+      userId: sessionUser.id,
       displayName: commenterName,
       username: "you",
       avatar: commenterName.slice(0, 2).toUpperCase(),
       text: comment.trim(),
-      verified: true,
-      verificationType: viewerVerificationType
+      verified: sessionUser.verified,
+      verificationType: sessionUser.verified ? sessionUser.verificationType : undefined
     }]);
     setComment("");
   }
@@ -188,27 +207,53 @@ export function FeedPostCard({
 
   return (
     <article className="post-card">
-      {currentPost.isAd ? <span className="sponsored-tag">Sponsored</span> : null}
       <div className="post-head">
-        <Link href={`/profile?user=${currentPost.authorId}`} className="avatar-link" aria-label={`View ${currentPost.author?.displayName ?? "user"}'s profile`}>
-          <div className="avatar">{currentPost.author?.avatar ?? "NA"}</div>
-        </Link>
-        <div>
+        {currentPost.ad ? (
+          <a
+            className="avatar-link"
+            href={currentPost.ad.brandUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Visit ${currentPost.ad.brandName}'s website (opens in a new tab)`}
+          >
+            <div className="avatar">{currentPost.ad.avatar}</div>
+          </a>
+        ) : (
+          <Link href={`/profile?user=${currentPost.authorId}`} className="avatar-link" aria-label={`View ${currentPost.author?.displayName ?? "user"}'s profile`}>
+            <div className="avatar">{currentPost.author?.avatar ?? "NA"}</div>
+          </Link>
+        )}
+        <div className="post-identity">
           <h3>
-            <Link className="post-author-link" href={`/profile?user=${currentPost.authorId}`}>
-              <span style={currentPost.authorId === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}>
-                {currentPost.author?.displayName ?? "Community member"}
-              </span>
-            </Link>
-            {currentPost.author?.verified ? <VerifiedSeal className="post-verified-seal" variant={currentPost.author.verificationType ?? "standard"} /> : null}
+            {currentPost.ad ? (
+              <a
+                className="post-author-link post-brand-link"
+                href={currentPost.ad.brandUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Visit ${currentPost.ad.brandName}'s website (opens in a new tab)`}
+              >
+                {currentPost.ad.brandName}
+              </a>
+            ) : (
+              <Link className="post-author-link" href={`/profile?user=${currentPost.authorId}`}>
+                <span style={currentPost.authorId === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}>
+                  {currentPost.author?.displayName ?? "Community member"}
+                </span>
+              </Link>
+            )}
+            {!currentPost.ad && currentPost.author?.verified ? <VerifiedSeal className="post-verified-seal" variant={currentPost.author.verificationType ?? "standard"} /> : null}
           </h3>
-          <p className="post-timestamp">{new Date(currentPost.createdAt).toLocaleString(undefined, {
-            month: "long",
-            day: "numeric",
-            year: "numeric",
-            hour: "numeric",
-            minute: "2-digit"
-          })}</p>
+          <div className="post-metadata">
+            <p className="post-timestamp">{new Date(currentPost.createdAt).toLocaleString(undefined, {
+              month: "long",
+              day: "numeric",
+              year: "numeric",
+              hour: "numeric",
+              minute: "2-digit"
+            })}</p>
+            {currentPost.ad ? <span className="sponsored-tag">Sponsored</span> : null}
+          </div>
         </div>
         <div className="post-topline-actions">
           {isAuthor ? (
@@ -288,10 +333,27 @@ export function FeedPostCard({
           {currentPost.tags?.length ? (
             <div className="tag-row post-tags">{currentPost.tags.map((tag) => <span className="tag" key={tag}>#{tag}</span>)}</div>
           ) : null}
+          {currentPost.ad ? (
+            <a
+              className="post-ad-link"
+              href={currentPost.ad.productUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`${currentPost.ad.productName}: ${currentPost.ad.ctaLabel} (opens in a new tab)`}
+            >
+              <span className="post-ad-link-copy">
+                <small>From {currentPost.ad.brandName}</small>
+                <strong>{currentPost.ad.productName}</strong>
+              </span>
+              <span className="post-ad-link-action">
+                {currentPost.ad.ctaLabel} <span aria-hidden="true">↗</span>
+              </span>
+            </a>
+          ) : null}
         </>
       )}
 
-      {showDiscoveryScore && currentPost.discoveryScore !== undefined ? (
+      {showDiscoveryScore && !currentPost.ad && currentPost.discoveryScore !== undefined ? (
         <p className="post-context">Recommended for your interests</p>
       ) : null}
 
@@ -302,10 +364,16 @@ export function FeedPostCard({
       </div>
       {commenting ? (
         <div className="comments-section">
-          <div className="comment-box">
-            <input value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Write a comment..." aria-label="Write a comment" />
-            <button className="text-button" type="button" onClick={submitComment}>Post</button>
-          </div>
+          {sessionUser ? (
+            <div className="comment-box">
+              <input value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Write a comment..." aria-label="Write a comment" />
+              <button className="text-button" type="button" onClick={submitComment}>Post</button>
+            </div>
+          ) : (
+            <p className="comment-signin-note muted">
+              <Link href="/login">Sign in</Link> to join the conversation.
+            </p>
+          )}
           <div className="comment-list">
             {comments.map((item) => (
               <div key={item.id} className="comment-item">

@@ -12,10 +12,12 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 - Authors can edit or delete their posts, change the audience, and choose tags suggested from post text.
 - Audience options include everyone, verified-only, followers, verified followers, and only me.
 - Feed posts identify authors and support links to their profiles.
+- Sponsored posts are ads, not accounts: the brand name and avatar open the advertiser's site in a new tab, and an in-post link goes to the advertised product.
 
 ### Profiles and identity
 
 - Owner and visitor profile views with profile details, bio, posts, follower counts, badges, and verified seals.
+- Follow and unfollow buttons on profiles and the discovery people list update follower and following counts for the demo session.
 - Profile editing for display name and bio, with save and cancel behavior.
 - Earned badges can be selected for display and reordered by dragging; accessible move controls are also available.
 - Profile customization previews name colors, header gradients, and profile panel colors.
@@ -42,7 +44,8 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 | --- | --- |
 | `/` | Following feed and post composer |
 | `/discovery` | Interest-ranked discovery feed |
-| `/profile` | Demo owner profile; use `?user=<id>` to view the demo visitor profile |
+| `/profile` | Your profile; use `?user=<id-or-username>` to view a demo profile (for example, `/profile?user=user-4` for Field Notes) |
+| `/login` | Client-side demo sign-in; the email chooses a verified or unverified account |
 | `/communities` | Searchable community directory |
 | `/communities/new` | Community creation draft |
 | `/communities/[slug]` | Sample community detail page |
@@ -61,13 +64,13 @@ The app includes prototype route handlers for registration and login, feed data,
 
 These handlers are not a complete production backend. Most return demo data. The authentication helper stores users in a process-local in-memory map and hashes passwords, but there is no database, session/token system, or durable account storage.
 
-The static export used for GitHub Pages (`npm run build` → `out/`) exports only the `GET` handlers. The two `POST` authentication handlers exist in `next dev` only, so login and registration are not available on a deployed build.
+The UI login is separate from those handlers and works on the static export. `/login` keeps a demo session in `localStorage` (the email only, never the password) and derives the account from it. The founder email in `src/lib/auth-session.ts` signs in verified; every other email creates an unverified account. Posting, commenting, reposting, Daily Prompt responses, and community creation require a session; the feed, discovery, communities, and prompts stay readable while signed out. The demo follow graph starts from the founder's seeded follows. Every signed-in account can follow or unfollow people, which affects followers-only content while that account is signed in; the changes persist for the browser tab and reset when the account signs out. The two `POST` API handlers remain `next dev` only.
 
 ## Prototype boundaries
 
 - Demo accounts, feed content, community membership, prompt responses, and badge assignments are used throughout the app.
-- Interactive post and profile changes are client-side prototype state; they reset on refresh and are not synchronized across users.
-- Login and registration endpoints are not connected to a durable identity system or session flow.
+- Interactive post and profile changes are client-side prototype state; they reset on refresh and are not synchronized across users. Follows and community joins persist per account in this browser tab, and follows reset on sign-out.
+- The API login and registration endpoints are not connected to a durable identity system. The `/login` page is a client-side prototype session, so the stored email is not a security boundary and should not be treated as authentication.
 - Community creation, moderation, access requests, event tracking, notification delivery, and production recommendation infrastructure are not implemented.
 - Profile badges and cosmetics have modeled eligibility rules, but several awards rely on explicit demo assignments because the required account, billing, participation, or event data is not connected.
 - The Early Member cutoff (`2026-01-01`) and Founding Member limit (first 1,000 members) are placeholders. Early Supporter is defined as one of the first 100 subscribers, but subscription order is not tracked.

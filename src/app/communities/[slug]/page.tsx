@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CommunityJoinButton } from "@/components/community-join-button";
 import { AppShell } from "@/components/social-shell";
 import { PageAdRails } from "@/components/page-ad-rails";
 import { demoCommunities } from "@/lib/communities";
-import { getDemoPrimaryBadge } from "@/lib/demo-data";
 
 export function generateStaticParams() {
   return demoCommunities.map((community) => ({ slug: community.slug }));
@@ -22,7 +22,7 @@ export default async function CommunityPage({
   }
 
   return (
-    <AppShell viewer={{ id: "user-1", username: "calvinm", displayName: "Calvin M.", verified: true, badge: getDemoPrimaryBadge("user-1") }}>
+    <AppShell>
       <PageAdRails>
         <div className="community-space-page">
       <section className="community-space-hero">
@@ -33,7 +33,7 @@ export default async function CommunityPage({
           <h1>{community.name}</h1>
           <p className="community-description">{community.description}</p>
         </div>
-        <button className="primary-action" type="button">{community.visibility === "private" ? "Request access" : "Joined"}</button>
+        <CommunityJoinButton community={community} />
       </section>
 
       <nav className="community-space-tabs" aria-label="Community sections">

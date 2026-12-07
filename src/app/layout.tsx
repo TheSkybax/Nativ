@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { AuthProvider } from "@/components/auth-provider";
+import { CommunityMembershipProvider } from "@/components/community-membership-provider";
+import { FollowProvider } from "@/components/follow-provider";
 import { PostMutationsProvider } from "@/components/post-mutations-provider";
 import { ProfileAppearanceProvider } from "@/components/profile-appearance-provider";
 import { RootBackground } from "@/components/root-background";
@@ -21,9 +24,15 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               'try{var t=localStorage.getItem("nativ-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}'
           }}
         />
-        <ProfileAppearanceProvider>
-          <PostMutationsProvider>{children}</PostMutationsProvider>
-        </ProfileAppearanceProvider>
+        <AuthProvider>
+          <FollowProvider>
+            <CommunityMembershipProvider>
+              <ProfileAppearanceProvider>
+                <PostMutationsProvider>{children}</PostMutationsProvider>
+              </ProfileAppearanceProvider>
+            </CommunityMembershipProvider>
+          </FollowProvider>
+        </AuthProvider>
         <RootBackground />
       </body>
     </html>

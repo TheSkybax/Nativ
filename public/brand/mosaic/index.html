@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mosaic Studio — a calmer creative workflow</title>
+    <meta
+      name="description"
+      content="Mosaic Studio brings briefs, feedback, and approvals into one calm workspace."
+    />
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #0e1a24;
+        --ink-soft: #172936;
+        --paper: #f4ede2;
+        --paper-muted: #c8c1b7;
+        --coral: #e87052;
+        --sage: #8fc0ae;
+        --line: rgba(244, 237, 226, 0.16);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        background:
+          radial-gradient(circle at 82% 12%, rgba(232, 112, 82, 0.22), transparent 34rem),
+          radial-gradient(circle at 10% 88%, rgba(143, 192, 174, 0.16), transparent 30rem),
+          var(--ink);
+        color: var(--paper);
+        font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+        line-height: 1.55;
+      }
+
+      a {
+        color: inherit;
+      }
+
+      .page {
+        width: min(1120px, calc(100% - 48px));
+        margin: 0 auto;
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 28px 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .wordmark {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 1.1rem;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+        text-decoration: none;
+      }
+
+      .mark {
+        display: grid;
+        grid-template-columns: repeat(2, 9px);
+        grid-template-rows: repeat(2, 9px);
+        gap: 3px;
+        transform: rotate(8deg);
+      }
+
+      .mark span {
+        border-radius: 3px;
+        background: var(--paper);
+      }
+
+      .mark span:nth-child(2) {
+        background: var(--coral);
+      }
+
+      .mark span:nth-child(3) {
+        background: var(--sage);
+      }
+
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 22px;
+        color: var(--paper-muted);
+        font-size: 0.86rem;
+      }
+
+      nav a {
+        text-decoration: none;
+      }
+
+      nav a:hover,
+      nav a:focus-visible {
+        color: var(--paper);
+      }
+
+      .hero {
+        display: grid;
+        grid-template-columns: minmax(0, 1.25fr) minmax(280px, 0.75fr);
+        gap: 56px;
+        align-items: end;
+        padding: 84px 0 72px;
+      }
+
+      .eyebrow {
+        margin: 0 0 18px;
+        color: var(--sage);
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        max-width: 13ch;
+        margin: 0;
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: clamp(2.9rem, 6.4vw, 5.4rem);
+        font-weight: 500;
+        letter-spacing: -0.035em;
+        line-height: 0.98;
+      }
+
+      h1 em {
+        color: var(--coral);
+        font-style: italic;
+      }
+
+      .hero-copy {
+        max-width: 34rem;
+        margin: 24px 0 0;
+        color: var(--paper-muted);
+        font-size: 1.06rem;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 30px;
+      }
+
+      .button {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 13px 20px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        font-size: 0.88rem;
+        font-weight: 700;
+        text-decoration: none;
+      }
+
+      .button-primary {
+        border-color: var(--coral);
+        background: var(--coral);
+        color: #21100c;
+      }
+
+      .button-primary:hover,
+      .button-primary:focus-visible {
+        background: #f08a70;
+      }
+
+      .button-quiet:hover,
+      .button-quiet:focus-visible {
+        border-color: var(--paper-muted);
+      }
+
+      .ticket {
+        padding: 22px;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        background: rgba(23, 41, 54, 0.78);
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.28);
+      }
+
+      .ticket-label {
+        margin: 0 0 16px;
+        color: var(--paper-muted);
+        font-size: 0.7rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .ticket ol {
+        display: grid;
+        gap: 12px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .ticket li {
+        display: grid;
+        grid-template-columns: 26px minmax(0, 1fr);
+        gap: 10px;
+        align-items: baseline;
+        font-size: 0.9rem;
+      }
+
+      .ticket li span {
+        display: grid;
+        place-items: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: rgba(143, 192, 174, 0.18);
+        color: var(--sage);
+        font-size: 0.7rem;
+        font-weight: 800;
+      }
+
+      .ticket strong {
+        display: block;
+      }
+
+      .ticket small {
+        color: var(--paper-muted);
+      }
+
+      section.features {
+        padding: 64px 0;
+        border-top: 1px solid var(--line);
+      }
+
+      .section-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 30px;
+      }
+
+      h2 {
+        margin: 0;
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: clamp(1.8rem, 3.4vw, 2.6rem);
+        font-weight: 500;
+        letter-spacing: -0.02em;
+      }
+
+      .section-head p {
+        max-width: 28rem;
+        margin: 0;
+        color: var(--paper-muted);
+        font-size: 0.9rem;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .card {
+        padding: 24px;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: rgba(23, 41, 54, 0.55);
+      }
+
+      .card-number {
+        color: var(--coral);
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 1.5rem;
+      }
+
+      .card h3 {
+        margin: 18px 0 8px;
+        font-size: 1rem;
+      }
+
+      .card p {
+        margin: 0;
+        color: var(--paper-muted);
+        font-size: 0.88rem;
+      }
+
+      .closing {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 52px 0 64px;
+        border-top: 1px solid var(--line);
+      }
+
+      .closing p {
+        max-width: 32rem;
+        margin: 8px 0 0;
+        color: var(--paper-muted);
+      }
+
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 22px 0 34px;
+        border-top: 1px solid var(--line);
+        color: var(--paper-muted);
+        font-size: 0.76rem;
+      }
+
+      @media (max-width: 820px) {
+        .hero {
+          grid-template-columns: 1fr;
+          gap: 34px;
+          padding-top: 56px;
+        }
+
+        .grid {
+          grid-template-columns: 1fr;
+        }
+
+        nav {
+          gap: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <a class="wordmark" href="#top" aria-label="Mosaic home">
+          <span class="mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+          Mosaic Studio
+        </a>
+        <nav aria-label="Mosaic">
+          <a href="#studio">Product</a>
+          <a href="#method">Method</a>
+          <a href="#start">Start free</a>
+        </nav>
+      </header>
+
+      <main id="top">
+        <section class="hero">
+          <div>
+            <p class="eyebrow">A calmer creative workflow</p>
+            <h1>Make room for the <em>work.</em></h1>
+            <p class="hero-copy">
+              Briefs, feedback, and approvals in one shared workspace. Mosaic
+              Studio keeps the conversation with the work, so small teams can
+              ship without another status meeting.
+            </p>
+            <div class="actions">
+              <a class="button button-primary" href="#start">Start free <span aria-hidden="true">↗</span></a>
+              <a class="button button-quiet" href="#method">See how it works</a>
+            </div>
+          </div>
+
+          <aside class="ticket" id="studio" aria-label="What Mosaic Studio keeps together">
+            <p class="ticket-label">One project, one place</p>
+            <ol>
+              <li><span>1</span><div><strong>The brief</strong><small>Goals, references, and the people involved.</small></div></li>
+              <li><span>2</span><div><strong>In progress</strong><small>Versions and notes pinned to the work.</small></div></li>
+              <li><span>3</span><div><strong>Approval</strong><small>A clear yes, with the context attached.</small></div></li>
+            </ol>
+          </aside>
+        </section>
+
+        <section class="features" id="method">
+          <div class="section-head">
+            <h2>Less chasing. More making.</h2>
+            <p>
+              Mosaic is built for studios and in-house teams that would rather
+              spend their afternoons on the work than on the trail of messages
+              around it.
+            </p>
+          </div>
+          <div class="grid">
+            <article class="card">
+              <span class="card-number">01</span>
+              <h3>Briefs that stay useful</h3>
+              <p>Turn a conversation into a living brief the whole project can point back to.</p>
+            </article>
+            <article class="card">
+              <span class="card-number">02</span>
+              <h3>Feedback in context</h3>
+              <p>Comments live on the file, not in a channel where the reason gets lost.</p>
+            </article>
+            <article class="card">
+              <span class="card-number">03</span>
+              <h3>Approvals without theatre</h3>
+              <p>One obvious decision, a timestamp, and a record of what was agreed.</p>
+            </article>
+          </div>
+        </section>
+
+        <section class="closing" id="start">
+          <div>
+            <h2>Bring the next project home.</h2>
+            <p>Free for one studio project. No card, no trial countdown, no onboarding call.</p>
+          </div>
+          <a class="button button-primary" href="#top">Start with Mosaic <span aria-hidden="true">↗</span></a>
+        </section>
+      </main>
+
+      <footer>
+        <span>Mosaic Studio — a demo advertiser page for Nativ.</span>
+        <span>Made for small teams who make things.</span>
+      </footer>
+    </div>
+  </body>
+</html>

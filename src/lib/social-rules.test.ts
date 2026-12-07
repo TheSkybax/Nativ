@@ -4,7 +4,9 @@ import {
   canInteractWithUser,
   filterPostsForViewer,
   getChronologicalFollowingFeed,
-  isBlockedPair
+  isBlockedPair,
+  isHiddenFromUnverifiedViewer,
+  canViewPostForViewer
 } from "./social-rules";
 
 describe("social access rules", () => {
@@ -172,5 +174,60 @@ describe("social access rules", () => {
     });
 
     expect(feed.map((post) => post.id)).toEqual(["newer", "older"]);
+  });
+});
+
+describe("effective post visibility", () => {
+  it("hides verified-only posts from unverified viewers", () => {
+    expect(isHiddenFromUnverifiedViewer({ visibility: "verified-only" }, false)).toBe(true);
+    expect(isHiddenFromUnverifiedViewer({ visibility: "verified-only" }, true)).toBe(false);
+  });
+
+  it("keeps a verified-only original hidden through an everyone repost", () => {
+    const repost = {
+      visibility: "everyone",
+      originalPost: { visibility: "verified-only" }
+    };
+
+    expect(isHiddenFromUnverifiedViewer(repost, false)).toBe(true);
+    expect(isHiddenFromUnverifiedViewer(repost, true)).toBe(false);
+  });
+
+  it("allows ordinary posts and reposts", () => {
+    expect(isHiddenFromUnverifiedViewer({ visibility: "everyone" }, false)).toBe(false);
+    expect(isHiddenFromUnverifiedViewer({
+      visibility: "everyone",
+      originalPost: { visibility: "everyone" }
+    }, false)).toBe(false);
+  });
+});
+
+describe("viewer-owned following visibility", () => {
+  const sam = { id: "sam", verified: false };
+
+  it("hides followers-only posts from people the viewer does not follow", () => {
+    const post = { visibility: "followers", authorId: "user-2" };
+
+    expect(canViewPostForViewer(post, sam, new Set())).toBe(false);
+    expect(canViewPostForViewer(post, sam, new Set(["user-2"]))).toBe(true);
+    expect(canViewPostForViewer(post, null, new Set())).toBe(false);
+  });
+
+  it("keeps private posts to their author", () => {
+    const post = { visibility: "private", authorId: "user-2" };
+
+    expect(canViewPostForViewer(post, sam, new Set(["user-2"]))).toBe(false);
+    expect(canViewPostForViewer(post, { id: "user-2", verified: false }, new Set())).toBe(true);
+  });
+
+  it("applies the original's visibility through a repost", () => {
+    const repost = {
+      visibility: "everyone",
+      authorId: "user-1",
+      originalPost: { visibility: "followers", authorId: "user-2" }
+    };
+
+    expect(canViewPostForViewer(repost, sam, new Set())).toBe(false);
+    expect(canViewPostForViewer(repost, sam, new Set(["user-2"]))).toBe(true);
   });
 });

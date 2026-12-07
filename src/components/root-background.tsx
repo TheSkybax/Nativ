@@ -33,8 +33,10 @@ declare global {
  * roots leave them at intervals and curl the same way, dividing again and
  * again until they are too thin to split. Wherever a root passes beneath a
  * panel, a little cluster of rootlets lifts out from under that panel's edge
- * and curls over the lip, as if the roots were what pinned the panel to the
- * page.
+ * and curls back toward it. The artwork always stays beneath the page's own
+ * boxes, so those curls are hidden behind the panel's face and only their
+ * outer turns show in the gap around its border, as if the roots were what
+ * pinned the panel to the page.
  *
  * Each root is filled as one smooth ribbon rather than stroked piece by
  * piece: the round caps of neighbouring strokes overlap at every bend and

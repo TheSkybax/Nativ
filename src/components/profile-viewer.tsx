@@ -1,23 +1,52 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import type { ComponentProps } from "react";
 import { ProfileSpace } from "@/components/profile-space";
-
-type ProfileSpaceProps = ComponentProps<typeof ProfileSpace>;
+import {
+  resolveProfileQuery,
+  type ProfileAccount,
+  type ProfileRecord
+} from "@/lib/demo-profiles";
 
 /**
  * Reads the `?user=` deep link on the client so the profile page can be
  * statically exported. The `useSearchParams()` call must live behind a
  * Suspense boundary (see profile/page.tsx) or the static build fails.
  */
-export function ProfileViewer(props: ProfileSpaceProps) {
+export function ProfileViewer({
+  profiles,
+  viewer,
+  developerCosmeticsPreview
+}: {
+  profiles: ProfileRecord[];
+  viewer: ProfileAccount;
+  developerCosmeticsPreview: boolean;
+}) {
   const searchParams = useSearchParams();
-  const user = searchParams.get("user");
+  const requestedQuery = searchParams.get("user");
+  const requested = resolveProfileQuery(profiles, requestedQuery);
+
+  if (requestedQuery?.trim() && !requested) {
+    return (
+      <section className="empty-state profile-missing" role="alert">
+        <p className="eyebrow">Profiles</p>
+        <h1>Profile not found</h1>
+        <p className="muted">
+          That profile link doesn&apos;t match a demo account. Check the address
+          or head back to your own profile.
+        </p>
+        <Link className="primary-action" href="/profile">Go to my profile</Link>
+      </section>
+    );
+  }
+
   return (
     <ProfileSpace
-      {...props}
-      initialViewedAccountId={user === props.visitor.id ? props.visitor.id : props.owner.id}
+      profiles={profiles}
+      viewer={viewer}
+      developerCosmeticsPreview={developerCosmeticsPreview}
+      initialViewedAccountId={requested?.account.id ?? viewer.id}
     />
   );
 }

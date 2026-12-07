@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { CommunityCard } from "@/lib/communities";
+import { CommunityJoinButton } from "./community-join-button";
+import { useCommunityMembership } from "./community-membership-provider";
 
 function CommunityCardView({ community, joined }: { community: CommunityCard; joined: boolean }) {
   return (
@@ -31,9 +33,9 @@ function CommunityCardView({ community, joined }: { community: CommunityCard; jo
 }
 
 export function CommunityDirectory({ communities }: { communities: CommunityCard[] }) {
+  const { joinedIds } = useCommunityMembership();
   const [query, setQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
-  const [joinedIds, setJoinedIds] = useState(() => new Set(["comm-1", "comm-3"]));
 
   const categories = ["All", "Creativity", "Learning", "Support", "Trust"];
   const filteredCommunities = useMemo(() => {
@@ -47,15 +49,6 @@ export function CommunityDirectory({ communities }: { communities: CommunityCard
 
   const myCommunities = filteredCommunities.filter((community) => joinedIds.has(community.id));
   const discoverCommunities = filteredCommunities.filter((community) => !joinedIds.has(community.id));
-
-  function toggleJoin(communityId: string) {
-    setJoinedIds((current) => {
-      const next = new Set(current);
-      if (next.has(communityId)) next.delete(communityId);
-      else next.add(communityId);
-      return next;
-    });
-  }
 
   return (
     <>
@@ -90,7 +83,7 @@ export function CommunityDirectory({ communities }: { communities: CommunityCard
           <div><p className="eyebrow">Explore</p><h2>Discover communities</h2></div>
           <span className="muted">{discoverCommunities.length} available</span>
         </div>
-        {discoverCommunities.length ? <div className="community-directory-grid">{discoverCommunities.map((community) => <div key={community.id}><CommunityCardView community={community} joined={false} /><button className="join-community-button" type="button" onClick={() => toggleJoin(community.id)}>Join community</button></div>)}</div> : <div className="empty-state">No new communities match this search.</div>}
+        {discoverCommunities.length ? <div className="community-directory-grid">{discoverCommunities.map((community) => <div key={community.id}><CommunityCardView community={community} joined={false} /><CommunityJoinButton community={community} variant="directory" /></div>)}</div> : <div className="empty-state">No new communities match this search.</div>}
       </section>
     </>
   );
