@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import { BadgeIcon } from "@/components/badge-icon";
 import { useFollow } from "@/components/follow-provider";
+import { PeopleDialog } from "@/components/people-dialog";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { VerifiedSeal } from "@/components/verified-seal";
 import { FeedPostCard, type FeedPost } from "@/components/feed-post-card";
@@ -29,6 +31,7 @@ import {
   type ProfileCustomization
 } from "@/lib/personalization";
 import { createProfileEditState, profileEditReducer } from "@/lib/profile-edit";
+import { getProfileConnections } from "@/lib/profile-connections";
 import type { ProfileAccount, ProfileBadge, ProfileRecord } from "@/lib/demo-profiles";
 import { canViewPostForViewer } from "@/lib/social-rules";
 type ProfilePostFilter = "posts" | "reposts" | "all";
@@ -41,6 +44,13 @@ type ActiveBadgeDrag = {
 };
 
 const PROFILE_POSTS_PAGE_SIZE = 5;
+
+function formatConnectionCount(shown: number, total: number, noun: string) {
+  if (total <= 0 || shown === total) {
+    return `${total.toLocaleString("en-US")} ${noun}`;
+  }
+  return `${shown.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} ${noun}`;
+}
 
 const profilePanelBackgrounds: Record<ProfilePanelColor, string> = {
   default: "var(--surface-primary)",
@@ -271,6 +281,7 @@ export function ProfileSpace({
   const isOwner = viewedProfile.account.id === viewer.id;
   const followsViewedProfile = !isOwner && isFollowing(viewedProfile.account.id);
   const [followerCountExpanded, setFollowerCountExpanded] = useState(false);
+  const [connectionList, setConnectionList] = useState<"following" | "followers" | null>(null);
   const [isCustomizing, setIsCustomizing] = useState(false);
   const [developerCatalogVisible, setDeveloperCatalogVisible] = useState(false);
   const [profileCustomization, setProfileCustomization] = useState(
@@ -281,6 +292,8 @@ export function ProfileSpace({
   const [profilePostFilter, setProfilePostFilter] = useState<ProfilePostFilter>("all");
   const [visibleProfilePostCount, setVisibleProfilePostCount] = useState(PROFILE_POSTS_PAGE_SIZE);
   const customizationPanelRef = useRef<HTMLElement | null>(null);
+  const followingStatRef = useRef<HTMLButtonElement | null>(null);
+  const followersStatRef = useRef<HTMLButtonElement | null>(null);
   const badgeGridRef = useRef<HTMLDivElement | null>(null);
   const previousBadgePositionsRef = useRef<Map<string, DOMRect> | null>(null);
   const pendingBadgeDragRef = useRef<{
@@ -364,6 +377,47 @@ export function ProfileSpace({
     : viewedProfile.customization;
   const bannerBackground = backgroundStyles[displayCustomization.background];
   const nameColor = profileNameColorStyles[displayCustomization.nameColor];
+  const followingTotal = followingCount(account.following, account.id);
+  const followerTotal = followerCount(account.followers, account.id);
+  const verifiedFollowerTotal = account.verifiedFollowers ?? 0;
+  const postsHref =
+    account.posts > 0
+      ? `/profile/posts?user=${encodeURIComponent(account.id)}`
+      : null;
+  const profileConnections = useMemo(
+    () => getProfileConnections(viewedProfile.account),
+    [viewedProfile]
+  );
+  const connectionPeople =
+    connectionList === "following"
+      ? profileConnections.following
+      : connectionList === "followers"
+        ? followerCountExpanded
+          ? profileConnections.followers
+          : profileConnections.verifiedFollowers
+        : [];
+  const connectionTitle =
+    connectionList === "following"
+      ? "Following"
+      : followerCountExpanded
+        ? "Followers"
+        : "Verified followers";
+  const connectionCountLabel =
+    connectionList === "following"
+      ? formatConnectionCount(profileConnections.following.length, followingTotal, "following")
+      : followerCountExpanded
+        ? formatConnectionCount(profileConnections.followers.length, followerTotal, "followers")
+        : formatConnectionCount(
+            profileConnections.verifiedFollowers.length,
+            verifiedFollowerTotal,
+            "verified followers"
+          );
+  const connectionEmptyMessage =
+    connectionList === "following"
+      ? "No one is in this demo following list yet."
+      : followerCountExpanded
+        ? "No followers yet."
+        : "No verified followers yet.";
 
   // The URL is the source of truth for which profile is open. View-only state
   // belongs to one profile, so reset filters, pagination, popups and the badge
@@ -372,6 +426,7 @@ export function ProfileSpace({
     setProfilePostFilter("all");
     setVisibleProfilePostCount(PROFILE_POSTS_PAGE_SIZE);
     setFollowerCountExpanded(false);
+    setConnectionList(null);
     setActiveBadgeSlug(null);
     setHoveredBadgeSlug(null);
     setIsBadgePopupClosing(false);
@@ -386,6 +441,15 @@ export function ProfileSpace({
 
   function goToOwnProfile() {
     router.push("/profile");
+  }
+
+  function closeConnections() {
+    const trigger =
+      connectionList === "following"
+        ? followingStatRef.current
+        : followersStatRef.current;
+    setConnectionList(null);
+    trigger?.focus();
   }
 
   function chooseCosmetic<K extends keyof ProfileCustomization>(
@@ -774,17 +838,39 @@ export function ProfileSpace({
 
         {isOwner ? (
           <div className="profile-stats profile-stats-owner">
-            <span><strong>{account.posts.toLocaleString("en-US")}</strong> Posts</span>
-            <span><strong>{followingCount(account.following, account.id).toLocaleString("en-US")}</strong> Following</span>
+            {postsHref ? (
+              <Link className="profile-stat-link" href={postsHref}>
+                <strong>{account.posts.toLocaleString("en-US")}</strong> Posts
+              </Link>
+            ) : (
+              <span><strong>{account.posts.toLocaleString("en-US")}</strong> Posts</span>
+            )}
+            <button
+              ref={followingStatRef}
+              className="profile-stat-link"
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setConnectionList("following")}
+            >
+              <strong>{followingTotal.toLocaleString("en-US")}</strong> Following
+            </button>
             <div className="profile-follower-stat">
               <span className="profile-follower-count">
-                <strong>{(account.verifiedFollowers ?? 0).toLocaleString("en-US")}</strong>{" "}
-                {followerCountExpanded ? "Verified / " : "Verified Followers"}
-                {followerCountExpanded ? (
-                  <>
-                    <strong>{account.followers.toLocaleString("en-US")}</strong> total followers
-                  </>
-                ) : null}
+                <button
+                  ref={followersStatRef}
+                  className="profile-stat-link"
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setConnectionList("followers")}
+                >
+                  <strong>{verifiedFollowerTotal.toLocaleString("en-US")}</strong>{" "}
+                  {followerCountExpanded ? "Verified / " : "Verified Followers"}
+                  {followerCountExpanded ? (
+                    <>
+                      <strong>{followerTotal.toLocaleString("en-US")}</strong> total followers
+                    </>
+                  ) : null}
+                </button>
                 <button
                   className="profile-follower-toggle"
                   type="button"
@@ -800,9 +886,51 @@ export function ProfileSpace({
           </div>
         ) : (
           <div className="profile-stats">
-            <span><strong>{account.posts.toLocaleString("en-US")}</strong> Posts</span>
-            <span><strong>{followerCount(account.followers, account.id).toLocaleString("en-US")}</strong> Followers</span>
-            <span><strong>{account.following.toLocaleString("en-US")}</strong> Following</span>
+            {postsHref ? (
+              <Link className="profile-stat-link" href={postsHref}>
+                <strong>{account.posts.toLocaleString("en-US")}</strong> Posts
+              </Link>
+            ) : (
+              <span><strong>{account.posts.toLocaleString("en-US")}</strong> Posts</span>
+            )}
+            <button
+              ref={followingStatRef}
+              className="profile-stat-link"
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setConnectionList("following")}
+            >
+              <strong>{followingTotal.toLocaleString("en-US")}</strong> Following
+            </button>
+            <div className="profile-follower-stat profile-follower-stat-public">
+              <span className="profile-follower-count">
+                <button
+                  ref={followersStatRef}
+                  className="profile-stat-link"
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setConnectionList("followers")}
+                >
+                  <strong>{verifiedFollowerTotal.toLocaleString("en-US")}</strong>{" "}
+                  {followerCountExpanded ? "Verified / " : "Verified Followers"}
+                  {followerCountExpanded ? (
+                    <>
+                      <strong>{followerTotal.toLocaleString("en-US")}</strong> total followers
+                    </>
+                  ) : null}
+                </button>
+                <button
+                  className="profile-follower-toggle"
+                  type="button"
+                  aria-label={followerCountExpanded ? "Hide total follower count" : "Show total follower count"}
+                  aria-expanded={followerCountExpanded}
+                  onClick={() => setFollowerCountExpanded((expanded) => !expanded)}
+                >
+                  {followerCountExpanded ? "⌄" : "⌃"}
+                </button>
+              </span>
+              <span className="profile-follower-demo">Demo counts</span>
+            </div>
           </div>
         )}
 
@@ -1161,6 +1289,19 @@ export function ProfileSpace({
           </section>
         ) : null}
       </section>
+
+      {connectionList ? (
+        <PeopleDialog
+          title={connectionTitle}
+          countLabel={connectionCountLabel}
+          people={connectionPeople}
+          viewerId={viewer.id}
+          viewerNameColor={profileNameColorStyles[sharedNameColor]}
+          emptyMessage={connectionEmptyMessage}
+          note="Demo list. Counts are demo totals; some people are not shown."
+          onClose={closeConnections}
+        />
+      ) : null}
     </div>
   );
 }

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   getDemoLikersForPost,
-  getLikerProfileHref,
   sortLikersByRelevance,
   toggleLiker,
   type LikeAccount
@@ -28,22 +27,6 @@ describe("post likes", () => {
 
     expect(likers.length).toBeGreaterThan(10);
     expect(new Set(likers.map((entry) => entry.userId)).size).toBe(likers.length);
-  });
-
-  it("links only accounts with a profile page, plus the viewer", () => {
-    const likers = getDemoLikersForPost("post-1");
-    const demoAccount = likers.find((entry) => entry.hasProfile);
-    const communityAccount = likers.find((entry) => !entry.hasProfile);
-
-    expect(demoAccount).toBeDefined();
-    expect(communityAccount).toBeDefined();
-    expect(getLikerProfileHref(demoAccount!, null)).toBe(
-      `/profile?user=${demoAccount!.userId}`
-    );
-    expect(getLikerProfileHref(communityAccount!, null)).toBeNull();
-    expect(getLikerProfileHref(communityAccount!, communityAccount!.userId)).toBe(
-      `/profile?user=${communityAccount!.userId}`
-    );
   });
 
   it("adds a like to the top and removes it again", () => {

@@ -1,50 +1,11 @@
-import type { VerificationSealVariant } from "@/components/verified-seal";
-import { demoUsers } from "./demo-data";
+import { communityPeople, demoPeople, type DemoPerson } from "./demo-people";
 
-export type LikeAccount = {
-  userId: string;
-  displayName: string;
-  username: string;
-  avatar: string;
-  verified?: boolean;
-  verificationType?: VerificationSealVariant;
-  /** True only when this account has a profile page to open. */
-  hasProfile?: boolean;
+export type LikeAccount = DemoPerson & {
   likedAt: string;
 };
 
-const demoAccounts = demoUsers.map((user): Omit<LikeAccount, "likedAt"> => ({
-  userId: user.id,
-  displayName: user.displayName,
-  username: user.username,
-  avatar: user.avatar,
-  verified: user.verified,
-  verificationType: "verificationType" in user ? user.verificationType : undefined,
-  hasProfile: true
-}));
-
-const communityAccounts: Omit<LikeAccount, "likedAt">[] = [
-  { userId: "liker-maya", displayName: "Maya Chen", username: "mayachen", avatar: "MC" },
-  { userId: "liker-theo", displayName: "Theo Grant", username: "theogrant", avatar: "TG" },
-  { userId: "liker-priya", displayName: "Priya Shah", username: "priyashah", avatar: "PS" },
-  { userId: "liker-luca", displayName: "Luca Romano", username: "lucaromano", avatar: "LR" },
-  { userId: "liker-noor", displayName: "Noor Haddad", username: "noorhaddad", avatar: "NH" },
-  { userId: "liker-elena", displayName: "Elena Vidal", username: "elenavidal", avatar: "EV", verified: true, verificationType: "creator" },
-  { userId: "liker-marcus", displayName: "Marcus Reed", username: "marcusreed", avatar: "MR" },
-  { userId: "liker-sana", displayName: "Sana Iqbal", username: "sanaiqbal", avatar: "SI" },
-  { userId: "liker-ben", displayName: "Ben Okafor", username: "benokafor", avatar: "BO" },
-  { userId: "liker-iris", displayName: "Iris Walker", username: "iriswalker", avatar: "IW" },
-  { userId: "liker-dani", displayName: "Dani Kim", username: "danikim", avatar: "DK", verified: true, verificationType: "standard" },
-  { userId: "liker-omar", displayName: "Omar Farouk", username: "omarfarouk", avatar: "OF" },
-  { userId: "liker-grace", displayName: "Grace Liu", username: "graceliu", avatar: "GL" },
-  { userId: "liker-felix", displayName: "Felix Bauer", username: "felixbauer", avatar: "FB" },
-  { userId: "liker-aria", displayName: "Aria Novak", username: "arianovak", avatar: "AN" },
-  { userId: "liker-sam", displayName: "Sam Patel", username: "sampatel", avatar: "SP" },
-  { userId: "liker-hana", displayName: "Hana Sato", username: "hanasato", avatar: "HS" },
-  { userId: "liker-leo", displayName: "Leo Martins", username: "leomartins", avatar: "LM" },
-  { userId: "liker-paper", displayName: "Paper Trail", username: "papertrail", avatar: "PT", verified: true, verificationType: "creator" },
-  { userId: "liker-rumi", displayName: "Rumi Ali", username: "rumiali", avatar: "RA" }
-];
+const demoAccounts = demoPeople.filter((person) => person.hasProfile);
+const communityAccounts = communityPeople;
 
 /** Only seeded demo posts start with likes. New local posts are unknown here. */
 const demoLikeCounts: Record<string, number> = {
@@ -97,18 +58,6 @@ export function getDemoLikersForPost(postId: string): LikeAccount[] {
     ...account,
     likedAt: new Date(now - (index * 43 + 6) * 60_000).toISOString()
   }));
-}
-
-/**
- * Link to an account only when it has a profile. The viewer always has a
- * profile, including an email-only account that gets a derived one.
- */
-export function getLikerProfileHref(liker: LikeAccount, viewerId: string | null) {
-  if (!liker.hasProfile && liker.userId !== viewerId) {
-    return null;
-  }
-
-  return `/profile?user=${encodeURIComponent(liker.userId)}`;
 }
 
 export function toggleLiker(

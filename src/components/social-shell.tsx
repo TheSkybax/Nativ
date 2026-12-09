@@ -54,7 +54,7 @@ export function AppShell({
               <Link className="user-pill user-profile-link" href="/profile">
                 <span className="nav-avatar">{viewer.avatar ?? viewerName?.slice(0, 2) ?? "NA"}</span>
                 <span style={{ color: profileNameColorStyles[nameColor] }}>
-                  {viewerName ?? viewer.username}
+                  {viewerName || viewer.displayName || "Member"}
                 </span>
                 {viewer.verified ? (
                   <VerifiedSeal
@@ -78,9 +78,9 @@ export function AppShell({
 }
 
 const peopleToFollow = [
-  { id: "user-3", name: "Horizon", username: "@horizon" },
-  { id: "user-5", name: "Studio North", username: "@studionorth" },
-  { id: "user-4", name: "Field Notes", username: "@fieldnotes" }
+  { id: "user-3", name: "Horizon" },
+  { id: "user-5", name: "Studio North" },
+  { id: "user-4", name: "Field Notes" }
 ] as const;
 
 const caughtUpMessage = "You're all caught up!";
@@ -526,7 +526,6 @@ export function SocialShell({
                     return (
                       <div key={person.id}>
                         <Link className="rail-person-name" href={`/profile?user=${person.id}`}><strong>{person.name}</strong></Link>
-                        <span>{person.username}</span>
                         <button
                           className={following ? "is-following" : ""}
                           type="button"

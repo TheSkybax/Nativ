@@ -98,7 +98,6 @@ type MockComment = {
   id: string;
   userId: string;
   displayName: string;
-  username: string;
   avatar: string;
   text: string;
   verified: boolean;
@@ -115,15 +114,15 @@ const visibilityLabels: Record<string, string> = {
 
 const commentsByPost: Record<string, MockComment[]> = {
   "post-1": [
-    { id: "comment-1", userId: "user-2", displayName: "Dragonfire", username: "dragonfire", avatar: "DF", text: "That's actually really interesting.", verified: false },
-    { id: "comment-2", userId: "user-3", displayName: "Horizon", username: "horizon", avatar: "HO", text: "I was thinking the exact same thing.", verified: true, verificationType: "standard" }
+    { id: "comment-1", userId: "user-2", displayName: "Dragonfire", avatar: "DF", text: "That's actually really interesting.", verified: false },
+    { id: "comment-2", userId: "user-3", displayName: "Horizon", avatar: "HO", text: "I was thinking the exact same thing.", verified: true, verificationType: "standard" }
   ],
   "post-2": [
-    { id: "comment-3", userId: "user-3", displayName: "Horizon", username: "horizon", avatar: "HO", text: "That sounds like a great reset.", verified: true, verificationType: "standard" }
+    { id: "comment-3", userId: "user-3", displayName: "Horizon", avatar: "HO", text: "That sounds like a great reset.", verified: true, verificationType: "standard" }
   ],
   "post-3": [
-    { id: "comment-4", userId: "user-2", displayName: "Dragonfire", username: "dragonfire", avatar: "DF", text: "Clear rules make such a difference.", verified: false },
-    { id: "comment-5", userId: "user-1", displayName: "Calvin M.", username: "calvinm", avatar: "CM", text: "Exactly. Trust needs something people can see.", verified: true, verificationType: "founder" }
+    { id: "comment-4", userId: "user-2", displayName: "Dragonfire", avatar: "DF", text: "Clear rules make such a difference.", verified: false },
+    { id: "comment-5", userId: "user-1", displayName: "Calvin M.", avatar: "CM", text: "Exactly. Trust needs something people can see.", verified: true, verificationType: "founder" }
   ]
 };
 
@@ -217,7 +216,6 @@ export function FeedPostCard({
       id: `comment-${Date.now()}`,
       userId: sessionUser.id,
       displayName: commenterName,
-      username: "you",
       avatar: commenterName.slice(0, 2).toUpperCase(),
       text: comment.trim(),
       verified: sessionUser.verified,
@@ -440,15 +438,16 @@ export function FeedPostCard({
                   <div className="mini-avatar">{item.avatar}</div>
                 </Link>
                 <div>
-                  <Link
-                    className="comment-author"
-                    href={`/profile?user=${item.userId}`}
-                    style={item.userId === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}
-                  >
-                    {item.displayName}
-                  </Link>
-                  {item.verified ? <VerifiedSeal className="comment-verified-seal" variant={item.verificationType ?? "standard"} /> : null}
-                  <Link className="muted comment-username" href={`/profile?user=${item.userId}`}>@{item.username}</Link>
+                  <span className="comment-author-line">
+                    <Link
+                      className="comment-author"
+                      href={`/profile?user=${item.userId}`}
+                      style={item.userId === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}
+                    >
+                      {item.displayName}
+                    </Link>
+                    {item.verified ? <VerifiedSeal className="comment-verified-seal" variant={item.verificationType ?? "standard"} /> : null}
+                  </span>
                   <p>{item.text}</p>
                 </div>
               </div>
