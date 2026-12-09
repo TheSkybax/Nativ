@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ChangeEvent, ReactNode } from "react";
 import { getCurrentDailyPrompt, promptResponsePreviews } from "@/lib/daily-prompt";
 import { profileNameColorStyles } from "@/lib/personalization";
 import { canViewPostForViewer, isInViewerFollowingFeed } from "@/lib/social-rules";
@@ -85,6 +85,34 @@ const peopleToFollow = [
 
 const caughtUpMessage = "You're all caught up!";
 
+type ComposerAudience = "everyone" | "verified-only" | "followers";
+
+const composerAudienceNotes: Record<ComposerAudience, string> = {
+  everyone: "Anyone on Nativ can see this post.",
+  "verified-only": "Only verified accounts can see this post.",
+  followers: "Only people who follow you can see this post."
+};
+
+const maxComposerImageBytes = 5 * 1024 * 1024;
+const maxComposerImages = 4;
+
+type ComposerImage = { url: string; name: string };
+
+function readFileAsDataUrl(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("The image could not be read."));
+      }
+    };
+    reader.onerror = () => reject(new Error("The image could not be read."));
+    reader.readAsDataURL(file);
+  });
+}
+
 function FollowingOnboarding({ signedIn }: { signedIn: boolean }) {
   return (
     <div className="empty-state following-empty-state">
@@ -121,6 +149,10 @@ export function SocialShell({
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [composerText, setComposerText] = useState("");
+  const [composerAudience, setComposerAudience] = useState<ComposerAudience>("everyone");
+  const [composerImages, setComposerImages] = useState<ComposerImage[]>([]);
+  const [composerError, setComposerError] = useState("");
+  const composerImageInput = useRef<HTMLInputElement>(null);
   const [localPosts, setLocalPosts] = useState<FeedPost[]>([]);
   const postMutations = usePostMutations();
   const prompt = getCurrentDailyPrompt();
@@ -140,6 +172,9 @@ export function SocialShell({
   useEffect(() => {
     setLocalPosts([]);
     setComposerText("");
+    setComposerAudience("everyone");
+    setComposerImages([]);
+    setComposerError("");
   }, [viewer?.id]);
 
   // The feed candidate list: the viewer's own posts and reposts, plus posts
@@ -164,16 +199,72 @@ export function SocialShell({
   const followsAccounts = activeFollowedUserIds.size > 0;
   const filtersHidePosts = activeFilterCount > 0 && followedFeedPosts.length > 0;
 
+  async function addComposerImages(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    // Clear the picker so choosing the same files again still fires a change.
+    event.target.value = "";
+    if (!files.length) return;
+
+    const openSlots = maxComposerImages - composerImages.length;
+    if (openSlots <= 0) {
+      setComposerError(`You can add up to ${maxComposerImages} images.`);
+      return;
+    }
+
+    const messages: string[] = [];
+    if (files.length > openSlots) {
+      messages.push(`You can add up to ${maxComposerImages} images.`);
+    }
+
+    const accepted = files.slice(0, openSlots).filter((file) => {
+      if (!file.type.startsWith("image/")) {
+        messages.push(`"${file.name}" is not an image.`);
+        return false;
+      }
+
+      if (file.size > maxComposerImageBytes) {
+        messages.push(`"${file.name}" is larger than 5 MB.`);
+        return false;
+      }
+
+      return true;
+    });
+
+    if (!accepted.length) {
+      setComposerError(messages.join(" "));
+      return;
+    }
+
+    try {
+      const added = await Promise.all(
+        accepted.map(async (file) => ({ url: await readFileAsDataUrl(file), name: file.name }))
+      );
+      setComposerImages((images) => [...images, ...added].slice(0, maxComposerImages));
+      setComposerError(messages.join(" "));
+    } catch {
+      setComposerError("One of those images could not be read. Try another file.");
+    }
+  }
+
   function submitPost() {
     const text = composerText.trim();
-    if (!text || !viewer) return;
+    const hasImages = composerImages.length > 0;
+    if ((!text && !hasImages) || !viewer) return;
     setLocalPosts((posts) => [{
       id: `local-${Date.now()}`,
       authorId: viewer.id,
       text,
       createdAt: new Date().toISOString(),
-      visibility: "everyone",
-      contentType: "text",
+      visibility: composerAudience,
+      contentType: hasImages ? "photo" : "text",
+      images: hasImages
+        ? composerImages.map((image, index) => ({
+            url: image.url,
+            alt: composerImages.length === 1
+              ? `Image shared by ${viewer.displayName}`
+              : `Image ${index + 1} of ${composerImages.length} shared by ${viewer.displayName}`
+          }))
+        : undefined,
       author: {
         displayName: viewer.displayName,
         username: viewer.username,
@@ -183,6 +274,9 @@ export function SocialShell({
       }
     }, ...posts]);
     setComposerText("");
+    setComposerAudience("everyone");
+    setComposerImages([]);
+    setComposerError("");
   }
 
   function repostPost(originalPost: FeedPost) {
@@ -299,10 +393,79 @@ export function SocialShell({
                   <span>Share something with your network</span>
                 </div>
                 <textarea aria-label="Create a post" value={composerText} onChange={(event) => setComposerText(event.target.value)} placeholder="What is on your mind?" rows={3} />
+                {composerImages.length ? (
+                  <div className={`composer-image-grid ${composerImages.length > 1 ? "is-multi" : ""}`}>
+                    {composerImages.map((image, index) => (
+                      <div className="composer-image-preview" key={`${image.name}-${index}`}>
+                        <img
+                          src={image.url}
+                          alt={`Selected image ${index + 1} of ${composerImages.length}: ${image.name}`}
+                        />
+                        <button
+                          className="composer-image-remove"
+                          type="button"
+                          aria-label={`Remove image ${index + 1}: ${image.name}`}
+                          onClick={() => {
+                            setComposerImages((images) => images.filter((_, imageIndex) => imageIndex !== index));
+                            setComposerError("");
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                <p className="sr-only" role="status">
+                  {composerImages.length
+                    ? `${composerImages.length} ${composerImages.length === 1 ? "image" : "images"} attached.`
+                    : ""}
+                </p>
+                {composerError ? <p className="composer-error" role="alert">{composerError}</p> : null}
                 <div className="composer-actions">
-                  <button className="text-button" type="button">Add image</button>
-                  <button className="primary-action" type="button" onClick={submitPost} disabled={!composerText.trim()}>Post</button>
+                  <div className="composer-tools">
+                    <input
+                      ref={composerImageInput}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      hidden
+                      onChange={addComposerImages}
+                    />
+                    <button
+                      className="text-button composer-image-button"
+                      type="button"
+                      disabled={composerImages.length >= maxComposerImages}
+                      onClick={() => composerImageInput.current?.click()}
+                    >
+                      <span aria-hidden="true">🖼️</span> {composerImages.length ? "Add more images" : "Add image"}
+                    </button>
+                    <label className="composer-audience">
+                      <span>Audience</span>
+                      <select
+                        value={composerAudience}
+                        aria-describedby="composer-audience-note"
+                        onChange={(event) => setComposerAudience(event.target.value as ComposerAudience)}
+                      >
+                        <option value="everyone">Everyone</option>
+                        <option value="verified-only" disabled={!viewer.verified}>Verified only</option>
+                        <option value="followers">Followers only</option>
+                      </select>
+                    </label>
+                  </div>
+                  <button
+                    className="primary-action"
+                    type="button"
+                    onClick={submitPost}
+                    disabled={!composerText.trim() && composerImages.length === 0}
+                  >
+                    Post
+                  </button>
                 </div>
+                <p className="composer-audience-note" id="composer-audience-note">
+                  {composerAudienceNotes[composerAudience]}
+                  {!viewer.verified ? " Verified-only posts need a verified account." : ""}
+                </p>
               </section>
             ) : (
               <SignInPrompt

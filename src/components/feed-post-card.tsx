@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { profileNameColorStyles } from "@/lib/personalization";
+import type { PostImage } from "@/lib/post-images";
 import { getPopularTagSuggestions } from "@/lib/post-tag-suggestions";
 import { isHiddenFromUnverifiedViewer } from "@/lib/social-rules";
+import { PostImageViewer } from "./post-image-viewer";
+import { PostLikeControl } from "./post-likes";
 import { usePostMutations } from "./post-mutations-provider";
 import { VerifiedSeal, type VerificationSealVariant } from "./verified-seal";
 
@@ -38,6 +41,7 @@ export type FeedPost = {
   };
   discoveryScore?: number;
   contentType?: "text" | "photo" | "video" | "long-form" | "poll";
+  images?: PostImage[];
   tags?: readonly string[];
   communityId?: string;
   repostedBy?: { id: string; displayName: string; avatar: string; verified?: boolean; verificationType?: VerificationSealVariant };
@@ -45,6 +49,50 @@ export type FeedPost = {
   // Reposts reference the original post; its visibility remains authoritative.
   originalVisibility?: string;
 };
+
+function PostImageGrid({ images }: { images: readonly PostImage[] }) {
+  const multiple = images.length > 1;
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const closeViewer = useCallback(() => {
+    setViewerIndex(null);
+    triggerRef.current?.focus();
+  }, []);
+
+  return (
+    <>
+      <div className={`post-image-grid${multiple ? " is-multi" : ""}`}>
+        {images.map((image, index) => (
+          <button
+            key={`${image.url.slice(-40)}-${index}`}
+            className="post-image-button"
+            type="button"
+            aria-label={`View full size: ${image.alt ?? `image ${index + 1} of ${images.length}`}`}
+            onClick={(event) => {
+              triggerRef.current = event.currentTarget;
+              setViewerIndex(index);
+            }}
+          >
+            <img
+              className="post-image"
+              src={image.url}
+              alt={image.alt ?? (multiple ? `Image ${index + 1} in post` : "Image in post")}
+              loading="lazy"
+            />
+          </button>
+        ))}
+      </div>
+      {viewerIndex !== null ? (
+        <PostImageViewer
+          images={images}
+          initialIndex={viewerIndex}
+          onClose={closeViewer}
+        />
+      ) : null}
+    </>
+  );
+}
 
 type MockComment = {
   id: string;
@@ -55,6 +103,14 @@ type MockComment = {
   text: string;
   verified: boolean;
   verificationType?: VerificationSealVariant;
+};
+
+const visibilityLabels: Record<string, string> = {
+  everyone: "Everyone",
+  "verified-only": "Verified only",
+  followers: "Followers only",
+  "verified-followers": "Verified followers",
+  private: "Only me"
 };
 
 const commentsByPost: Record<string, MockComment[]> = {
@@ -92,7 +148,7 @@ export function FeedPostCard({
   const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
   const { resolvePost, isDeleted, updatePost, deletePost } = usePostMutations();
   const currentPost = resolvePost(post);
-  const [liked, setLiked] = useState(false);
+  const postImages = currentPost.images ?? [];
   const [commenting, setCommenting] = useState(false);
   const [comment, setComment] = useState("");
   const [comments, setComments] = useState<MockComment[]>(commentsByPost[post.id] ?? []);
@@ -131,7 +187,7 @@ export function FeedPostCard({
 
   function savePost() {
     const text = draftText.trim();
-    if (!text) {
+    if (!text && !postImages.length) {
       return;
     }
 
@@ -272,7 +328,7 @@ export function FeedPostCard({
               )}
             </div>
           ) : null}
-          <span className="visibility-tag">{currentPost.visibility}</span>
+          <span className="visibility-tag">{visibilityLabels[currentPost.visibility] ?? currentPost.visibility}</span>
         </div>
       </div>
 
@@ -316,20 +372,23 @@ export function FeedPostCard({
             Audience
             <select value={draftVisibility} onChange={(event) => setDraftVisibility(event.target.value)}>
               <option value="everyone">Everyone</option>
-              <option value="verified-only">Verified only</option>
-              <option value="followers">Followers</option>
-              <option value="verified-followers">Verified followers</option>
+              <option value="verified-only" disabled={!sessionUser?.verified}>Verified only</option>
+              <option value="followers">Followers only</option>
+              <option value="verified-followers" disabled={!sessionUser?.verified}>Verified followers</option>
               <option value="private">Only me</option>
             </select>
+            {!sessionUser?.verified ? <small>Verified audiences need a verified account.</small> : null}
           </label>
+          {postImages.length ? <PostImageGrid images={postImages} /> : null}
           <div className="post-owner-actions">
-            <button type="button" onClick={savePost} disabled={!draftText.trim()}>Save changes</button>
+            <button type="button" onClick={savePost} disabled={!draftText.trim() && !postImages.length}>Save changes</button>
             <button type="button" onClick={() => setEditing(false)}>Cancel</button>
           </div>
         </div>
       ) : (
         <>
-          <p className="post-body">{currentPost.text}</p>
+          {currentPost.text ? <p className="post-body">{currentPost.text}</p> : null}
+          {postImages.length ? <PostImageGrid images={postImages} /> : null}
           {currentPost.tags?.length ? (
             <div className="tag-row post-tags">{currentPost.tags.map((tag) => <span className="tag" key={tag}>#{tag}</span>)}</div>
           ) : null}
@@ -358,7 +417,7 @@ export function FeedPostCard({
       ) : null}
 
       <div className="post-meta">
-        <button className={`post-action like-action ${liked ? "liked" : ""}`} type="button" onClick={() => setLiked((value) => !value)} aria-pressed={liked}><span aria-hidden="true">{liked ? "♥" : "♡"}</span> {12 + (liked ? 1 : 0)}</button>
+        <PostLikeControl postId={currentPost.id} />
         <button className={`post-action ${commenting ? "active" : ""}`} type="button" onClick={() => setCommenting((value) => !value)} aria-expanded={commenting}>💬 {comments.length}</button>
         {canRepost ? <button className={`post-action ${reposted ? "active" : ""}`} type="button" disabled={reposted} onClick={() => { setReposted(true); onRepost?.(currentPost); }}>{reposted ? "✓ Reposted" : "↻ Repost"}</button> : null}
       </div>

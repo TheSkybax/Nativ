@@ -374,12 +374,329 @@ textarea {
 }
 
 .composer-actions {
+  flex-wrap: wrap;
   justify-content: space-between;
   margin-top: 10px;
 }
 
 .composer-actions .primary-action {
   margin-top: 0;
+}
+
+.composer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.composer-image-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 0.83rem;
+  font-weight: 700;
+}
+
+.composer-image-button:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.composer-image-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.composer-image-grid {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.composer-image-grid.is-multi {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.composer-image-preview {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.composer-image-preview img {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: cover;
+}
+
+.composer-image-grid.is-multi .composer-image-preview img {
+  max-height: 220px;
+  aspect-ratio: 1 / 1;
+}
+
+.composer-image-grid.is-multi .composer-image-preview:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.composer-image-remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 50%;
+  background: rgba(10, 20, 30, 0.72);
+  color: #ffffff;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.composer-image-remove:hover,
+.composer-image-remove:focus-visible {
+  background: rgba(184, 60, 60, 0.92);
+}
+
+.composer-audience {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.composer-audience select {
+  max-width: 160px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.composer-audience select option {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.composer-image-button:focus-visible,
+.composer-image-remove:focus-visible,
+.composer-audience select:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 2px;
+}
+
+.composer-audience-note {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.composer-error {
+  margin-top: 10px;
+  color: #ffb4b4;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.post-image-grid {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.post-image-grid.is-multi {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.post-image-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: inherit;
+  cursor: zoom-in;
+}
+
+.post-image-button:hover .post-image {
+  filter: brightness(1.06);
+}
+
+.post-image {
+  display: block;
+  width: 100%;
+  max-height: 480px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.4);
+  object-fit: cover;
+}
+
+.post-image-grid.is-multi .post-image {
+  height: 100%;
+  max-height: 260px;
+  aspect-ratio: 1 / 1;
+}
+
+.post-image-grid.is-multi .post-image-button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.post-image-grid.is-multi .post-image-button:last-child:nth-child(odd) .post-image {
+  aspect-ratio: 2 / 1;
+}
+
+.post-image-button:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 3px;
+}
+
+.post-edit-form .post-image-grid {
+  margin-top: 0;
+}
+
+.image-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  padding: 24px;
+  place-items: center;
+  background: rgba(4, 10, 16, 0.86);
+  cursor: zoom-out;
+}
+
+.image-viewer-frame {
+  position: relative;
+  display: grid;
+  max-width: 100%;
+  max-height: 100%;
+  padding: 0 58px;
+  place-items: center;
+}
+
+.image-viewer-image {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 48px);
+  border-radius: 12px;
+  object-fit: contain;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+  cursor: default;
+}
+
+.image-viewer-close {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  background: rgba(10, 20, 30, 0.8);
+  color: #ffffff;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.image-viewer-arrow {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  background: rgba(10, 20, 30, 0.78);
+  color: #ffffff;
+  font-size: 1.3rem;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.image-viewer-arrow-previous {
+  left: 0;
+}
+
+.image-viewer-arrow-next {
+  right: 0;
+}
+
+.image-viewer-count {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(10, 20, 30, 0.72);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 0.8rem;
+  font-weight: 700;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.image-viewer-close:hover,
+.image-viewer-arrow:hover {
+  border-color: var(--brand-teal-bright);
+  background: rgba(57, 197, 178, 0.88);
+  color: #06222a;
+}
+
+.image-viewer-close:focus-visible,
+.image-viewer-arrow:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 3px;
+}
+
+@media (max-width: 720px) {
+  .image-viewer-frame {
+    padding: 0;
+  }
+
+  .image-viewer-arrow-previous {
+    left: 8px;
+  }
+
+  .image-viewer-arrow-next {
+    right: 8px;
+  }
+}
+
+[data-theme="light"] .composer-image-preview {
+  background: rgba(0, 0, 0, 0.03);
+}
+
+[data-theme="light"] .composer-error {
+  color: #9c2f2f;
+}
+
+@media (max-width: 640px) {
+  .composer-actions .primary-action {
+    width: 100%;
+  }
 }
 
 .prompt-teaser h3 {
@@ -705,6 +1022,317 @@ textarea {
   margin-top: 18px;
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+.like-control {
+  position: relative;
+  display: inline-flex;
+}
+
+.like-action {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.like-hover-card {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  z-index: 30;
+  width: 270px;
+  max-width: calc(100vw - 64px);
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-primary, var(--panel));
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.3);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px);
+  transition: opacity 140ms ease, transform 140ms ease;
+  pointer-events: none;
+}
+
+.like-hover-card::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  height: 12px;
+}
+
+/* The pointer must rest here for the hover-intent delay in the component. */
+.like-control.hover-open .like-hover-card,
+.like-control:has(:focus-visible) .like-hover-card {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.like-hover-title {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.like-hover-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.like-hover-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.like-hover-avatar,
+.likes-dialog-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--brand-teal-deep), var(--brand-teal));
+  color: #06222a;
+  font-weight: 800;
+}
+
+.like-hover-avatar {
+  width: 26px;
+  height: 26px;
+  font-size: 0.64rem;
+}
+
+.like-hover-person {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.like-hover-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.like-hover-name .comment-verified-seal {
+  flex: none;
+}
+
+.like-person-link {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.like-person-link:hover,
+.like-person-link:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.like-avatar-link {
+  color: #06222a;
+  text-decoration: none;
+}
+
+.like-avatar-link:hover {
+  filter: brightness(1.12);
+}
+
+.like-avatar-link:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 2px;
+}
+
+.like-hover-username {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.7rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.like-hover-empty {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.like-more-button {
+  display: block;
+  margin-top: 10px;
+  padding: 6px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(57, 197, 178, 0.1);
+  color: var(--brand);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.like-more-button:hover,
+.like-more-button:focus-visible {
+  border-color: var(--brand-teal-bright);
+  background: rgba(57, 197, 178, 0.2);
+  color: var(--brand-teal-bright);
+}
+
+.like-more-button:focus-visible,
+.likes-dialog-close:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 2px;
+}
+
+.likes-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: grid;
+  padding: 24px;
+  place-items: center;
+  background: rgba(4, 10, 16, 0.72);
+}
+
+.likes-dialog-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 100%);
+  max-height: min(600px, 88vh);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface-primary, var(--panel));
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+}
+
+.likes-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 18px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.likes-dialog-head h3 {
+  font-size: 1.1rem;
+}
+
+.likes-dialog-count {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.likes-dialog-close {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.likes-dialog-close:hover,
+.likes-dialog-close:focus-visible {
+  border-color: var(--brand-teal-bright);
+  color: var(--brand-teal-bright);
+}
+
+.likes-dialog-list {
+  max-height: min(520px, 62vh);
+  margin: 0;
+  padding: 8px;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.likes-dialog-list:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: -2px;
+}
+
+.likes-dialog-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+}
+
+.likes-dialog-row.has-profile-link:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.likes-dialog-name .comment-verified-seal {
+  flex: none;
+}
+
+.likes-dialog-avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 0.74rem;
+}
+
+.likes-dialog-person {
+  display: grid;
+  min-width: 0;
+}
+
+.likes-dialog-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.likes-dialog-username {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-theme="light"] .like-more-button {
+  color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .likes-dialog-row.has-profile-link:hover {
+  background: rgba(16, 43, 73, 0.05);
 }
 
 .stacked-list {

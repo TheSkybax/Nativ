@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AuthProvider } from "@/components/auth-provider";
 import { CommunityMembershipProvider } from "@/components/community-membership-provider";
 import { FollowProvider } from "@/components/follow-provider";
+import { PostLikesProvider } from "@/components/post-likes-provider";
 import { PostMutationsProvider } from "@/components/post-mutations-provider";
 import { ProfileAppearanceProvider } from "@/components/profile-appearance-provider";
 import { RootBackground } from "@/components/root-background";
@@ -28,7 +29,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <FollowProvider>
             <CommunityMembershipProvider>
               <ProfileAppearanceProvider>
-                <PostMutationsProvider>{children}</PostMutationsProvider>
+                <PostLikesProvider>
+                  <PostMutationsProvider>{children}</PostMutationsProvider>
+                </PostLikesProvider>
               </ProfileAppearanceProvider>
             </CommunityMembershipProvider>
           </FollowProvider>
