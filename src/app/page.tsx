@@ -1,11 +1,11 @@
-import { demoPosts, demoUsers } from "@/lib/demo-data";
+import { demoDiscoveryPosts, demoPosts, demoUsers } from "@/lib/demo-data";
 import { SocialShell } from "@/components/social-shell";
 
 export default function HomePage() {
-  // Pass the full demo pool: SocialShell applies the signed-in viewer and their
-  // live follow graph, so a newly followed account's followers-only post can
-  // reach the feed instead of being removed by the founder's seed server-side.
-  const timeline = demoPosts.map((post) => ({
+  // Pass every demo post: SocialShell keeps only the viewer and the accounts
+  // they follow. A followed discovery account therefore appears here as soon
+  // as the follow is made, without a reload.
+  const timeline = [...demoPosts, ...demoDiscoveryPosts].map((post) => ({
     ...post,
     text: post.text ?? "",
     contentType: post.id === "post-2" ? "photo" as const : post.id === "post-3" ? "long-form" as const : "text" as const,

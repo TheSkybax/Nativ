@@ -6,6 +6,7 @@ import {
   getChronologicalFollowingFeed,
   isBlockedPair,
   isHiddenFromUnverifiedViewer,
+  isInViewerFollowingFeed,
   canViewPostForViewer
 } from "./social-rules";
 
@@ -150,6 +151,13 @@ describe("social access rules", () => {
         isAd: false
       },
       {
+        id: "stranger",
+        authorId: "user-3",
+        visibility: "everyone",
+        createdAt: "2024-01-02T00:00:00Z",
+        isAd: false
+      },
+      {
         id: "ad-post",
         authorId: "user-9",
         visibility: "everyone",
@@ -162,6 +170,13 @@ describe("social access rules", () => {
         visibility: "everyone",
         createdAt: "2024-01-03T00:00:00Z",
         isAd: false
+      },
+      {
+        id: "own",
+        authorId: "viewer-1",
+        visibility: "everyone",
+        createdAt: "2024-01-05T00:00:00Z",
+        isAd: false
       }
     ] as const;
 
@@ -173,7 +188,16 @@ describe("social access rules", () => {
       showVerifiedOnly: false
     });
 
-    expect(feed.map((post) => post.id)).toEqual(["newer", "older"]);
+    expect(feed.map((post) => post.id)).toEqual(["own", "newer", "older"]);
+  });
+
+  it("keeps only the viewer and followed authors in the Following feed", () => {
+    const followed = new Set(["user-2"]);
+
+    expect(isInViewerFollowingFeed({ authorId: "viewer-1" }, "viewer-1", followed)).toBe(true);
+    expect(isInViewerFollowingFeed({ authorId: "user-2" }, "viewer-1", followed)).toBe(true);
+    expect(isInViewerFollowingFeed({ authorId: "user-3" }, "viewer-1", followed)).toBe(false);
+    expect(isInViewerFollowingFeed({ authorId: "user-2" }, null, followed)).toBe(false);
   });
 });
 

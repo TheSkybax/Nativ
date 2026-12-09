@@ -53,6 +53,22 @@ export type FollowingVisibilityPost = {
 };
 
 /**
+ * The Following feed contains the viewer's own posts and posts from the people
+ * they follow, and nobody else.
+ */
+export function isInViewerFollowingFeed(
+  post: { authorId?: string },
+  viewerId: string | null | undefined,
+  followed: ReadonlySet<string>
+) {
+  if (!viewerId || !post.authorId) {
+    return false;
+  }
+
+  return post.authorId === viewerId || followed.has(post.authorId);
+}
+
+/**
  * The single visibility check for a feed whose follow graph belongs to the
  * current viewer. A repost's original remains authoritative.
  */
@@ -219,6 +235,10 @@ export function getChronologicalFollowingFeed(
       }
 
       if (isBlockedPair(options.viewerId, post.authorId, options.blocks)) {
+        return false;
+      }
+
+      if (!isInViewerFollowingFeed(post, options.viewerId, options.followed)) {
         return false;
       }
 

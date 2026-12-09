@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { getCurrentDailyPrompt, promptResponsePreviews } from "@/lib/daily-prompt";
 import { profileNameColorStyles } from "@/lib/personalization";
-import { canViewPostForViewer } from "@/lib/social-rules";
+import { canViewPostForViewer, isInViewerFollowingFeed } from "@/lib/social-rules";
 import { useAuth } from "./auth-provider";
 import { AdvertisingProvider, SidebarAd, TopBannerAd } from "./banner-ad";
 import { DiscoveryFeed } from "./discovery-feed";
@@ -83,6 +83,27 @@ const peopleToFollow = [
   { id: "user-4", name: "Field Notes", username: "@fieldnotes" }
 ] as const;
 
+const caughtUpMessage = "You're all caught up!";
+
+function FollowingOnboarding({ signedIn }: { signedIn: boolean }) {
+  return (
+    <div className="empty-state following-empty-state">
+      <h3 className="following-empty-title">Follow some friends</h3>
+      <p>
+        {signedIn
+          ? "Posts from people you follow will show up here. Go to the "
+          : "Sign in to follow people. Go to the "}
+        <Link href="/discovery">Discovery tab</Link>
+        {" to discover accounts to follow."}
+      </p>
+      <div className="following-empty-actions">
+        <Link className="following-empty-action" href="/discovery">Go to Discovery</Link>
+        {!signedIn ? <Link className="following-empty-action following-empty-action-secondary" href="/login">Sign in</Link> : null}
+      </div>
+    </div>
+  );
+}
+
 export function SocialShell({
   feed,
   mode = "following"
@@ -121,20 +142,27 @@ export function SocialShell({
     setComposerText("");
   }, [viewer?.id]);
 
-  const followingPosts = useMemo(() => {
-    const posts = [...localPosts, ...feed]
+  // The feed candidate list: the viewer's own posts and reposts, plus posts
+  // from accounts they follow. Visibility rules still run afterwards, so a
+  // verified-only post stays hidden from an unverified follower.
+  const followedFeedPosts = useMemo(() => {
+    return [...localPosts, ...feed]
       .map((post) => postMutations.resolvePost(post))
       .filter((post) => !postMutations.isDeleted(post.id))
       .filter((post) => !post.isAd)
-      .filter((post) => audience === "all" || (audience === "people" ? !post.communityId : Boolean(post.communityId)))
-      .filter((post) => contentType === "all" || (post.contentType ?? "text") === contentType)
-      .filter((post) => !verifiedOnly || post.author?.verified)
-      // Audience rules use this viewer's follow graph, and a repost is only
-      // visible when its original is visible to the same viewer.
+      .filter((post) => isInViewerFollowingFeed(post, viewer?.id, activeFollowedUserIds))
       .filter((post) => canViewPostForViewer(post, viewer, activeFollowedUserIds))
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    return posts;
-  }, [activeFollowedUserIds, audience, contentType, feed, localPosts, postMutations, verifiedOnly, viewer]);
+  }, [activeFollowedUserIds, feed, localPosts, postMutations, viewer]);
+
+  const followingPosts = useMemo(() => {
+    return followedFeedPosts
+      .filter((post) => audience === "all" || (audience === "people" ? !post.communityId : Boolean(post.communityId)))
+      .filter((post) => contentType === "all" || (post.contentType ?? "text") === contentType)
+      .filter((post) => !verifiedOnly || post.author?.verified);
+  }, [audience, contentType, followedFeedPosts, verifiedOnly]);
+  const followsAccounts = activeFollowedUserIds.size > 0;
+  const filtersHidePosts = activeFilterCount > 0 && followedFeedPosts.length > 0;
 
   function submitPost() {
     const text = composerText.trim();
@@ -294,18 +322,34 @@ export function SocialShell({
             />
             ) : (
               <div className="feed-stack">
-                {followingPosts.length === 0 ? <div className="empty-state">No posts match these filters.</div> : followingPosts.map((post) => (
-                  <FeedPostCard
-                    key={post.id}
-                    post={post}
-                    onRepost={viewer ? repostPost : undefined}
-                    canRepost={Boolean(viewer)}
-                    viewerId={viewer?.id}
-                    viewerVerificationType={viewer?.verificationType ?? "standard"}
-                  />
-                ))}
-            </div>
-          )}
+                {!followsAccounts ? <FollowingOnboarding signedIn={Boolean(viewer)} /> : null}
+                {followingPosts.length === 0 ? (
+                  followsAccounts ? (
+                    filtersHidePosts ? (
+                      <div className="empty-state">No posts match these filters.</div>
+                    ) : (
+                      <div className="empty-state following-empty-state">
+                        <p className="following-empty-title">{caughtUpMessage}</p>
+                      </div>
+                    )
+                  ) : null
+                ) : (
+                  <>
+                    {followingPosts.map((post) => (
+                      <FeedPostCard
+                        key={post.id}
+                        post={post}
+                        onRepost={viewer ? repostPost : undefined}
+                        canRepost={Boolean(viewer)}
+                        viewerId={viewer?.id}
+                        viewerVerificationType={viewer?.verificationType ?? "standard"}
+                      />
+                    ))}
+                    <p className="feed-end-message">{caughtUpMessage}</p>
+                  </>
+                )}
+              </div>
+            )}
         </section>
 
         <aside className="rail right-rail">
