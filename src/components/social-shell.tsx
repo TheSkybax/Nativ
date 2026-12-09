@@ -98,6 +98,7 @@ export function SocialShell({
   const [audience, setAudience] = useState<"all" | "people" | "communities">("all");
   const [contentType, setContentType] = useState<"all" | "text" | "photo" | "long-form">("all");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [composerText, setComposerText] = useState("");
   const [localPosts, setLocalPosts] = useState<FeedPost[]>([]);
   const postMutations = usePostMutations();
@@ -107,6 +108,8 @@ export function SocialShell({
   const activeFollowedUserIds = followedUserIds;
   const followedResponses = promptResponsePreviews.filter((response) => activeFollowedUserIds.has(response.userId));
   const [promptResponses, setPromptResponses] = useState(followedResponses.slice(0, 3));
+  const activeFilterCount =
+    (audience !== "all" ? 1 : 0) + (contentType !== "all" ? 1 : 0) + (verifiedOnly ? 1 : 0);
 
   useEffect(() => {
     setPromptResponses([...followedResponses].sort(() => Math.random() - 0.5).slice(0, 3));
@@ -205,18 +208,46 @@ export function SocialShell({
             </>
           ) : (
             <>
-              <section className="panel">
-                <p className="panel-label">Following filters</p>
-                <div className="filter-list">
-                  <button className={`filter-button ${audience === "all" ? "active" : ""}`} type="button" onClick={() => setAudience("all")}>Everyone</button>
-                  <button className={`filter-button ${audience === "people" ? "active" : ""}`} type="button" onClick={() => setAudience("people")}>People</button>
-                  <button className={`filter-button ${audience === "communities" ? "active" : ""}`} type="button" onClick={() => setAudience("communities")}>Communities</button>
+              <section className="panel following-filters-panel">
+                <button
+                  className="following-filters-toggle"
+                  type="button"
+                  aria-expanded={filtersOpen}
+                  aria-controls="following-filters"
+                  onClick={() => setFiltersOpen((open) => !open)}
+                >
+                  <span className="panel-label">Following filters</span>
+                  {activeFilterCount > 0 ? (
+                    <span className="following-filters-count">
+                      {activeFilterCount}
+                      <span className="sr-only"> active {activeFilterCount === 1 ? "filter" : "filters"}</span>
+                    </span>
+                  ) : null}
+                  <svg className="following-filters-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="m3 6 5 5 5-5" />
+                  </svg>
+                </button>
+                <div
+                  className={`following-filters-collapse ${filtersOpen ? "is-open" : ""}`}
+                  id="following-filters"
+                  aria-hidden={!filtersOpen}
+                  inert={!filtersOpen}
+                >
+                  <div className="following-filters-clip">
+                    <div className="following-filters-body">
+                      <div className="filter-list">
+                        <button className={`filter-button ${audience === "all" ? "active" : ""}`} type="button" onClick={() => setAudience("all")}>Everyone</button>
+                        <button className={`filter-button ${audience === "people" ? "active" : ""}`} type="button" onClick={() => setAudience("people")}>People</button>
+                        <button className={`filter-button ${audience === "communities" ? "active" : ""}`} type="button" onClick={() => setAudience("communities")}>Communities</button>
+                      </div>
+                      <p className="panel-label filter-subheading">Content</p>
+                      <div className="filter-list">
+                        {(["all", "text", "photo", "long-form"] as const).map((type) => <button key={type} className={`filter-button ${contentType === type ? "active" : ""}`} type="button" onClick={() => setContentType(type)}>{type === "all" ? "All content" : type}</button>)}
+                      </div>
+                      <button className={`filter-button trust-filter ${verifiedOnly ? "active" : ""}`} type="button" onClick={() => setVerifiedOnly((value) => !value)}>Verified only</button>
+                    </div>
+                  </div>
                 </div>
-                <p className="panel-label filter-subheading">Content</p>
-                <div className="filter-list">
-                  {(["all", "text", "photo", "long-form"] as const).map((type) => <button key={type} className={`filter-button ${contentType === type ? "active" : ""}`} type="button" onClick={() => setContentType(type)}>{type === "all" ? "All content" : type}</button>)}
-                </div>
-                <button className={`filter-button trust-filter ${verifiedOnly ? "active" : ""}`} type="button" onClick={() => setVerifiedOnly((value) => !value)}>Verified only</button>
               </section>
               <SidebarAd placement="following-left" />
             </>

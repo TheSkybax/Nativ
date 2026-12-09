@@ -2545,6 +2545,113 @@ textarea {
   margin-top: 10px;
 }
 
+.following-filters-panel {
+  padding: 0;
+}
+
+.following-filters-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 18px 20px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  text-align: left;
+}
+
+.following-filters-toggle .panel-label {
+  margin: 0;
+}
+
+.following-filters-toggle:hover .panel-label,
+.following-filters-toggle:focus-visible .panel-label {
+  color: var(--text-primary);
+}
+
+.following-filters-toggle:focus-visible {
+  outline: 2px solid var(--brand-teal);
+  outline-offset: -2px;
+}
+
+.following-filters-count {
+  display: inline-grid;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.following-filters-chevron {
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+  transition: transform 160ms ease;
+}
+
+.following-filters-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease;
+}
+
+.following-filters-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease 40ms;
+}
+
+.following-filters-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.following-filters-body {
+  padding: 0 20px 20px;
+}
+
+.following-filters-toggle[aria-expanded="true"] .following-filters-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .following-filters-collapse,
+  .following-filters-collapse.is-open,
+  .following-filters-chevron {
+    transition: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .following-filters-toggle {
+    padding: 14px 16px;
+  }
+
+  .following-filters-body {
+    padding: 0 16px 16px;
+  }
+}
+
 .post-action {
   border: 0;
   background: transparent;
