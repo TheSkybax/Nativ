@@ -789,7 +789,7 @@ export function ProfileSpace({
               <h1 style={{ color: nameColor }}>
                 <span className="profile-display-name">{account.displayName}</span>
                 {account.verified ? (
-                  <VerifiedSeal className="profile-verified-seal" variant={account.verificationType ?? "standard"} />
+                  <VerifiedSeal className="profile-verified-seal" variant={account.verificationType ?? "standard"} userId={account.id} />
                 ) : null}
               </h1>
               <p className="light-text">@{account.username}</p>
@@ -1208,7 +1208,7 @@ export function ProfileSpace({
                   <span className="customization-preview-avatar">{account.avatar}</span>
                   <span className="customization-preview-name">
                     <strong style={{ color: nameColor }}>{account.displayName}</strong>
-                    {account.verified ? <VerifiedSeal className="profile-verified-seal" variant={account.verificationType ?? "standard"} /> : null}
+                    {account.verified ? <VerifiedSeal className="profile-verified-seal" variant={account.verificationType ?? "standard"} userId={account.id} /> : null}
                   </span>
                 </div>
                 <div className="customization-header-actions" aria-hidden="true">

@@ -14,6 +14,7 @@ import {
 } from "@/components/people-dialog";
 import { usePostLikes } from "@/components/post-likes-provider";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
+import { SignInGateDialog } from "@/components/sign-in-gate-dialog";
 import { getDemoPersonProfileHref } from "@/lib/demo-people";
 import { profileNameColorStyles } from "@/lib/personalization";
 import { sortLikersByRelevance } from "@/lib/post-likes";
@@ -37,6 +38,7 @@ export function PostLikeControl({ postId }: { postId: string }) {
   const likers = getLikers(postId);
   const [listOpen, setListOpen] = useState(false);
   const [hoverOpen, setHoverOpen] = useState(false);
+  const [signInOpen, setSignInOpen] = useState(false);
   const likeButtonRef = useRef<HTMLButtonElement | null>(null);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -91,6 +93,7 @@ export function PostLikeControl({ postId }: { postId: string }) {
   useEffect(() => {
     setListOpen(false);
     setHoverOpen(false);
+    setSignInOpen(false);
     cancelHoverTimer();
     if (longPressTimerRef.current !== null) {
       clearTimeout(longPressTimerRef.current);
@@ -205,6 +208,11 @@ export function PostLikeControl({ postId }: { postId: string }) {
             suppressClickRef.current = false;
             return;
           }
+          if (!user) {
+            hideHoverCard();
+            setSignInOpen(true);
+            return;
+          }
           toggleLike(postId);
         }}
         onPointerDown={handleLikePointerDown}
@@ -263,6 +271,16 @@ export function PostLikeControl({ postId }: { postId: string }) {
           </button>
         ) : null}
       </div>
+
+      {signInOpen ? (
+        <SignInGateDialog
+          action="like"
+          onClose={() => {
+            setSignInOpen(false);
+            likeButtonRef.current?.focus();
+          }}
+        />
+      ) : null}
 
       {listOpen ? (
         <PeopleDialog

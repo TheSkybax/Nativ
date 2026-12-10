@@ -62,6 +62,7 @@ export function PersonName({
         <VerifiedSeal
           className="comment-verified-seal"
           variant={person.verificationType ?? "standard"}
+          userId={person.userId}
         />
       ) : null}
     </span>

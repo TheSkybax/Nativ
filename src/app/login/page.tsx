@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { NativLogo } from "@/components/nativ-logo";
@@ -33,8 +33,15 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<SignInErrors>({});
   const [attempted, setAttempted] = useState(false);
+  const [creating, setCreating] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+
+  // The guest gate links here with ?new=1 for its Create account action. The
+  // static export has no server, so the query string is read in the browser.
+  useEffect(() => {
+    setCreating(new URLSearchParams(window.location.search).get("new") !== null);
+  }, []);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -92,6 +99,7 @@ export default function LoginPage() {
                       <VerifiedSeal
                         className="profile-verified-seal"
                         variant={user.verificationType ?? "standard"}
+                        userId={user.id}
                       />
                     ) : null}
                   </h3>
@@ -127,11 +135,12 @@ export default function LoginPage() {
             </div>
           ) : (
             <div className="login-form-wrap">
-              <p className="eyebrow">Welcome back</p>
-              <h1>Sign in to Nativ</h1>
+              <p className="eyebrow">{creating ? "Join Nativ" : "Welcome back"}</p>
+              <h1>{creating ? "Create your Nativ account" : "Sign in to Nativ"}</h1>
               <p className="muted login-intro">
-                Enter any email and any password. The email you use decides whether
-                this session is verified.
+                {creating
+                  ? "Enter any email and any password to create this demo account. The email you use decides whether the account is verified."
+                  : "Enter any email and any password. The email you use decides whether this session is verified."}
               </p>
 
               <form className="login-form" method="post" onSubmit={handleSubmit} noValidate>
@@ -194,7 +203,7 @@ export default function LoginPage() {
                 ) : null}
 
                 <button className="primary-action auth-submit" type="submit" disabled={!ready}>
-                  Sign in
+                  {creating ? "Create account" : "Sign in"}
                 </button>
               </form>
 
@@ -209,10 +218,11 @@ export default function LoginPage() {
 
         <section className="login-story panel">
           <p className="eyebrow">A calmer social space</p>
-          <h2>Welcome back to Nativ.</h2>
+          <h2>{creating ? "Start something calmer." : "Welcome back to Nativ."}</h2>
           <p className="login-story-copy">
-            Pick up where you left off. Your feed, your people, and the communities
-            you care about are waiting — with fewer distractions in the way.
+            {creating
+              ? "Create a demo account and try a feed with fewer distractions, clear identity, and communities you choose."
+              : "Pick up where you left off. Your feed, your people, and the communities you care about are waiting — with fewer distractions in the way."}
           </p>
 
           <ul className="login-points">

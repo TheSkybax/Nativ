@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
@@ -37,7 +36,6 @@ function getInitials(value: string) {
 export function PostLikesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { displayName: profileDisplayName } = useProfileAppearance();
-  const router = useRouter();
   const viewerId = user?.id ?? null;
   const [likeState, setLikeState] = useState<{
     viewerId: string | null;
@@ -79,8 +77,9 @@ export function PostLikesProvider({ children }: { children: ReactNode }) {
 
   const toggleLike = useCallback(
     (postId: string) => {
+      // The like control opens the sign-in gate for guests; likes must never
+      // be recorded without a session.
       if (!user) {
-        router.push("/login");
         return;
       }
 
@@ -110,7 +109,7 @@ export function PostLikesProvider({ children }: { children: ReactNode }) {
         };
       });
     },
-    [getSeededLikers, profileDisplayName, router, user, viewerId]
+    [getSeededLikers, profileDisplayName, user, viewerId]
   );
 
   const value = useMemo(

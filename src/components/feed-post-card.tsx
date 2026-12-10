@@ -12,6 +12,7 @@ import { isHiddenFromUnverifiedViewer } from "@/lib/social-rules";
 import { PostImageViewer } from "./post-image-viewer";
 import { PostLikeControl } from "./post-likes";
 import { usePostMutations } from "./post-mutations-provider";
+import { SignInGateDialog, type SignInAction } from "./sign-in-gate-dialog";
 import { VerifiedSeal, type VerificationSealVariant } from "./verified-seal";
 
 export type SponsoredPostDetails = {
@@ -123,6 +124,12 @@ const commentsByPost: Record<string, MockComment[]> = {
   "post-3": [
     { id: "comment-4", userId: "user-2", displayName: "Dragonfire", avatar: "DF", text: "Clear rules make such a difference.", verified: false },
     { id: "comment-5", userId: "user-1", displayName: "Calvin M.", avatar: "CM", text: "Exactly. Trust needs something people can see.", verified: true, verificationType: "founder" }
+  ],
+  // Discovery posts are readable while signed out, so the first card needs a
+  // thread guests can open and read without taking any action.
+  "discovery-post-1": [
+    { id: "comment-6", userId: "user-2", displayName: "Dragonfire", avatar: "DF", text: "The old market is such a good place to shoot.", verified: false },
+    { id: "comment-7", userId: "user-3", displayName: "Horizon", avatar: "HO", text: "Six frames is a good constraint. I want to see the set.", verified: true, verificationType: "standard" }
   ]
 };
 
@@ -152,6 +159,8 @@ export function FeedPostCard({
   const [comment, setComment] = useState("");
   const [comments, setComments] = useState<MockComment[]>(commentsByPost[post.id] ?? []);
   const [reposted, setReposted] = useState(false);
+  const [signInPrompt, setSignInPrompt] = useState<SignInAction | null>(null);
+  const signInTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [draftText, setDraftText] = useState(currentPost.text ?? "");
@@ -224,6 +233,18 @@ export function FeedPostCard({
     setComment("");
   }
 
+  // Guests stay on the page: the gate asks first, and only its own links
+  // leave for the sign-in or create-account screen.
+  function openSignInPrompt(action: SignInAction, trigger: HTMLButtonElement) {
+    signInTriggerRef.current = trigger;
+    setSignInPrompt(action);
+  }
+
+  function closeSignInPrompt() {
+    setSignInPrompt(null);
+    signInTriggerRef.current?.focus();
+  }
+
   if (currentPost.repostedBy && currentPost.originalPost) {
     return (
       <article className="post-card repost-card">
@@ -234,7 +255,7 @@ export function FeedPostCard({
               {currentPost.repostedBy.displayName}
             </span>
             {currentPost.repostedBy.id === viewerId && currentPost.repostedBy.verified ? (
-              <VerifiedSeal className="post-verified-seal" variant={currentPost.repostedBy.verificationType ?? viewerVerificationType} />
+              <VerifiedSeal className="post-verified-seal" variant={currentPost.repostedBy.verificationType ?? viewerVerificationType} userId={currentPost.repostedBy.id} />
             ) : null}
             {" "}shared this post
           </p>
@@ -296,7 +317,7 @@ export function FeedPostCard({
                 </span>
               </Link>
             )}
-            {!currentPost.ad && currentPost.author?.verified ? <VerifiedSeal className="post-verified-seal" variant={currentPost.author.verificationType ?? "standard"} /> : null}
+            {!currentPost.ad && currentPost.author?.verified ? <VerifiedSeal className="post-verified-seal" variant={currentPost.author.verificationType ?? "standard"} userId={currentPost.authorId} /> : null}
           </h3>
           <div className="post-metadata">
             <p className="post-timestamp">{new Date(currentPost.createdAt).toLocaleString(undefined, {
@@ -417,7 +438,23 @@ export function FeedPostCard({
       <div className="post-meta">
         <PostLikeControl postId={currentPost.id} />
         <button className={`post-action ${commenting ? "active" : ""}`} type="button" onClick={() => setCommenting((value) => !value)} aria-expanded={commenting}>💬 {comments.length}</button>
-        {canRepost ? <button className={`post-action ${reposted ? "active" : ""}`} type="button" disabled={reposted} onClick={() => { setReposted(true); onRepost?.(currentPost); }}>{reposted ? "✓ Reposted" : "↻ Repost"}</button> : null}
+        {canRepost ? (
+          <button
+            className={`post-action ${reposted ? "active" : ""}`}
+            type="button"
+            disabled={reposted}
+            onClick={(event) => {
+              if (!sessionUser) {
+                openSignInPrompt("repost", event.currentTarget);
+                return;
+              }
+              setReposted(true);
+              onRepost?.(currentPost);
+            }}
+          >
+            {reposted ? "✓ Reposted" : "↻ Repost"}
+          </button>
+        ) : null}
       </div>
       {commenting ? (
         <div className="comments-section">
@@ -427,9 +464,13 @@ export function FeedPostCard({
               <button className="text-button" type="button" onClick={submitComment}>Post</button>
             </div>
           ) : (
-            <p className="comment-signin-note muted">
-              <Link href="/login">Sign in</Link> to join the conversation.
-            </p>
+            <button
+              className="comment-signin-note"
+              type="button"
+              onClick={(event) => openSignInPrompt("comment", event.currentTarget)}
+            >
+              Sign in to join the conversation.
+            </button>
           )}
           <div className="comment-list">
             {comments.map((item) => (
@@ -446,7 +487,7 @@ export function FeedPostCard({
                     >
                       {item.displayName}
                     </Link>
-                    {item.verified ? <VerifiedSeal className="comment-verified-seal" variant={item.verificationType ?? "standard"} /> : null}
+                    {item.verified ? <VerifiedSeal className="comment-verified-seal" variant={item.verificationType ?? "standard"} userId={item.userId} /> : null}
                   </span>
                   <p>{item.text}</p>
                 </div>
@@ -454,6 +495,9 @@ export function FeedPostCard({
             ))}
           </div>
         </div>
+      ) : null}
+      {signInPrompt ? (
+        <SignInGateDialog action={signInPrompt} onClose={closeSignInPrompt} />
       ) : null}
       {footer}
     </article>

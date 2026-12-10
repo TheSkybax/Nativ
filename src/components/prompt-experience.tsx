@@ -117,7 +117,7 @@ export function PromptExperience({ prompt }: { prompt: DailyPrompt }) {
                   <strong style={response.userId === VERIFIED_DEMO_USER_ID ? { color: profileNameColorStyles[nameColor] } : undefined}>
                     {response.displayName}
                   </strong>
-                  {response.userId === VERIFIED_DEMO_USER_ID ? <VerifiedSeal className="comment-verified-seal" variant="founder" /> : null}
+                  {response.userId === VERIFIED_DEMO_USER_ID ? <VerifiedSeal className="comment-verified-seal" variant="founder" userId={response.userId} /> : null}
                   <p>{response.text}</p>
                 </div>
               </article>

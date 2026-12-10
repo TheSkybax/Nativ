@@ -1284,6 +1284,160 @@ textarea {
   font-size: 0.72rem;
 }
 
+/* Guest gate for member actions. Same modal behavior as the image viewer:
+   backdrop click, Escape and the close button all dismiss it. */
+.sign-in-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  padding: 24px;
+  place-items: center;
+  overflow-y: auto;
+  background: rgba(4, 10, 16, 0.86);
+  animation: sign-in-gate-fade 160ms ease;
+}
+
+.sign-in-gate-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, 100%);
+  max-height: min(620px, calc(100vh - 48px));
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface-primary, var(--panel));
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+  text-align: center;
+}
+
+.sign-in-gate-body {
+  padding: 30px 26px 24px;
+  overflow-y: auto;
+}
+
+.sign-in-gate-mark {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 14px;
+  place-items: center;
+  border-radius: 15px;
+  background: linear-gradient(135deg, var(--brand-teal-deep), var(--brand-teal));
+  color: #ffffff;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.5rem;
+  font-style: italic;
+  font-weight: 700;
+}
+
+.sign-in-gate-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface-primary, var(--panel));
+  color: var(--muted);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sign-in-gate-close:hover,
+.sign-in-gate-close:focus-visible {
+  border-color: var(--brand-teal-bright);
+  color: var(--brand-teal-bright);
+}
+
+.sign-in-gate-panel .eyebrow {
+  margin: 0;
+}
+
+.sign-in-gate-panel h2 {
+  margin: 5px 0 8px;
+  font-size: 1.3rem;
+  letter-spacing: -0.01em;
+}
+
+.sign-in-gate-panel .muted {
+  max-width: 34ch;
+  margin: 0 auto;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.sign-in-gate-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.sign-in-gate-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 0;
+  padding: 11px 18px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+}
+
+.sign-in-gate-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.sign-in-gate-secondary:hover,
+.sign-in-gate-secondary:focus-visible {
+  border-color: var(--brand-teal-bright);
+  color: var(--brand-teal-bright);
+}
+
+.sign-in-gate-close:focus-visible,
+.sign-in-gate-secondary:focus-visible,
+.sign-in-gate-primary:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 2px;
+}
+
+.sign-in-gate-note {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+@keyframes sign-in-gate-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sign-in-gate {
+    animation: none;
+  }
+}
+
+[data-theme="light"] .sign-in-gate-secondary {
+  color: var(--brand-navy);
+}
+
 .likes-dialog-row {
   display: flex;
   align-items: center;
@@ -1757,6 +1911,94 @@ textarea {
   width: 1.15em;
   height: 1.15em;
   flex: 0 0 auto;
+}
+
+.verified-seal > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: transform 160ms ease, filter 160ms ease;
+}
+
+.verified-seal:hover > svg {
+  filter: brightness(1.12);
+  transform: scale(1.16);
+}
+
+/* The card lives in the body, so a scrolling list or an overflow-hidden name
+   row cannot clip it. The component keeps it inside the viewport. */
+.verified-seal-tooltip {
+  position: fixed;
+  z-index: 1300;
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  max-width: min(250px, calc(100vw - 24px));
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-primary, var(--panel));
+  color: var(--text-primary);
+  box-shadow: 0 12px 28px rgba(1, 10, 20, 0.4);
+  font-size: 0.72rem;
+  line-height: 1.35;
+  text-align: left;
+  pointer-events: auto;
+  transform: translateX(-50%);
+  animation: verified-seal-tooltip-in 120ms ease-out;
+}
+
+.verified-seal-tooltip[data-placement="above"] {
+  transform: translate(-50%, -100%);
+}
+
+/* Invisible bridge over the gap to the badge, so a slow pointer does not
+   leave both boxes before it reaches the card. */
+.verified-seal-tooltip::before {
+  content: "";
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: 12px;
+}
+
+.verified-seal-tooltip[data-placement="below"]::before {
+  top: auto;
+  bottom: 100%;
+}
+
+.verified-seal-tooltip strong {
+  font-size: 0.74rem;
+}
+
+.verified-seal-tooltip span {
+  color: var(--muted);
+}
+
+@keyframes verified-seal-tooltip-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .verified-seal > svg {
+    transition: none;
+  }
+
+  .verified-seal:hover > svg {
+    transform: none;
+  }
+
+  .verified-seal-tooltip {
+    animation: none;
+  }
 }
 
 .profile-verified-seal {
@@ -4688,6 +4930,31 @@ textarea {
 .comment-signin-note a {
   color: var(--brand-teal-bright);
   font-weight: 700;
+}
+
+button.comment-signin-note {
+  display: inline-block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand-teal-bright);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+button.comment-signin-note:hover,
+button.comment-signin-note:focus-visible {
+  color: var(--brand-teal-soft);
+}
+
+button.comment-signin-note:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 2px;
 }
 
 .login-topbar {

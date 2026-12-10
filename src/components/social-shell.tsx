@@ -60,6 +60,7 @@ export function AppShell({
                   <VerifiedSeal
                     className="user-profile-verified-seal"
                     variant={viewer.verificationType ?? "standard"}
+                    userId={viewer.id}
                   />
                 ) : null}
               </Link>
@@ -503,7 +504,6 @@ export function SocialShell({
                         key={post.id}
                         post={post}
                         onRepost={viewer ? repostPost : undefined}
-                        canRepost={Boolean(viewer)}
                         viewerId={viewer?.id}
                         viewerVerificationType={viewer?.verificationType ?? "standard"}
                       />
@@ -576,6 +576,7 @@ export function SocialShell({
                         <VerifiedSeal
                           className="comment-verified-seal"
                           variant={viewer.verificationType ?? "standard"}
+                          userId={viewer.id}
                         />
                       ) : null}
                       : &quot;{response.text}&quot;
