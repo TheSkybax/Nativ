@@ -3280,6 +3280,43 @@ textarea {
   }
 }
 
+@media (max-width: 640px) {
+  .topbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 14px 18px;
+  }
+
+  .brand-wrap {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .topbar .nav {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    justify-content: flex-start;
+    justify-self: end;
+    width: auto;
+    gap: 14px;
+  }
+
+  .topbar .nav a {
+    white-space: nowrap;
+  }
+
+  .header-user-controls {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
 /* Nativ brand layer */
 .topbar {
   background: linear-gradient(110deg, rgba(16, 43, 73, 0.98), rgba(29, 48, 67, 0.92));
@@ -3779,7 +3816,7 @@ textarea {
   --text: var(--text-primary);
   --muted: var(--text-secondary);
   --line: var(--border);
-  --shadow: 0 6px 16px -9px color-mix(in srgb, var(--brand-midnight) 40%, #0066ff);
+  --shadow: 0 6px 16px -9px color-mix(in srgb, var(--brand-midnight) 40%, var(--brand-teal));
   --profile-name-gold: #805300;
   --profile-name-sage: #12654f;
   --profile-header-default-gradient: linear-gradient(135deg, #e3eee3 0%, #c5ddd5 100%);
@@ -3874,8 +3911,9 @@ textarea {
   color: var(--brand-navy);
 }
 
-[data-theme="light"] .visibility-tag {
-  border-color: rgba(10, 93, 98, 0.32);
+[data-theme="light"] .visibility-tag,
+[data-theme="light"] .tag {
+  border: 1px solid rgba(10, 93, 98, 0.32);
   background: rgba(10, 93, 98, 0.1);
   color: var(--brand-teal-deep);
 }
@@ -4327,6 +4365,14 @@ textarea {
   height: auto;
   min-height: 0;
   aspect-ratio: auto;
+}
+
+/* Small screens stay calm: no top ad slot and no trending communities rail. */
+@media (max-width: 640px) {
+  .banner-ad-top,
+  .trending-communities-panel {
+    display: none;
+  }
 }
 
 .profile-panel[data-profile-color="red-tint"],

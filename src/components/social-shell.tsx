@@ -368,7 +368,7 @@ export function SocialShell({
         <aside className="rail left-rail">
           {isDiscovery ? (
             <>
-              <section className="panel">
+              <section className="panel trending-communities-panel">
                 <p className="panel-label">Trending communities</p>
                 <div className="rail-list">
                   <Link href="/communities">Gaming <span>+ Explore</span></Link>
