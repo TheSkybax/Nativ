@@ -19,7 +19,11 @@ import {
   type PollAnswer,
   type PostPoll
 } from "@/lib/post-poll";
-import { getPopularTagSuggestions } from "@/lib/post-tag-suggestions";
+import {
+  getPopularTagSuggestions,
+  parsePostTags,
+  type TagSuggestionSource
+} from "@/lib/post-tag-suggestions";
 import { isHiddenFromUnverifiedViewer } from "@/lib/social-rules";
 import { EmotePicker } from "./emote-picker";
 import { useFollow } from "./follow-provider";
@@ -354,7 +358,8 @@ export function FeedPostCard({
   onRepost,
   canRepost = true,
   viewerId,
-  viewerVerificationType = "standard"
+  viewerVerificationType = "standard",
+  relatedPosts
 }: {
   post: FeedPost;
   footer?: ReactNode;
@@ -363,6 +368,8 @@ export function FeedPostCard({
   canRepost?: boolean;
   viewerId?: string;
   viewerVerificationType?: VerificationSealVariant;
+  /** Other posts in view, used to suggest tags their authors picked. */
+  relatedPosts?: readonly TagSuggestionSource[];
 }) {
   const { user: sessionUser } = useAuth();
   const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
@@ -389,8 +396,8 @@ export function FeedPostCard({
   const [draftTags, setDraftTags] = useState((currentPost.tags ?? []).join(", "));
   const [draftVisibility, setDraftVisibility] = useState(currentPost.visibility);
   const isAuthor = viewerId !== undefined && currentPost.authorId === viewerId;
-  const suggestedTags = getPopularTagSuggestions(draftText);
-  const selectedDraftTags = draftTags.split(",").map((tag) => tag.trim().replace(/^#/, "")).filter(Boolean);
+  const suggestedTags = getPopularTagSuggestions(draftText, 5, relatedPosts);
+  const selectedDraftTags = parsePostTags(draftTags);
 
   if (isDeleted(currentPost.id)) {
     return null;
@@ -421,7 +428,7 @@ export function FeedPostCard({
       return;
     }
 
-    const tags = [...new Set(draftTags.split(",").map((tag) => tag.trim().replace(/^#/, "")).filter(Boolean))];
+    const tags = parsePostTags(draftTags);
     updatePost(currentPost.id, {
       text,
       tags,
@@ -505,7 +512,7 @@ export function FeedPostCard({
         ) : null}
         </div>
         <div className="repost-nested-card">
-          <FeedPostCard post={currentPost.originalPost} showDiscoveryScore={showDiscoveryScore} onRepost={onRepost} canRepost={false} viewerId={viewerId} viewerVerificationType={viewerVerificationType} />
+          <FeedPostCard post={currentPost.originalPost} showDiscoveryScore={showDiscoveryScore} onRepost={onRepost} canRepost={false} viewerId={viewerId} viewerVerificationType={viewerVerificationType} relatedPosts={relatedPosts} />
         </div>
       </article>
     );

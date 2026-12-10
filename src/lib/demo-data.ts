@@ -185,6 +185,7 @@ export const demoPosts = [
     createdAt: "2024-02-11T11:00:00Z",
     isAd: false,
     text: "Morning hike complete. Proof that slower routines can be more energizing than endless feeds.",
+    tags: ["wellbeing", "slow-living"],
     author: demoUsers[1]
   },
   {
@@ -194,6 +195,7 @@ export const demoPosts = [
     createdAt: "2024-02-12T09:00:00Z",
     isAd: false,
     text: "Verified communities should help people feel safe, not performative.",
+    tags: ["community", "verified"],
     author: demoUsers[2]
   },
   {
@@ -203,6 +205,7 @@ export const demoPosts = [
     createdAt: "2024-02-12T12:00:00Z",
     isAd: false,
     text: "What helps you reset after a busy week?",
+    tags: ["wellbeing", "community"],
     poll: {
       allowMultiple: true,
       options: [

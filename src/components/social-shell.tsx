@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ChangeEvent, ReactNode } from "react";
+import type { ChangeEvent, KeyboardEvent, ReactNode } from "react";
 import { getCurrentDailyPrompt, promptResponsePreviews } from "@/lib/daily-prompt";
 import {
   contentFilterOptions,
@@ -15,6 +15,11 @@ import {
 } from "@/lib/following-filters";
 import { profileNameColorStyles } from "@/lib/personalization";
 import { buildPostPoll, getPollDraftError, minPollOptions, maxPollOptionLength } from "@/lib/post-poll";
+import { getImageFileError } from "@/lib/post-images";
+import {
+  getTagSuggestions,
+  parsePostTags
+} from "@/lib/post-tag-suggestions";
 import { canViewPostForViewer, isInViewerFollowingFeed } from "@/lib/social-rules";
 import { useAuth } from "./auth-provider";
 import { AdvertisingProvider, SidebarAd, TopBannerAd } from "./banner-ad";
@@ -104,7 +109,7 @@ const composerAudienceNotes: Record<ComposerAudience, string> = {
   followers: "Only people who follow you can see this post."
 };
 
-const maxComposerImageBytes = 5 * 1024 * 1024;
+
 const maxComposerImages = 4;
 
 type ComposerImage = { url: string; name: string };
@@ -165,6 +170,8 @@ export function SocialShell({
   const [composerPollOpen, setComposerPollOpen] = useState(false);
   const [composerPollOptions, setComposerPollOptions] = useState<string[]>(["", ""]);
   const [composerPollMultiple, setComposerPollMultiple] = useState(false);
+  const [composerTags, setComposerTags] = useState<string[]>([]);
+  const [composerTagInput, setComposerTagInput] = useState("");
   const [pendingPollFocus, setPendingPollFocus] = useState<number | null>(null);
   const [composerError, setComposerError] = useState("");
   const composerImageInput = useRef<HTMLInputElement>(null);
@@ -198,6 +205,8 @@ export function SocialShell({
     setComposerPollOpen(false);
     setComposerPollOptions(["", ""]);
     setComposerPollMultiple(false);
+    setComposerTags([]);
+    setComposerTagInput("");
     setPendingPollFocus(null);
     setComposerError("");
   }, [viewer?.id]);
@@ -238,6 +247,47 @@ export function SocialShell({
   }, [audience, contentFilter, followedFeedPosts, verifiedOnly]);
   const followsAccounts = activeFollowedUserIds.size > 0;
   const filtersHidePosts = activeFilterCount > 0 && followedFeedPosts.length > 0;
+  // Tag suggestions learn from what other people tagged on public posts that
+  // share words with this draft, not just from a fixed keyword list. Public
+  // posts count even when the viewer does not follow their author yet.
+  const tagSources = useMemo(
+    () => feed.filter((post) =>
+      post.authorId !== viewer?.id && post.visibility === "everyone" && post.tags?.length
+    ),
+    [feed, viewer?.id]
+  );
+  const composerTagSuggestions = useMemo(() => {
+    const draft = [composerText, ...composerPollOptions].filter(Boolean).join(" ");
+    return draft.trim() ? getTagSuggestions(draft, 6, tagSources) : [];
+  }, [composerText, composerPollOptions, tagSources]);
+  const suggestionsUseSimilarPosts = composerTagSuggestions.some((suggestion) => suggestion.fromSimilarPosts);
+  // The tag editor stays out of the way until the draft has something in it.
+  const showComposerTags =
+    Boolean(composerText.trim()) ||
+    composerImages.length > 0 ||
+    composerPollOpen ||
+    composerTags.length > 0 ||
+    Boolean(composerTagInput);
+
+  // The file picker normally gives focus back to the input, but on some
+  // systems it leaves the page unfocused. Only then put focus back, and never
+  // move it away from a field the person already moved to.
+  function restoreComposerFocus(inputWillDisable: boolean) {
+    const active = document.activeElement;
+    const focusIsUnset = !active || active === document.body;
+
+    if (inputWillDisable) {
+      // A disabled input cannot keep focus, so continue at the text box.
+      if (focusIsUnset || active === composerImageInput.current) {
+        composerTextarea.current?.focus();
+      }
+      return;
+    }
+
+    if (focusIsUnset) {
+      composerImageInput.current?.focus();
+    }
+  }
 
   async function addComposerImages(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
@@ -257,13 +307,9 @@ export function SocialShell({
     }
 
     const accepted = files.slice(0, openSlots).filter((file) => {
-      if (!file.type.startsWith("image/")) {
-        messages.push(`"${file.name}" is not an image.`);
-        return false;
-      }
-
-      if (file.size > maxComposerImageBytes) {
-        messages.push(`"${file.name}" is larger than 5 MB.`);
+      const fileError = getImageFileError(file);
+      if (fileError) {
+        messages.push(fileError);
         return false;
       }
 
@@ -272,6 +318,7 @@ export function SocialShell({
 
     if (!accepted.length) {
       setComposerError(messages.join(" "));
+      restoreComposerFocus(false);
       return;
     }
 
@@ -283,12 +330,52 @@ export function SocialShell({
       setComposerError(messages.join(" "));
     } catch {
       setComposerError("One of those images could not be read. Try another file.");
+    } finally {
+      restoreComposerFocus(composerImages.length + accepted.length >= maxComposerImages);
     }
   }
 
   function addPollOption() {
     setPendingPollFocus(composerPollOptions.length);
     setComposerPollOptions((options) => [...options, ""]);
+  }
+
+  // A pasted list such as "art, technology" becomes one tag per item.
+  function addComposerTags(value: string) {
+    const parsed = parsePostTags(value);
+    setComposerTagInput("");
+    if (!parsed.length) {
+      return;
+    }
+
+    setComposerTags((tags) => [...tags, ...parsed.filter((tag) => !tags.includes(tag))]);
+  }
+
+  function removeComposerTag(tag: string) {
+    setComposerTags((tags) => tags.filter((current) => current !== tag));
+  }
+
+  function toggleComposerTag(tag: string) {
+    if (composerTags.includes(tag)) {
+      removeComposerTag(tag);
+    } else {
+      addComposerTags(tag);
+    }
+  }
+
+  // Enter and comma add tags so Enter never jumps to the Post button. The
+  // visible Add tag button does the same for touch keyboards; Backspace on an
+  // empty field removes the last chip.
+  function handleComposerTagKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter" || event.key === ",") {
+      event.preventDefault();
+      addComposerTags(composerTagInput);
+      return;
+    }
+
+    if (event.key === "Backspace" && !composerTagInput && composerTags.length) {
+      removeComposerTag(composerTags[composerTags.length - 1]);
+    }
   }
 
   function submitPost() {
@@ -304,10 +391,12 @@ export function SocialShell({
     const poll = pollDraftReady ? buildPostPoll(composerPollOptions, composerPollMultiple) : null;
     if (!text && !hasImages && !poll) return;
 
+    const tags = parsePostTags([...composerTags, composerTagInput].join(","));
     setLocalPosts((posts) => [{
       id: `local-${Date.now()}`,
       authorId: viewer.id,
       text,
+      tags: tags.length ? tags : undefined,
       createdAt: new Date().toISOString(),
       visibility: composerAudience,
       contentType: poll ? "poll" : hasImages ? "photo" : "text",
@@ -334,6 +423,8 @@ export function SocialShell({
     setComposerPollOpen(false);
     setComposerPollOptions(["", ""]);
     setComposerPollMultiple(false);
+    setComposerTags([]);
+    setComposerTagInput("");
     setPendingPollFocus(null);
     setComposerError("");
   }
@@ -578,6 +669,71 @@ export function SocialShell({
                     {pollDraftFilled && pollDraftError ? <p className="composer-poll-hint">{pollDraftError}</p> : null}
                   </div>
                 ) : null}
+                {showComposerTags ? (
+                  <div className="composer-tags">
+                    <div className="composer-tags-head">
+                      <span className="panel-label">Tags</span>
+                      <small id="composer-tags-note">Optional. Tags help people find your post.</small>
+                    </div>
+                    <div className="composer-tag-field">
+                      {composerTags.map((tag) => (
+                        <span className="composer-tag-chip" key={tag}>
+                          #{tag}
+                          <button
+                            type="button"
+                            aria-label={`Remove tag ${tag}`}
+                            onClick={() => removeComposerTag(tag)}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                      <input
+                        value={composerTagInput}
+                        onChange={(event) => setComposerTagInput(event.target.value)}
+                        onKeyDown={handleComposerTagKeyDown}
+                        placeholder={composerTags.length ? "Add another tag" : "Add a tag, then press Enter"}
+                        aria-label="Add tags to this post"
+                        aria-describedby="composer-tags-note"
+                      />
+                      {composerTagInput.trim() ? (
+                        <button
+                          className="composer-tag-add"
+                          type="button"
+                          onClick={() => addComposerTags(composerTagInput)}
+                        >
+                          Add tag
+                        </button>
+                      ) : null}
+                    </div>
+                    {composerTagSuggestions.length ? (
+                      <div className="post-tag-suggestions composer-tag-suggestions" role="group" aria-label="Suggested tags">
+                        {composerTagSuggestions.map(({ tag, fromSimilarPosts }) => {
+                          const selected = composerTags.includes(tag);
+                          return (
+                            <button
+                              key={tag}
+                              type="button"
+                              className={selected ? "selected" : ""}
+                              aria-pressed={selected}
+                              title={fromSimilarPosts ? "Other people used this tag on similar posts" : undefined}
+                              onClick={() => toggleComposerTag(tag)}
+                            >
+                              {selected ? "✓" : "+"} #{tag}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                    {composerTagSuggestions.length ? (
+                      <small className="composer-tags-source">
+                        {suggestionsUseSimilarPosts
+                          ? "Suggested from your words and from tags other people used on similar posts."
+                          : "Suggested from words in your post."}
+                      </small>
+                    ) : null}
+                  </div>
+                ) : null}
                 <p className="sr-only" role="status">
                   {composerImages.length
                     ? `${composerImages.length} ${composerImages.length === 1 ? "image" : "images"} attached.`
@@ -588,20 +744,21 @@ export function SocialShell({
                   <div className="composer-tools">
                     <input
                       ref={composerImageInput}
+                      id="composer-image-input"
+                      className="sr-only composer-image-input"
                       type="file"
                       accept="image/*"
                       multiple
-                      hidden
+                      disabled={composerImages.length >= maxComposerImages}
                       onChange={addComposerImages}
                     />
-                    <button
+                    <label
                       className="text-button composer-image-button"
-                      type="button"
-                      disabled={composerImages.length >= maxComposerImages}
-                      onClick={() => composerImageInput.current?.click()}
+                      htmlFor="composer-image-input"
+                      aria-disabled={composerImages.length >= maxComposerImages || undefined}
                     >
                       <span aria-hidden="true">🖼️</span> {composerImages.length ? "Add more images" : "Add image"}
-                    </button>
+                    </label>
                     <button
                       className="text-button composer-tool-button"
                       type="button"
@@ -682,6 +839,7 @@ export function SocialShell({
                       <FeedPostCard
                         key={post.id}
                         post={post}
+                        relatedPosts={tagSources}
                         onRepost={viewer ? repostPost : undefined}
                         viewerId={viewer?.id}
                         viewerVerificationType={viewer?.verificationType ?? "standard"}

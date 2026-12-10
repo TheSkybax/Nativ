@@ -54,6 +54,7 @@ export function DiscoveryFeed({
         <FeedPostCard
           key={`${post.id}-${index}`}
           post={post}
+          relatedPosts={posts}
           showDiscoveryScore
           viewerId={viewerId}
           viewerVerificationType={viewerVerificationType}

@@ -380,11 +380,16 @@ textarea {
 }
 
 .composer-tools {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 14px;
 }
+
+/* Visually hidden but still clickable and focusable: the label needs a real
+   input to open the browser's file picker through its own activation. The
+   shared .sr-only rule hides it; this class stays as a styling hook. */
 
 .composer-image-button,
 .composer-tool-button {
@@ -405,7 +410,7 @@ textarea {
   color: var(--brand);
 }
 
-.composer-image-button:disabled,
+.composer-image-button[aria-disabled="true"],
 .composer-tool-button:disabled {
   cursor: not-allowed;
   opacity: 0.6;
@@ -417,19 +422,31 @@ textarea {
   color: var(--brand-teal-bright);
 }
 
+/* A flex row, not a grid: a grid cell stretches to the tallest image and
+   leaves empty box below a small one. Row height comes from the images. */
 .composer-image-grid {
-  display: grid;
-  gap: 8px;
-  margin-top: 12px;
+  --gallery-gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  /* Wider than the remove button's overhang, so it never covers the next
+     preview in the row. */
+  gap: var(--gallery-gap);
+  margin-top: 16px;
 }
 
-.composer-image-grid.is-multi {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+/* Two previews share a row: each keeps its own width, and half the gap is
+   subtracted so a pair always fits on one line. */
+.composer-image-grid.is-multi .composer-image-preview {
+  max-width: calc(50% - var(--gallery-gap) / 2);
 }
 
+/* A preview only caps the image: it never scales a small image up. The box
+   does not clip, so the remove button can sit outside a tiny image. */
 .composer-image-preview {
   position: relative;
-  overflow: hidden;
+  width: fit-content;
+  max-width: 100%;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.55);
@@ -437,24 +454,21 @@ textarea {
 
 .composer-image-preview img {
   display: block;
-  width: 100%;
+  width: auto;
+  height: auto;
+  max-width: 100%;
   max-height: 320px;
-  object-fit: cover;
+  border-radius: 13px;
 }
 
 .composer-image-grid.is-multi .composer-image-preview img {
   max-height: 220px;
-  aspect-ratio: 1 / 1;
-}
-
-.composer-image-grid.is-multi .composer-image-preview:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
 }
 
 .composer-image-remove {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: -10px;
+  right: -10px;
   display: grid;
   width: 30px;
   height: 30px;
@@ -500,6 +514,7 @@ textarea {
   color: var(--text);
 }
 
+.composer-image-input:focus-visible + .composer-image-button,
 .composer-image-button:focus-visible,
 .composer-tool-button:focus-visible,
 .composer-image-remove:focus-visible,
@@ -514,6 +529,133 @@ textarea {
   font-size: 0.76rem;
 }
 
+/* Tag editor in the composer: chips inside a field, then suggested tags. */
+.composer-tags {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.composer-tags-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
+.composer-tags-head small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.composer-tag-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-secondary);
+}
+
+.composer-tag-field:focus-within {
+  border-color: var(--brand-teal-bright);
+  box-shadow: 0 0 0 2px rgba(57, 197, 178, 0.22);
+}
+
+.composer-tag-field input {
+  flex: 1 1 150px;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+}
+
+.composer-tag-field input:focus {
+  outline: none;
+}
+
+.composer-tag-field input::placeholder {
+  color: var(--muted);
+}
+
+.composer-tag-chip {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid rgba(57, 197, 178, 0.38);
+  border-radius: 999px;
+  background: rgba(57, 197, 178, 0.14);
+  color: var(--brand-teal-soft);
+  font-size: 0.8rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.composer-tag-chip button {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.composer-tag-add {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border: 1px solid rgba(57, 197, 178, 0.38);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--brand-teal-soft);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.composer-tag-add:hover,
+.composer-tag-add:focus-visible {
+  background: rgba(57, 197, 178, 0.18);
+}
+
+.composer-tag-add:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 1px;
+}
+
+.composer-tag-chip button:hover,
+.composer-tag-chip button:focus-visible {
+  background: rgba(57, 197, 178, 0.26);
+}
+
+.composer-tag-chip button:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 1px;
+}
+
+.composer-tag-suggestions button {
+  font-size: 0.8rem;
+}
+
+.composer-tags-source {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
 .composer-error {
   margin-top: 10px;
   color: #ffb4b4;
@@ -522,18 +664,22 @@ textarea {
 }
 
 .post-image-grid {
-  display: grid;
-  gap: 6px;
+  --gallery-gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--gallery-gap);
   margin-top: 12px;
 }
 
-.post-image-grid.is-multi {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.post-image-grid.is-multi .post-image-button {
+  max-width: calc(50% - var(--gallery-gap) / 2);
 }
 
 .post-image-button {
   display: block;
-  width: 100%;
+  width: fit-content;
+  max-width: 100%;
   padding: 0;
   border: 0;
   border-radius: 14px;
@@ -546,28 +692,20 @@ textarea {
   filter: brightness(1.06);
 }
 
+/* Like the composer preview, a post image keeps its own size below the cap. */
 .post-image {
   display: block;
-  width: 100%;
+  width: auto;
+  height: auto;
+  max-width: 100%;
   max-height: 480px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.4);
-  object-fit: cover;
 }
 
 .post-image-grid.is-multi .post-image {
-  height: 100%;
   max-height: 260px;
-  aspect-ratio: 1 / 1;
-}
-
-.post-image-grid.is-multi .post-image-button:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-
-.post-image-grid.is-multi .post-image-button:last-child:nth-child(odd) .post-image {
-  aspect-ratio: 2 / 1;
 }
 
 .post-image-button:focus-visible {
@@ -644,6 +782,21 @@ textarea {
 
 .image-viewer-arrow-previous {
   left: 0;
+}
+
+.image-viewer-size {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  background: rgba(10, 20, 30, 0.78);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 .image-viewer-arrow-next {
@@ -5637,6 +5790,36 @@ a.join-community-button {
   border-color: var(--brand-teal-deep);
   background: rgba(10, 93, 98, 0.1);
   color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .composer-tag-field {
+  border-color: rgba(16, 43, 73, 0.18);
+}
+
+[data-theme="light"] .composer-tag-field:focus-within {
+  border-color: var(--brand-teal-deep);
+  box-shadow: 0 0 0 2px rgba(10, 93, 98, 0.16);
+}
+
+[data-theme="light"] .composer-tag-chip {
+  border-color: rgba(10, 93, 98, 0.32);
+  background: rgba(10, 93, 98, 0.1);
+  color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .composer-tag-chip button:hover,
+[data-theme="light"] .composer-tag-chip button:focus-visible {
+  background: rgba(10, 93, 98, 0.16);
+}
+
+[data-theme="light"] .composer-tag-add {
+  border-color: rgba(10, 93, 98, 0.32);
+  color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .composer-tag-add:hover,
+[data-theme="light"] .composer-tag-add:focus-visible {
+  background: rgba(10, 93, 98, 0.1);
 }
 
 /* The signed-in status chip also used the dark theme's mint text. */

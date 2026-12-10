@@ -15,12 +15,19 @@ export function PostImageViewer({
 }) {
   const multiple = images.length > 1;
   const [activeIndex, setActiveIndex] = useState(initialIndex);
+  // Native pixel size of the image on screen, so a small image is never
+  // mistaken for one that was upscaled badly.
+  const [imageDimensions, setImageDimensions] = useState<{ width: number; height: number } | null>(null);
   const viewerRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const stepImage = useCallback((direction: -1 | 1) => {
     setActiveIndex((index) => getAdjacentImageIndex(index, direction, images.length));
   }, [images.length]);
+
+  useEffect(() => {
+    setImageDimensions(null);
+  }, [activeIndex]);
 
   const releaseViewer = useCallback(() => {
     // Remove inert before the parent returns focus to the image button.
@@ -103,7 +110,17 @@ export function PostImageViewer({
           src={activeImage.url}
           alt={activeImage.alt ?? "Full-size image"}
           onClick={(event) => event.stopPropagation()}
+          onLoad={(event) => {
+            const image = event.currentTarget;
+            setImageDimensions({ width: image.naturalWidth, height: image.naturalHeight });
+          }}
         />
+        {imageDimensions ? (
+          <p className="image-viewer-size">
+            <span className="sr-only">Image size: </span>
+            {imageDimensions.width} × {imageDimensions.height} px
+          </p>
+        ) : null}
         {multiple ? (
           <>
             <button
@@ -134,6 +151,9 @@ export function PostImageViewer({
         <p className="sr-only" role="status">
           Image {activeIndex + 1} of {images.length}
           {activeImage.alt ? `: ${activeImage.alt}` : ""}
+          {imageDimensions
+            ? `, ${imageDimensions.width} by ${imageDimensions.height} pixels`
+            : ""}
         </p>
         <button
           ref={closeButtonRef}
