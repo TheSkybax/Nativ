@@ -140,7 +140,8 @@ function toProfilePost(
     createdAt: post.createdAt,
     visibility: post.visibility,
     isAd: "isAd" in post ? post.isAd : undefined,
-    contentType: "text",
+    contentType: "poll" in post ? "poll" : "text",
+    poll: "poll" in post ? post.poll : undefined,
     tags: "tags" in post ? post.tags : undefined,
     author: post.author
   };

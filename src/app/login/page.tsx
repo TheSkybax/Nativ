@@ -75,7 +75,7 @@ export default function LoginPage() {
   return (
     <div className="app-shell">
       <header className="topbar login-topbar">
-        <Link className="brand-wrap" href="/" aria-label="Nativ home">
+        <Link className="brand-wrap" href={user ? "/" : "/discovery"} aria-label="Nativ home">
           <NativLogo variant="primary" />
         </Link>
         <div className="header-user-controls login-topbar-actions">

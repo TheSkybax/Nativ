@@ -5,11 +5,21 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
 import { getCurrentDailyPrompt, promptResponsePreviews } from "@/lib/daily-prompt";
+import {
+  contentFilterOptions,
+  isContentFilterActive,
+  matchesContentFilter,
+  toggleContentFilter,
+  type ContentFilter,
+  type ContentFilterSelection
+} from "@/lib/following-filters";
 import { profileNameColorStyles } from "@/lib/personalization";
+import { buildPostPoll, getPollDraftError, minPollOptions, maxPollOptionLength } from "@/lib/post-poll";
 import { canViewPostForViewer, isInViewerFollowingFeed } from "@/lib/social-rules";
 import { useAuth } from "./auth-provider";
 import { AdvertisingProvider, SidebarAd, TopBannerAd } from "./banner-ad";
 import { DiscoveryFeed } from "./discovery-feed";
+import { EmotePicker } from "./emote-picker";
 import { useFollow } from "./follow-provider";
 import { FeedPostCard, type FeedPost } from "./feed-post-card";
 import { useProfileAppearance } from "./profile-appearance-provider";
@@ -36,9 +46,9 @@ export function AppShell({
     <AdvertisingProvider adFree={adFree}>
       <div className="app-shell">
       <header className="topbar">
-        <div className="brand-wrap">
+        <Link className="brand-wrap" href={viewer ? "/" : "/discovery"} aria-label="Nativ home">
           <NativLogo variant="primary" />
-        </div>
+        </Link>
 
         <nav className="nav" aria-label="Main navigation">
           <Link href="/">Following</Link>
@@ -146,14 +156,20 @@ export function SocialShell({
   const { nameColor } = useProfileAppearance();
   const isDiscovery = mode === "discovery";
   const [audience, setAudience] = useState<"all" | "people" | "communities">("all");
-  const [contentType, setContentType] = useState<"all" | "text" | "photo" | "long-form">("all");
+  const [contentFilter, setContentFilter] = useState<ContentFilterSelection>("all");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [composerText, setComposerText] = useState("");
   const [composerAudience, setComposerAudience] = useState<ComposerAudience>("everyone");
   const [composerImages, setComposerImages] = useState<ComposerImage[]>([]);
+  const [composerPollOpen, setComposerPollOpen] = useState(false);
+  const [composerPollOptions, setComposerPollOptions] = useState<string[]>(["", ""]);
+  const [composerPollMultiple, setComposerPollMultiple] = useState(false);
+  const [pendingPollFocus, setPendingPollFocus] = useState<number | null>(null);
   const [composerError, setComposerError] = useState("");
   const composerImageInput = useRef<HTMLInputElement>(null);
+  const composerTextarea = useRef<HTMLTextAreaElement>(null);
+  const pollOptionRefs = useRef<Array<HTMLInputElement | null>>([]);
   const [localPosts, setLocalPosts] = useState<FeedPost[]>([]);
   const postMutations = usePostMutations();
   const prompt = getCurrentDailyPrompt();
@@ -162,8 +178,12 @@ export function SocialShell({
   const activeFollowedUserIds = followedUserIds;
   const followedResponses = promptResponsePreviews.filter((response) => activeFollowedUserIds.has(response.userId));
   const [promptResponses, setPromptResponses] = useState(followedResponses.slice(0, 3));
+  const hasContentFilter = contentFilter !== "all";
   const activeFilterCount =
-    (audience !== "all" ? 1 : 0) + (contentType !== "all" ? 1 : 0) + (verifiedOnly ? 1 : 0);
+    (audience !== "all" ? 1 : 0) + (hasContentFilter ? 1 : 0) + (verifiedOnly ? 1 : 0);
+  const pollDraftFilled = composerPollOpen && composerPollOptions.some((option) => option.trim());
+  const pollDraftError = composerPollOpen ? getPollDraftError(composerPollOptions) : "";
+  const pollDraftReady = pollDraftFilled && !pollDraftError;
 
   useEffect(() => {
     setPromptResponses([...followedResponses].sort(() => Math.random() - 0.5).slice(0, 3));
@@ -175,8 +195,27 @@ export function SocialShell({
     setComposerText("");
     setComposerAudience("everyone");
     setComposerImages([]);
+    setComposerPollOpen(false);
+    setComposerPollOptions(["", ""]);
+    setComposerPollMultiple(false);
+    setPendingPollFocus(null);
     setComposerError("");
   }, [viewer?.id]);
+
+  useEffect(() => {
+    if (composerPollOpen) {
+      pollOptionRefs.current[0]?.focus();
+    }
+  }, [composerPollOpen]);
+
+  useEffect(() => {
+    if (pendingPollFocus === null) {
+      return;
+    }
+
+    pollOptionRefs.current[pendingPollFocus]?.focus();
+    setPendingPollFocus(null);
+  }, [pendingPollFocus]);
 
   // The feed candidate list: the viewer's own posts and reposts, plus posts
   // from accounts they follow. Visibility rules still run afterwards, so a
@@ -194,9 +233,9 @@ export function SocialShell({
   const followingPosts = useMemo(() => {
     return followedFeedPosts
       .filter((post) => audience === "all" || (audience === "people" ? !post.communityId : Boolean(post.communityId)))
-      .filter((post) => contentType === "all" || (post.contentType ?? "text") === contentType)
+      .filter((post) => matchesContentFilter(contentFilter, (post.contentType ?? "text") as ContentFilter))
       .filter((post) => !verifiedOnly || post.author?.verified);
-  }, [audience, contentType, followedFeedPosts, verifiedOnly]);
+  }, [audience, contentFilter, followedFeedPosts, verifiedOnly]);
   const followsAccounts = activeFollowedUserIds.size > 0;
   const filtersHidePosts = activeFilterCount > 0 && followedFeedPosts.length > 0;
 
@@ -247,17 +286,32 @@ export function SocialShell({
     }
   }
 
+  function addPollOption() {
+    setPendingPollFocus(composerPollOptions.length);
+    setComposerPollOptions((options) => [...options, ""]);
+  }
+
   function submitPost() {
     const text = composerText.trim();
     const hasImages = composerImages.length > 0;
-    if ((!text && !hasImages) || !viewer) return;
+    if (!viewer) return;
+
+    if (pollDraftFilled && pollDraftError) {
+      setComposerError(pollDraftError);
+      return;
+    }
+
+    const poll = pollDraftReady ? buildPostPoll(composerPollOptions, composerPollMultiple) : null;
+    if (!text && !hasImages && !poll) return;
+
     setLocalPosts((posts) => [{
       id: `local-${Date.now()}`,
       authorId: viewer.id,
       text,
       createdAt: new Date().toISOString(),
       visibility: composerAudience,
-      contentType: hasImages ? "photo" : "text",
+      contentType: poll ? "poll" : hasImages ? "photo" : "text",
+      poll: poll ?? undefined,
       images: hasImages
         ? composerImages.map((image, index) => ({
             url: image.url,
@@ -277,6 +331,10 @@ export function SocialShell({
     setComposerText("");
     setComposerAudience("everyone");
     setComposerImages([]);
+    setComposerPollOpen(false);
+    setComposerPollOptions(["", ""]);
+    setComposerPollMultiple(false);
+    setPendingPollFocus(null);
     setComposerError("");
   }
 
@@ -365,9 +423,31 @@ export function SocialShell({
                       </div>
                       <p className="panel-label filter-subheading">Content</p>
                       <div className="filter-list">
-                        {(["all", "text", "photo", "long-form"] as const).map((type) => <button key={type} className={`filter-button ${contentType === type ? "active" : ""}`} type="button" onClick={() => setContentType(type)}>{type === "all" ? "All content" : type}</button>)}
+                        <button
+                          className={`filter-button ${contentFilter === "all" ? "active" : ""}`}
+                          type="button"
+                          aria-pressed={contentFilter === "all"}
+                          onClick={() => setContentFilter("all")}
+                        >
+                          All content
+                        </button>
+                        {contentFilterOptions.map((type) => {
+                          const active = isContentFilterActive(contentFilter, type);
+
+                          return (
+                            <button
+                              key={type}
+                              className={`filter-button ${active ? "active" : ""}`}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => setContentFilter((current) => toggleContentFilter(current, type))}
+                            >
+                              {type}
+                            </button>
+                          );
+                        })}
                       </div>
-                      <button className={`filter-button trust-filter ${verifiedOnly ? "active" : ""}`} type="button" onClick={() => setVerifiedOnly((value) => !value)}>Verified only</button>
+                      <button className={`filter-button trust-filter ${verifiedOnly ? "active" : ""}`} type="button" aria-pressed={verifiedOnly} onClick={() => setVerifiedOnly((value) => !value)}>Verified only</button>
                     </div>
                   </div>
                 </div>
@@ -393,7 +473,21 @@ export function SocialShell({
                   <div className="avatar">{viewer.avatar}</div>
                   <span>Share something with your network</span>
                 </div>
-                <textarea aria-label="Create a post" value={composerText} onChange={(event) => setComposerText(event.target.value)} placeholder="What is on your mind?" rows={3} />
+                <div className="composer-input">
+                  <textarea
+                    ref={composerTextarea}
+                    aria-label="Create a post"
+                    value={composerText}
+                    onChange={(event) => setComposerText(event.target.value)}
+                    placeholder="What is on your mind?"
+                    rows={3}
+                  />
+                  <EmotePicker
+                    value={composerText}
+                    onChange={setComposerText}
+                    inputRef={composerTextarea}
+                  />
+                </div>
                 {composerImages.length ? (
                   <div className={`composer-image-grid ${composerImages.length > 1 ? "is-multi" : ""}`}>
                     {composerImages.map((image, index) => (
@@ -415,6 +509,73 @@ export function SocialShell({
                         </button>
                       </div>
                     ))}
+                  </div>
+                ) : null}
+                {composerPollOpen ? (
+                  <div className="composer-poll" id="composer-poll">
+                    <div className="composer-poll-head">
+                      <span>Poll options</span>
+                      <button
+                        className="composer-poll-remove"
+                        type="button"
+                        onClick={() => {
+                          setComposerPollOpen(false);
+                          setComposerPollOptions(["", ""]);
+                          setComposerPollMultiple(false);
+                          setPendingPollFocus(null);
+                          setComposerError("");
+                        }}
+                      >
+                        Remove poll
+                      </button>
+                    </div>
+                    <div className="composer-poll-options">
+                      {composerPollOptions.map((option, index) => (
+                        <div className="composer-poll-option" key={index}>
+                          <input
+                            ref={(input) => {
+                              pollOptionRefs.current[index] = input;
+                            }}
+                            value={option}
+                            maxLength={maxPollOptionLength}
+                            placeholder={`Option ${index + 1}`}
+                            aria-label={`Poll option ${index + 1}`}
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              setComposerPollOptions((options) =>
+                                options.map((current, optionIndex) => (optionIndex === index ? value : current))
+                              );
+                            }}
+                          />
+                          {composerPollOptions.length > minPollOptions ? (
+                            <button
+                              className="composer-poll-option-remove"
+                              type="button"
+                              aria-label={`Remove poll option ${index + 1}`}
+                              onClick={() => setComposerPollOptions((options) =>
+                                options.filter((_, optionIndex) => optionIndex !== index)
+                              )}
+                            >
+                              ×
+                            </button>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="composer-poll-footer">
+                      <button className="composer-poll-add" type="button" onClick={addPollOption}>
+                        + Add option
+                      </button>
+                      <label className="composer-poll-multiple">
+                        <input
+                          type="checkbox"
+                          checked={composerPollMultiple}
+                          onChange={(event) => setComposerPollMultiple(event.target.checked)}
+                        />
+                        Allow multiple choice
+                      </label>
+                    </div>
+                    {pollDraftFilled && pollDraftError ? <p className="composer-poll-hint">{pollDraftError}</p> : null}
                   </div>
                 ) : null}
                 <p className="sr-only" role="status">
@@ -441,6 +602,21 @@ export function SocialShell({
                     >
                       <span aria-hidden="true">🖼️</span> {composerImages.length ? "Add more images" : "Add image"}
                     </button>
+                    <button
+                      className="text-button composer-tool-button"
+                      type="button"
+                      aria-expanded={composerPollOpen}
+                      aria-controls={composerPollOpen ? "composer-poll" : undefined}
+                      onClick={() => {
+                        if (composerPollOpen) {
+                          pollOptionRefs.current[0]?.focus();
+                        } else {
+                          setComposerPollOpen(true);
+                        }
+                      }}
+                    >
+                      <span aria-hidden="true">📊</span> Add poll
+                    </button>
                     <label className="composer-audience">
                       <span>Audience</span>
                       <select
@@ -458,7 +634,10 @@ export function SocialShell({
                     className="primary-action"
                     type="button"
                     onClick={submitPost}
-                    disabled={!composerText.trim() && composerImages.length === 0}
+                    disabled={
+                      (!composerText.trim() && composerImages.length === 0 && !pollDraftReady) ||
+                      (pollDraftFilled && Boolean(pollDraftError))
+                    }
                   >
                     Post
                   </button>

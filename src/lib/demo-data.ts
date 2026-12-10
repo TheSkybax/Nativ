@@ -154,6 +154,20 @@ export const demoSponsoredPost = {
   }
 } as const;
 
+function demoPollVoter(userId: string, votedAt: string) {
+  const user = demoUsers.find((entry) => entry.id === userId);
+  if (!user) {
+    throw new Error(`Unknown demo poll voter: ${userId}`);
+  }
+
+  return {
+    userId: user.id,
+    displayName: user.displayName,
+    avatar: user.avatar,
+    votedAt
+  };
+}
+
 export const demoPosts = [
   {
     id: "post-1",
@@ -180,6 +194,48 @@ export const demoPosts = [
     createdAt: "2024-02-12T09:00:00Z",
     isAd: false,
     text: "Verified communities should help people feel safe, not performative.",
+    author: demoUsers[2]
+  },
+  {
+    id: "post-poll-1",
+    authorId: "user-3",
+    visibility: "everyone",
+    createdAt: "2024-02-12T12:00:00Z",
+    isAd: false,
+    text: "What helps you reset after a busy week?",
+    poll: {
+      allowMultiple: true,
+      options: [
+        {
+          id: "poll-option-1",
+          label: "A long walk outside",
+          voters: [
+            demoPollVoter("user-4", "2024-02-12T11:48:00Z"),
+            demoPollVoter("user-5", "2024-02-12T11:26:00Z"),
+            demoPollVoter("user-3", "2024-02-12T10:52:00Z"),
+            demoPollVoter("user-2", "2024-02-12T09:40:00Z")
+          ]
+        },
+        {
+          id: "poll-option-2",
+          label: "Quiet time alone",
+          voters: [
+            demoPollVoter("user-2", "2024-02-12T11:10:00Z"),
+            demoPollVoter("user-3", "2024-02-12T10:05:00Z")
+          ]
+        },
+        {
+          id: "poll-option-3",
+          label: "Making something",
+          voters: [demoPollVoter("user-5", "2024-02-12T11:35:00Z")]
+        },
+        {
+          id: "poll-option-4",
+          label: "Time with friends",
+          voters: [demoPollVoter("user-4", "2024-02-12T09:55:00Z")]
+        }
+      ]
+    },
     author: demoUsers[2]
   },
   demoSponsoredPost

@@ -1,14 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "@/components/auth-provider";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { profileNameColorStyles } from "@/lib/personalization";
 import type { PostImage } from "@/lib/post-images";
+import {
+  applyPollVote,
+  getFollowedPollVoters,
+  getInitialPollVotes,
+  getNextPollVisibleCount,
+  getPollPercent,
+  getRankedPollOptions,
+  pollOptionPageSize,
+  type PollAnswer,
+  type PostPoll
+} from "@/lib/post-poll";
 import { getPopularTagSuggestions } from "@/lib/post-tag-suggestions";
 import { isHiddenFromUnverifiedViewer } from "@/lib/social-rules";
+import { EmotePicker } from "./emote-picker";
+import { useFollow } from "./follow-provider";
 import { PostImageViewer } from "./post-image-viewer";
 import { PostLikeControl } from "./post-likes";
 import { usePostMutations } from "./post-mutations-provider";
@@ -42,6 +56,7 @@ export type FeedPost = {
   };
   discoveryScore?: number;
   contentType?: "text" | "photo" | "video" | "long-form" | "poll";
+  poll?: PostPoll;
   images?: PostImage[];
   tags?: readonly string[];
   communityId?: string;
@@ -92,6 +107,205 @@ function PostImageGrid({ images }: { images: readonly PostImage[] }) {
         />
       ) : null}
     </>
+  );
+}
+
+type PollVoterTooltip = {
+  name: string;
+  left: number;
+  top: number;
+  placement: "above" | "below";
+};
+
+function PostPollBlock({
+  poll,
+  votes,
+  selectedIndexes,
+  onVote
+}: {
+  poll: PostPoll;
+  votes: number[];
+  selectedIndexes: number[];
+  onVote: (index: number) => void;
+}) {
+  const { followedUserIds } = useFollow();
+  const [visibleCount, setVisibleCount] = useState(pollOptionPageSize);
+  const [voterTooltip, setVoterTooltip] = useState<PollVoterTooltip | null>(null);
+  const totalVotes = votes.reduce((total, count) => total + count, 0);
+  const allVisible = visibleCount >= poll.options.length;
+  const canShowMore = poll.options.length > pollOptionPageSize;
+  // Weighted order puts the most popular choices first. Each entry keeps its
+  // original index, so votes and selected answers stay with the right option.
+  const visibleOptions = getRankedPollOptions(poll.options, votes).slice(0, visibleCount);
+  const visibleOriginalIndexes = new Set(visibleOptions.map((entry) => entry.originalIndex));
+  const hiddenSelectedCount = selectedIndexes.filter((index) => !visibleOriginalIndexes.has(index)).length;
+  const answerCountLabel = poll.allowMultiple
+    ? `${totalVotes} ${totalVotes === 1 ? "selection" : "selections"}`
+    : `${totalVotes} ${totalVotes === 1 ? "vote" : "votes"}`;
+  const showResults = totalVotes > 0;
+
+  useEffect(() => {
+    if (!voterTooltip) {
+      return;
+    }
+
+    const hide = () => setVoterTooltip(null);
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        hide();
+      }
+    }
+
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("resize", hide);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("resize", hide);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [voterTooltip]);
+
+  function showVoterTooltip(element: HTMLElement, name: string) {
+    const rect = element.getBoundingClientRect();
+    if (!rect.width || !rect.height) {
+      return;
+    }
+
+    const spaceAbove = rect.top;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const placement: "above" | "below" =
+      spaceAbove >= 80 || spaceAbove >= spaceBelow ? "above" : "below";
+    const halfWidth = Math.min(110, (window.innerWidth - 24) / 2);
+    const left = Math.min(
+      Math.max(rect.left + rect.width / 2, 12 + halfWidth),
+      window.innerWidth - 12 - halfWidth
+    );
+
+    setVoterTooltip({
+      name,
+      left,
+      top: placement === "above" ? rect.top - 6 : rect.bottom + 6,
+      placement
+    });
+  }
+
+  function handleVote(index: number) {
+    setVoterTooltip(null);
+    onVote(index);
+  }
+
+  return (
+    <div className="post-poll" role="group" aria-label="Poll">
+      {visibleOptions.map(({ option, originalIndex }) => {
+        const percent = getPollPercent(votes[originalIndex] ?? 0, totalVotes);
+        const selected = selectedIndexes.includes(originalIndex);
+        const { shown: shownVoters, extra: extraVoters } = getFollowedPollVoters(
+          option.voters,
+          followedUserIds
+        );
+        const voterNames = shownVoters.map((voter) => voter.displayName).join(", ");
+        const voterSummary = shownVoters.length
+          ? `${voterNames}${extraVoters > 0
+            ? ` and ${extraVoters} ${extraVoters === 1 ? "other" : "others"} you follow`
+            : ""}`
+          : "";
+        const ariaParts = [option.label];
+        if (showResults) ariaParts.push(`${percent}%`);
+        if (voterSummary) ariaParts.push(`voted by ${voterSummary}`);
+
+        return (
+          <button
+            key={option.id}
+            className={`post-poll-option${selected ? " is-selected" : ""}`}
+            type="button"
+            aria-pressed={selected}
+            aria-label={ariaParts.join(", ")}
+            onClick={() => handleVote(originalIndex)}
+          >
+            {showResults ? (
+              <span className="post-poll-fill" style={{ width: `${percent}%` }} aria-hidden="true" />
+            ) : null}
+            <span className="post-poll-label">{option.label}</span>
+            {showResults ? (
+              <span className="post-poll-result" aria-hidden="true">
+                {extraVoters > 0 ? (
+                  <span
+                    className="post-poll-extra"
+                    title={`${extraVoters} more ${extraVoters === 1 ? "voter" : "voters"} you follow`}
+                  >
+                    +{extraVoters}
+                  </span>
+                ) : null}
+                {shownVoters.length ? (
+                  <span className="post-poll-voters">
+                    {shownVoters.map((voter) => (
+                      <span
+                        key={voter.userId}
+                        className="post-poll-voter"
+                        onPointerEnter={(event) => {
+                          if (event.pointerType !== "touch") {
+                            showVoterTooltip(event.currentTarget, voter.displayName);
+                          }
+                        }}
+                        onPointerLeave={() => setVoterTooltip(null)}
+                        onPointerCancel={() => setVoterTooltip(null)}
+                      >
+                        {voter.avatar}
+                      </span>
+                    ))}
+                  </span>
+                ) : null}
+                {showResults ? <span className="post-poll-percent">{percent}%</span> : null}
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+      <p className="post-poll-meta">
+        {selectedIndexes.length === 0
+          ? poll.allowMultiple
+            ? "Choose one or more answers"
+            : "Choose one answer"
+          : `${answerCountLabel} · ${poll.allowMultiple ? "choose any answers" : "select another answer to change it, or yours again to remove it"}`}
+      </p>
+      {hiddenSelectedCount > 0 ? (
+        <p className="post-poll-note">
+          {hiddenSelectedCount === 1
+            ? "Your selected answer is hidden."
+            : `${hiddenSelectedCount} of your selected answers are hidden.`}{" "}
+          Show more options to change {hiddenSelectedCount === 1 ? "it" : "them"}.
+        </p>
+      ) : null}
+      {canShowMore ? (
+        <button
+          className="post-poll-more"
+          type="button"
+          aria-expanded={allVisible}
+          onClick={() => setVisibleCount(
+            allVisible ? pollOptionPageSize : getNextPollVisibleCount(visibleCount, poll.options.length)
+          )}
+        >
+          {allVisible ? "Collapse poll" : "Show more options"}
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d={allVisible ? "m3 10 5-5 5 5" : "m3 6 5 5 5-5"} />
+          </svg>
+        </button>
+      ) : null}
+      {voterTooltip
+        ? createPortal(
+            <span
+              className="post-poll-voter-tooltip"
+              data-placement={voterTooltip.placement}
+              style={{ left: voterTooltip.left, top: voterTooltip.top }}
+              aria-hidden="true"
+            >
+              {voterTooltip.name}
+            </span>,
+            document.body
+          )
+        : null}
+    </div>
   );
 }
 
@@ -157,8 +371,16 @@ export function FeedPostCard({
   const postImages = currentPost.images ?? [];
   const [commenting, setCommenting] = useState(false);
   const [comment, setComment] = useState("");
+  const commentInputRef = useRef<HTMLInputElement | null>(null);
   const [comments, setComments] = useState<MockComment[]>(commentsByPost[post.id] ?? []);
   const [reposted, setReposted] = useState(false);
+  // Poll votes stay on the card, so opening the edit form and saving again
+  // does not wipe the answer the viewer already chose. Votes and the chosen
+  // answers move together, which keeps fast clicks from double-counting.
+  const [pollAnswer, setPollAnswer] = useState<PollAnswer>(() => ({
+    votes: getInitialPollVotes(currentPost.poll),
+    selected: []
+  }));
   const [signInPrompt, setSignInPrompt] = useState<SignInAction | null>(null);
   const signInTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [editing, setEditing] = useState(false);
@@ -195,7 +417,7 @@ export function FeedPostCard({
 
   function savePost() {
     const text = draftText.trim();
-    if (!text && !postImages.length) {
+    if (!text && !postImages.length && !currentPost.poll?.options.length) {
       return;
     }
 
@@ -216,6 +438,15 @@ export function FeedPostCard({
       selected.add(tag);
     }
     setDraftTags([...selected].join(", "));
+  }
+
+  // A single-choice poll moves or removes the viewer's vote; a multiple-choice
+  // poll adds or removes one vote for each answer they pick.
+  function voteOnPoll(index: number) {
+    const optionCount = currentPost.poll?.options.length ?? 0;
+    setPollAnswer((current) =>
+      applyPollVote(current, index, Boolean(currentPost.poll?.allowMultiple), optionCount)
+    );
   }
 
   function submitComment() {
@@ -400,7 +631,13 @@ export function FeedPostCard({
           </label>
           {postImages.length ? <PostImageGrid images={postImages} /> : null}
           <div className="post-owner-actions">
-            <button type="button" onClick={savePost} disabled={!draftText.trim() && !postImages.length}>Save changes</button>
+            <button
+              type="button"
+              onClick={savePost}
+              disabled={!draftText.trim() && !postImages.length && !currentPost.poll?.options.length}
+            >
+              Save changes
+            </button>
             <button type="button" onClick={() => setEditing(false)}>Cancel</button>
           </div>
         </div>
@@ -408,6 +645,14 @@ export function FeedPostCard({
         <>
           {currentPost.text ? <p className="post-body">{currentPost.text}</p> : null}
           {postImages.length ? <PostImageGrid images={postImages} /> : null}
+          {currentPost.poll ? (
+            <PostPollBlock
+              poll={currentPost.poll}
+              votes={pollAnswer.votes}
+              selectedIndexes={pollAnswer.selected}
+              onVote={voteOnPoll}
+            />
+          ) : null}
           {currentPost.tags?.length ? (
             <div className="tag-row post-tags">{currentPost.tags.map((tag) => <span className="tag" key={tag}>#{tag}</span>)}</div>
           ) : null}
@@ -460,7 +705,21 @@ export function FeedPostCard({
         <div className="comments-section">
           {sessionUser ? (
             <div className="comment-box">
-              <input value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Write a comment..." aria-label="Write a comment" />
+              <div className="comment-input">
+                <input
+                  ref={commentInputRef}
+                  value={comment}
+                  onChange={(event) => setComment(event.target.value)}
+                  placeholder="Write a comment..."
+                  aria-label="Write a comment"
+                />
+                <EmotePicker
+                  value={comment}
+                  onChange={setComment}
+                  inputRef={commentInputRef}
+                  label="Add emote to comment"
+                />
+              </div>
               <button className="text-button" type="button" onClick={submitComment}>Post</button>
             </div>
           ) : (

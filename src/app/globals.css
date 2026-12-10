@@ -386,7 +386,8 @@ textarea {
   gap: 10px 14px;
 }
 
-.composer-image-button {
+.composer-image-button,
+.composer-tool-button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -398,14 +399,22 @@ textarea {
   font-weight: 700;
 }
 
-.composer-image-button:hover {
+.composer-image-button:hover,
+.composer-tool-button:hover {
   border-color: var(--brand);
   color: var(--brand);
 }
 
-.composer-image-button:disabled {
+.composer-image-button:disabled,
+.composer-tool-button:disabled {
   cursor: not-allowed;
   opacity: 0.6;
+}
+
+.composer-tool-button[aria-expanded="true"] {
+  border-color: var(--brand-teal-bright);
+  background: var(--brand-soft);
+  color: var(--brand-teal-bright);
 }
 
 .composer-image-grid {
@@ -492,6 +501,7 @@ textarea {
 }
 
 .composer-image-button:focus-visible,
+.composer-tool-button:focus-visible,
 .composer-image-remove:focus-visible,
 .composer-audience select:focus-visible {
   outline: 2px solid var(--brand-teal-bright);
@@ -3282,6 +3292,21 @@ textarea {
   color: var(--logo-word);
 }
 
+.brand-wrap:hover .nativ-logo,
+.brand-wrap:focus-visible .nativ-logo {
+  filter: brightness(1.12);
+}
+
+.brand-wrap:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 4px;
+  border-radius: 14px;
+}
+
+[data-theme="light"] .brand-wrap:focus-visible {
+  outline-color: var(--brand-teal-deep);
+}
+
 .nativ-logo-mark {
   width: 38px;
   height: 38px;
@@ -4880,7 +4905,6 @@ textarea {
   padding: 22px;
   border-style: dashed;
   border-color: rgba(57, 197, 178, 0.34);
-  background: linear-gradient(135deg, rgba(16, 43, 73, 0.94), rgba(10, 93, 98, 0.34));
 }
 
 .sign-in-prompt-mark {
@@ -5455,7 +5479,6 @@ a.join-community-button {
 
 [data-theme="light"] .sign-in-prompt {
   border-color: rgba(10, 93, 98, 0.3);
-  background: linear-gradient(135deg, rgba(255, 253, 247, 0.96), rgba(232, 245, 241, 0.93));
 }
 
 [data-theme="light"] .comment-signin-note a {
@@ -5495,4 +5518,680 @@ a.join-community-button {
 
 [data-theme="light"] .profile-session-note strong {
   color: var(--brand-navy);
+}
+
+/* Filled teal buttons keep their shape in light mode, but the dark surface
+   becomes a soft mint so they sit inside the light palette. */
+[data-theme="light"] .primary-action,
+[data-theme="light"] .sign-in-link {
+  background: linear-gradient(135deg, #d9f3ec, #a9e5d8);
+  color: var(--brand-teal-deep);
+  box-shadow: inset 0 0 0 1px rgba(10, 93, 98, 0.26);
+}
+
+[data-theme="light"] .primary-action:hover,
+[data-theme="light"] .primary-action:focus-visible,
+[data-theme="light"] .sign-in-link:hover,
+[data-theme="light"] .sign-in-link:focus-visible {
+  background: linear-gradient(135deg, #c9eee4, #92ddd0);
+  color: var(--brand-navy);
+}
+
+[data-theme="light"] .sign-in-link:hover,
+[data-theme="light"] .sign-in-link:focus-visible {
+  box-shadow: inset 0 0 0 1px rgba(10, 93, 98, 0.3), 0 0 0 3px rgba(10, 93, 98, 0.14);
+}
+
+/* The community banner is still a dark surface in light mode, so its button
+   stays white for contrast. */
+[data-theme="light"] .community-space-hero .primary-action {
+  background: #ffffff;
+  color: var(--brand-teal-deep);
+  box-shadow: none;
+}
+
+[data-theme="light"] .community-space-hero .primary-action:hover,
+[data-theme="light"] .community-space-hero .primary-action:focus-visible {
+  background: #effaf7;
+  color: var(--brand-teal-deep);
+}
+
+/* Small text buttons switch from mint text to deep teal, so they stay
+   readable on the light panels. */
+[data-theme="light"] .auth-password-toggle,
+[data-theme="light"] .login-switch,
+[data-theme="light"] button.comment-signin-note {
+  color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .auth-password-toggle:hover,
+[data-theme="light"] .auth-password-toggle:focus-visible {
+  background: rgba(10, 93, 98, 0.1);
+  color: var(--brand-navy);
+}
+
+[data-theme="light"] .login-switch:hover,
+[data-theme="light"] .login-switch:focus-visible,
+[data-theme="light"] button.comment-signin-note:hover,
+[data-theme="light"] button.comment-signin-note:focus-visible {
+  color: var(--brand-navy);
+}
+
+[data-theme="light"] button.comment-signin-note:focus-visible {
+  outline-color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .login-secondary-action:hover,
+[data-theme="light"] .login-secondary-action:focus-visible {
+  border-color: var(--brand-teal-deep);
+  color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .post-tag-suggestions button.selected {
+  border-color: var(--brand-teal-deep);
+  background: rgba(10, 93, 98, 0.1);
+  color: var(--brand-teal-deep);
+}
+
+/* The signed-in status chip also used the dark theme's mint text. */
+[data-theme="light"] .login-status.verified {
+  border-color: rgba(10, 93, 98, 0.3);
+  background: rgba(10, 93, 98, 0.12);
+  color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .join-community-button,
+[data-theme="light"] .category-tabs button.active {
+  border-color: var(--brand-teal-deep);
+  color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .category-tabs button.active {
+  background: rgba(10, 93, 98, 0.1);
+}
+
+/* Dialog close buttons and keyboard rings need deep teal on light panels,
+   where the bright mint is nearly invisible. */
+[data-theme="light"] .sign-in-gate-close:hover,
+[data-theme="light"] .sign-in-gate-close:focus-visible,
+[data-theme="light"] .likes-dialog-close:hover,
+[data-theme="light"] .likes-dialog-close:focus-visible {
+  border-color: var(--brand-teal-deep);
+  color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .sign-in-gate-close:focus-visible,
+[data-theme="light"] .likes-dialog-close:focus-visible,
+[data-theme="light"] .sign-in-gate-primary:focus-visible,
+[data-theme="light"] .post-tag-suggestions button:focus-visible,
+[data-theme="light"] button.comment-signin-note:focus-visible {
+  outline-color: var(--brand-teal-deep);
+}
+
+/* Emote picker and poll editor in the composer, plus the emote picker at the
+   right edge of a comment field. */
+.composer-input {
+  position: relative;
+  margin-top: 14px;
+}
+
+.composer-input textarea {
+  margin-top: 0;
+  padding-right: 46px;
+}
+
+.comment-input {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: 1;
+}
+
+.comment-input input {
+  padding-right: 42px;
+}
+
+.emote-picker {
+  position: absolute;
+  right: 6px;
+  bottom: 5px;
+  z-index: 20;
+}
+
+.emote-picker-trigger {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.emote-picker-trigger svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.emote-picker-trigger:hover,
+.emote-picker-trigger[aria-expanded="true"] {
+  background: var(--brand-soft);
+  color: var(--brand-teal-bright);
+}
+
+.emote-picker-trigger:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 1px;
+}
+
+.emote-picker-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: 304px;
+  max-width: calc(100vw - 44px);
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.emote-picker-panel.is-below {
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+
+.emote-picker-label {
+  padding: 2px 6px 8px;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.emote-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+}
+
+.emote-picker-option {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.emote-picker-option:hover,
+.emote-picker-option:focus-visible {
+  border-color: var(--line);
+  background: var(--brand-soft);
+}
+
+.emote-picker-option:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: -2px;
+}
+
+.composer-poll {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.composer-poll-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.composer-poll-remove,
+.composer-poll-add {
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--brand-teal-bright);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.composer-poll-remove:hover,
+.composer-poll-remove:focus-visible,
+.composer-poll-add:hover,
+.composer-poll-add:focus-visible {
+  color: var(--text);
+}
+
+.composer-poll-options {
+  display: grid;
+  max-height: min(320px, 50vh);
+  gap: 8px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.composer-poll-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.composer-poll-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 10px;
+}
+
+.composer-poll-multiple {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.composer-poll-multiple input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--brand-teal-bright);
+  cursor: pointer;
+}
+
+.composer-poll-multiple input:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 2px;
+}
+
+.composer-poll-option input {
+  min-width: 0;
+  flex: 1;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-secondary);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.composer-poll-option input::placeholder {
+  color: var(--text-faint);
+}
+
+.composer-poll-option-remove {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.composer-poll-option-remove:hover,
+.composer-poll-option-remove:focus-visible {
+  border-color: var(--brand-teal-bright);
+  color: var(--text);
+}
+
+.composer-poll-hint {
+  margin-top: 8px;
+  color: #ffb4b4;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.composer-poll-option input:focus-visible,
+.composer-poll-remove:focus-visible,
+.composer-poll-add:focus-visible,
+.composer-poll-option-remove:focus-visible,
+.composer-poll-multiple input:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 2px;
+}
+
+.post-poll {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.post-poll-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  overflow: hidden;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.post-poll-option:hover,
+.post-poll-option.is-selected {
+  border-color: var(--brand-teal-bright);
+}
+
+.post-poll-option:focus-visible {
+  border-color: var(--brand-teal-bright);
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: -3px;
+}
+
+.post-poll-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(57, 197, 178, 0.18);
+  transition: width 240ms ease;
+}
+
+.post-poll-label,
+.post-poll-percent,
+.post-poll-result {
+  position: relative;
+}
+
+.post-poll-label {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.post-poll-result {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.post-poll-extra {
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.post-poll-voters {
+  display: inline-flex;
+  align-items: center;
+}
+
+.post-poll-voter {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  place-items: center;
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  background: linear-gradient(135deg, #063d41, var(--brand-teal-deep));
+  color: #ffffff;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+.post-poll-voter + .post-poll-voter {
+  margin-left: -7px;
+}
+
+.post-poll-voter-tooltip {
+  position: fixed;
+  z-index: 1300;
+  width: max-content;
+  max-width: min(220px, calc(100vw - 24px));
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-primary, var(--panel));
+  color: var(--text-primary);
+  box-shadow: 0 8px 20px rgba(1, 10, 20, 0.35);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+  animation: post-poll-voter-tooltip-in 120ms ease-out;
+}
+
+.post-poll-voter-tooltip[data-placement="below"] {
+  transform: translateX(-50%);
+}
+
+@keyframes post-poll-voter-tooltip-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .post-poll-voter-tooltip {
+    animation: none;
+  }
+}
+
+.post-poll-percent {
+  color: var(--muted);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.post-poll-meta {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.post-poll-note {
+  color: var(--brand-teal-bright);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.post-poll-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  margin-top: 2px;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--brand-teal-bright);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.post-poll-more svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.post-poll-more:hover,
+.post-poll-more:focus-visible {
+  color: var(--text);
+}
+
+.post-poll-more:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 2px;
+}
+
+[data-theme="light"] .emote-picker-trigger {
+  color: var(--brand-slate);
+}
+
+[data-theme="light"] .emote-picker-trigger:hover,
+[data-theme="light"] .emote-picker-trigger[aria-expanded="true"] {
+  background: rgba(10, 93, 98, 0.1);
+  color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .emote-picker-panel {
+  border-color: rgba(10, 93, 98, 0.28);
+}
+
+[data-theme="light"] .emote-picker-option:hover,
+[data-theme="light"] .emote-picker-option:focus-visible {
+  background: rgba(10, 93, 98, 0.1);
+}
+
+[data-theme="light"] .emote-picker-trigger:focus-visible,
+[data-theme="light"] .emote-picker-option:focus-visible,
+[data-theme="light"] .composer-tool-button:focus-visible,
+[data-theme="light"] .composer-poll-option input:focus-visible,
+[data-theme="light"] .composer-poll-remove:focus-visible,
+[data-theme="light"] .composer-poll-add:focus-visible,
+[data-theme="light"] .composer-poll-option-remove:focus-visible,
+[data-theme="light"] .composer-poll-multiple input:focus-visible,
+[data-theme="light"] .post-poll-option:focus-visible,
+[data-theme="light"] .post-poll-more:focus-visible {
+  outline-color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .composer-tool-button[aria-expanded="true"] {
+  border-color: var(--brand-teal-deep);
+  background: rgba(10, 93, 98, 0.1);
+  color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .composer-poll {
+  border-color: rgba(10, 93, 98, 0.24);
+  background: rgba(255, 255, 255, 0.5);
+}
+
+[data-theme="light"] .composer-poll-option input {
+  border-color: rgba(10, 93, 98, 0.24);
+  background: var(--surface-secondary);
+  color: var(--brand-navy);
+}
+
+[data-theme="light"] .composer-poll-remove,
+[data-theme="light"] .composer-poll-add {
+  color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .composer-poll-remove:hover,
+[data-theme="light"] .composer-poll-remove:focus-visible,
+[data-theme="light"] .composer-poll-add:hover,
+[data-theme="light"] .composer-poll-add:focus-visible {
+  color: var(--brand-navy);
+}
+
+[data-theme="light"] .composer-poll-option-remove {
+  border-color: rgba(10, 93, 98, 0.24);
+  color: var(--brand-slate);
+}
+
+[data-theme="light"] .composer-poll-option-remove:hover,
+[data-theme="light"] .composer-poll-option-remove:focus-visible {
+  border-color: var(--brand-teal-deep);
+  color: var(--brand-navy);
+}
+
+[data-theme="light"] .composer-poll-hint {
+  color: #9c2f2f;
+}
+
+[data-theme="light"] .composer-poll-multiple {
+  color: var(--brand-slate);
+}
+
+[data-theme="light"] .composer-poll-multiple input {
+  accent-color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .post-poll-note {
+  color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .post-poll-more {
+  color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .post-poll-more:hover,
+[data-theme="light"] .post-poll-more:focus-visible {
+  color: var(--brand-navy);
+}
+
+[data-theme="light"] .post-poll-option {
+  border-color: rgba(10, 93, 98, 0.22);
+  background: rgba(10, 93, 98, 0.03);
+  color: var(--brand-navy);
+}
+
+[data-theme="light"] .post-poll-option:hover,
+[data-theme="light"] .post-poll-option:focus-visible,
+[data-theme="light"] .post-poll-option.is-selected {
+  border-color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .post-poll-fill {
+  background: rgba(10, 93, 98, 0.14);
+}
+
+[data-theme="light"] .post-poll-percent {
+  color: var(--brand-slate);
 }
