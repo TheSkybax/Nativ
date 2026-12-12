@@ -1,16 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { CommunityVisibility } from "@/lib/community-rules";
+import { buildSession } from "@/lib/auth-session";
 import {
   communityAdminCapabilities,
   communityVisitorCapabilities,
+  getCommunityInviteError,
   getCommunityPostingPolicyLabel,
+  getCommunityVisibilityLabel,
   getCommunityViewerRole,
   maxCommunityAnnouncementLength,
   maxCommunityAnnouncements,
+  maxCommunityInvites,
   maxCommunityModerators,
   maxCommunityRuleLength,
   maxCommunityRules
@@ -18,22 +22,24 @@ import {
 import { demoPeople } from "@/lib/demo-people";
 import { useAuth } from "./auth-provider";
 import { CommunityJoinButton } from "./community-join-button";
+import { useCommunityMembership } from "./community-membership-provider";
 import { useCommunityStore } from "./community-store-provider";
 
-type CommunityTab = "overview" | "rules" | "announcements" | "moderators" | "settings";
+type CommunityTab = "overview" | "rules" | "announcements" | "moderators" | "invites" | "settings";
 
 const communityTabs: ReadonlyArray<{ id: CommunityTab; label: string }> = [
   { id: "overview", label: "Overview" },
   { id: "rules", label: "Rules" },
   { id: "announcements", label: "Announcements" },
   { id: "moderators", label: "Moderators" },
+  { id: "invites", label: "Invites" },
   { id: "settings", label: "Settings" }
 ];
 
 const visibilityHelp: Record<CommunityVisibility, string> = {
   public: "Anyone can find and open this community.",
-  restricted: "People can find it, but participation is limited.",
-  private: "A quieter space for a smaller, closer group."
+  restricted: "People can find it, but only verified accounts can join and take part.",
+  private: "A quieter space for a smaller, closer group. Only invited people can find and join it."
 };
 
 const communityDateFormat = new Intl.DateTimeFormat("en-US", {
@@ -80,13 +86,17 @@ function resolveCommunityPerson(
 }
 
 export function CommunitySpace({ slug }: { slug: string }) {
-  const { communities, ready, addRule, removeRule, addAnnouncement, removeAnnouncement, addModerator, removeModerator, updateSettings } =
+  const { communities, ready, addRule, removeRule, addAnnouncement, removeAnnouncement, addModerator, removeModerator, inviteMember, removeInvite, updateSettings } =
     useCommunityStore();
+  const { hasJoined, joinedIds } = useCommunityMembership();
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<CommunityTab>("overview");
   const [ruleDraft, setRuleDraft] = useState("");
   const [announcementDraft, setAnnouncementDraft] = useState("");
   const [moderatorChoice, setModeratorChoice] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteError, setInviteError] = useState("");
+  const [inviteNotice, setInviteNotice] = useState("");
 
   const community = communities.find((entry) => entry.slug === slug);
   const role = getCommunityViewerRole(
@@ -94,6 +104,9 @@ export function CommunitySpace({ slug }: { slug: string }) {
     user?.id ?? null
   );
   const isAdmin = role === "admin";
+  const canManageInvites = Boolean(
+    community && isAdmin && community.visibility === "private"
+  );
   const viewer = user ? { id: user.id, displayName: user.displayName, avatar: user.avatar } : null;
 
   const announcements = useMemo(
@@ -116,6 +129,31 @@ export function CommunitySpace({ slug }: { slug: string }) {
       .filter((person) => !excluded.has(person.userId))
       .sort((first, second) => first.displayName.localeCompare(second.displayName));
   }, [community]);
+
+  const invitedPeople = useMemo(
+    () =>
+      community
+        ? [...community.invites]
+            .sort(
+              (first, second) => Date.parse(second.invitedAt) - Date.parse(first.invitedAt)
+            )
+            .map((invite) => {
+              const person = buildSession(invite.email);
+              return {
+                ...invite,
+                name: person.displayName,
+                avatar: person.avatar
+              };
+            })
+        : [],
+    [community]
+  );
+
+  useEffect(() => {
+    if (activeTab === "invites" && !canManageInvites) {
+      setActiveTab("overview");
+    }
+  }, [activeTab, canManageInvites]);
 
   if (!community) {
     return (
@@ -147,6 +185,18 @@ export function CommunitySpace({ slug }: { slug: string }) {
     ...resolveCommunityPerson(userId, viewer)
   }));
   const founderIsViewer = user?.id === community.founderId;
+  const invited = Boolean(
+    user && community.invites.some((invite) => invite.userId === user.id)
+  );
+  const canViewPrivateContent =
+    community.visibility !== "private" ||
+    isAdmin ||
+    role === "moderator" ||
+    joinedIds.has(community.id) ||
+    invited;
+  const visibleTabs = communityTabs.filter(
+    (tab) => tab.id !== "invites" || canManageInvites
+  );
   const latestAnnouncement = announcements[0];
   const postingLabel = getCommunityPostingPolicyLabel(community.postingPolicy);
   const ruleLimitReached = community.rules.length >= maxCommunityRules;
@@ -170,6 +220,25 @@ export function CommunitySpace({ slug }: { slug: string }) {
     setModeratorChoice("");
   }
 
+  function handleInviteMember(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!community) {
+      return;
+    }
+
+    const error = getCommunityInviteError(community, inviteEmail);
+    if (error) {
+      setInviteError(error);
+      return;
+    }
+
+    const invitedEmail = inviteEmail.trim();
+    inviteMember(community.slug, inviteEmail);
+    setInviteEmail("");
+    setInviteError("");
+    setInviteNotice(`Invite sent to ${invitedEmail}.`);
+  }
+
   return (
     <div className="community-space-page">
       <section className="community-space-hero">
@@ -178,7 +247,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
         </Link>
         <div className="community-space-icon">{community.name.slice(0, 2).toUpperCase()}</div>
         <div>
-          <p className="eyebrow">{community.visibility} community</p>
+          <p className="eyebrow">{getCommunityVisibilityLabel(community.visibility)} community</p>
           <div className="community-hero-heading">
             <h1>{community.name}</h1>
             {role === "admin" ? (
@@ -187,18 +256,24 @@ export function CommunitySpace({ slug }: { slug: string }) {
               <span className="community-role-pill">Moderator</span>
             ) : null}
           </div>
-          <p className="community-description">{community.description}</p>
+          <p className="community-description">
+            {canViewPrivateContent
+              ? community.description
+              : "This private community is invite-only. Ask the admin for an invite."}
+          </p>
         </div>
         <CommunityJoinButton community={community} />
       </section>
 
+      {canViewPrivateContent ? (
+        <>
       {isAdmin ? (
         <div className="community-admin-banner">
           <div>
             <p className="eyebrow">You run this space</p>
             <p>
-              Set the rules, post announcements, appoint moderators, and choose who can
-              take part.
+              Set the rules, post announcements, appoint moderators, invite members to
+              private spaces, and choose who can take part.
             </p>
           </div>
           <button
@@ -212,7 +287,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
       ) : null}
 
       <nav className="community-space-tabs" aria-label="Community sections">
-        {communityTabs.map((tab) => {
+        {visibleTabs.map((tab) => {
           const count =
             tab.id === "rules"
               ? community.rules.length
@@ -220,7 +295,9 @@ export function CommunitySpace({ slug }: { slug: string }) {
                 ? announcements.length
                 : tab.id === "moderators"
                   ? moderators.length
-                  : 0;
+                  : tab.id === "invites"
+                    ? community.invites.length
+                    : 0;
 
           return (
             <button
@@ -266,7 +343,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
                   {moderators.length === 1 ? "moderator" : "moderators"}
                 </span>
                 <span>
-                  <strong>{community.visibility}</strong> visibility
+                  <strong>{getCommunityVisibilityLabel(community.visibility)}</strong> visibility
                 </span>
                 <span>
                   <strong>{postingLabel}</strong> can post
@@ -585,6 +662,113 @@ export function CommunitySpace({ slug }: { slug: string }) {
         </div>
       ) : null}
 
+      {activeTab === "invites" && canManageInvites ? (
+        <div className="community-tab-panel">
+          <section className="community-space-grid">
+            <div className="panel">
+              <p className="panel-label">Invites</p>
+              <h2 className="community-section-title">People invited to this space</h2>
+              <p className="muted community-form-copy">
+                Private communities are invite-only. Invited people can find this
+                community and join it.
+              </p>
+              {inviteNotice ? (
+                <p className="community-field-hint" role="status" aria-live="polite">
+                  {inviteNotice}
+                </p>
+              ) : null}
+              {invitedPeople.length ? (
+                <ul className="community-people-list">
+                  {invitedPeople.map((person) => {
+                    const joined = hasJoined(person.userId, community.id);
+                    return (
+                      <li className="community-person" key={person.userId}>
+                        <span className="community-person-avatar" aria-hidden="true">
+                          {person.avatar}
+                        </span>
+                        <span className="community-person-copy">
+                          <span className="community-person-name">{person.name}</span>
+                          <small>
+                            {person.email} ·{" "}
+                            {joined ? "Joined this community" : "Invite pending"}
+                          </small>
+                        </span>
+                        <button
+                          className="community-remove-text"
+                          type="button"
+                          aria-label={`Remove invite for ${person.email}`}
+                          onClick={() => {
+                            removeInvite(community.slug, person.userId);
+                            setInviteNotice(`Invite removed for ${person.email}.`);
+                          }}
+                        >
+                          Remove invite
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="community-empty-copy">
+                  No invites yet. Invite the first person.
+                </p>
+              )}
+            </div>
+
+            <div className="panel">
+              <p className="panel-label">Invite a member</p>
+              <form className="community-inline-form" onSubmit={handleInviteMember}>
+                  <p className="muted community-form-copy">
+                    Enter the email they use to sign in. They will see this private
+                    community in their directory and can join it.
+                  </p>
+                  <label htmlFor="community-invite-email">Email address</label>
+                  <div className="community-inline-row">
+                    <input
+                      id="community-invite-email"
+                      type="email"
+                      value={inviteEmail}
+                      placeholder="name@example.com"
+                      aria-invalid={Boolean(inviteError)}
+                      aria-describedby={
+                        inviteError ? "community-invite-error" : "community-invite-hint"
+                      }
+                      onChange={(event) => {
+                        setInviteEmail(event.target.value);
+                        setInviteError("");
+                        setInviteNotice("");
+                      }}
+                    />
+                    <button
+                      className="community-tool-button"
+                      type="submit"
+                      disabled={
+                        !inviteEmail.trim() ||
+                        community.invites.length >= maxCommunityInvites
+                      }
+                    >
+                      Send invite
+                    </button>
+                  </div>
+                  <p className="community-field-hint" id="community-invite-hint">
+                    {community.invites.length}/{maxCommunityInvites} invites. Invites stay
+                    here until you remove them.
+                  </p>
+                  {inviteError ? (
+                    <p
+                      className="community-field-error"
+                      id="community-invite-error"
+                      role="alert"
+                    >
+                      {inviteError}
+                    </p>
+                  ) : null}
+                </form>
+            </div>
+          </section>
+        </div>
+      ) : null}
+
       {activeTab === "settings" ? (
         <div className="community-tab-panel">
           <section className="community-space-grid">
@@ -606,12 +790,18 @@ export function CommunitySpace({ slug }: { slug: string }) {
                       }
                     >
                       <option value="public">Public</option>
-                      <option value="restricted">Restricted</option>
+                      <option value="restricted">Verified Only</option>
                       <option value="private">Private</option>
                     </select>
                     <small id="community-setting-visibility-hint">
                       {visibilityHelp[community.visibility]}
                     </small>
+                    {community.visibility === "private" ? (
+                      <small>
+                        Private communities are invite-only. Use the Invites tab to invite
+                        people.
+                      </small>
+                    ) : null}
                   </div>
 
                   <p className="community-save-note">Changes save right away.</p>
@@ -619,7 +809,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
               ) : (
                 <div className="community-detail-list">
                   <span>
-                    <strong>{community.visibility}</strong> visibility
+                    <strong>{getCommunityVisibilityLabel(community.visibility)}</strong> visibility
                   </span>
                   <span className="community-field-hint">
                     {visibilityHelp[community.visibility]}
@@ -657,6 +847,20 @@ export function CommunitySpace({ slug }: { slug: string }) {
           </section>
         </div>
       ) : null}
+        </>
+      ) : (
+        <section className="panel community-missing-panel">
+          <p className="eyebrow">Private community</p>
+          <h2>This space is invite-only</h2>
+          <p className="muted">
+            Ask the admin for an invite. If you have an invite, sign in with the email
+            that received it.
+          </p>
+          <Link className="primary-action" href="/communities">
+            Browse communities
+          </Link>
+        </section>
+      )}
 
     </div>
   );

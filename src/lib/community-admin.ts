@@ -1,3 +1,4 @@
+import { buildSession, isValidEmail, normalizeEmail } from "./auth-session";
 import type { CommunityCard } from "./communities";
 import type { CommunityVisibility } from "./community-rules";
 import {
@@ -24,12 +25,19 @@ export type CommunityAnnouncement = {
   createdAt: string;
 };
 
+export type CommunityInvite = {
+  userId: string;
+  email: string;
+  invitedAt: string;
+};
+
 export type ManagedCommunity = CommunityCard & {
   founderId: string;
   createdAt: string;
   rules: CommunityRule[];
   announcements: CommunityAnnouncement[];
   moderatorIds: string[];
+  invites: CommunityInvite[];
   postingPolicy: CommunityPostingPolicy;
 };
 
@@ -46,6 +54,7 @@ export const COMMUNITY_STORE_STORAGE_KEY = "nativ-demo-communities";
 export const maxCommunityRules = 12;
 export const maxCommunityAnnouncements = 40;
 export const maxCommunityModerators = 20;
+export const maxCommunityInvites = 50;
 export const maxCommunityRuleLength = 160;
 export const maxCommunityAnnouncementLength = 280;
 
@@ -53,6 +62,7 @@ export const communityAdminCapabilities = [
   "Add rules and remove them",
   "Post and remove announcements",
   "Appoint and remove moderators",
+  "Invite members to private communities",
   "Choose who can find the community"
 ] as const;
 
@@ -60,6 +70,7 @@ export const communityVisitorCapabilities = [
   "Add the rules",
   "Post announcements",
   "Appoint moderators",
+  "Invite members to private communities",
   "Set who can take part"
 ] as const;
 
@@ -89,6 +100,26 @@ export function getCommunityPostingPolicyLabel(policy: CommunityPostingPolicy) {
   return (
     communityPostingPolicyOptions.find((option) => option.value === policy)?.label ?? "Anyone"
   );
+}
+
+const communityVisibilityLabels: Record<CommunityVisibility, string> = {
+  public: "Public",
+  restricted: "Verified Only",
+  private: "Private"
+};
+
+export function getCommunityVisibilityLabel(visibility: CommunityVisibility) {
+  return communityVisibilityLabels[visibility];
+}
+
+export function getDefaultCommunityPostingPolicy(
+  visibility: CommunityVisibility
+): CommunityPostingPolicy {
+  if (visibility === "public") {
+    return "open";
+  }
+
+  return visibility === "restricted" ? "verified" : "members";
 }
 
 export const starterCommunityRules = [
@@ -168,8 +199,9 @@ export function createDemoManagedCommunities(
       })),
       announcements: (seed?.announcements ?? []).map((announcement) => ({ ...announcement })),
       moderatorIds,
+      invites: [],
       postingPolicy:
-        seed?.postingPolicy ?? (community.visibility === "public" ? "open" : "members")
+        seed?.postingPolicy ?? getDefaultCommunityPostingPolicy(community.visibility)
     };
   });
 }
@@ -190,7 +222,7 @@ export function buildManagedCommunity(
     description: draft.description.trim(),
     visibility: draft.visibility,
     members: 1,
-    verifiedOnly: false,
+    verifiedOnly: draft.visibility === "restricted",
     moderatorCount: 0,
     tags: [...draft.tags],
     founderId: options.founderId,
@@ -201,13 +233,17 @@ export function buildManagedCommunity(
     })),
     announcements: [],
     moderatorIds: [],
-    postingPolicy: draft.visibility === "public" ? "open" : "members"
+    invites: [],
+    postingPolicy: getDefaultCommunityPostingPolicy(draft.visibility)
   };
 }
 
 /** Private communities stay out of the directory except for their own people. */
 export function isCommunityVisibleInDirectory(
-  community: Pick<ManagedCommunity, "id" | "visibility" | "founderId" | "moderatorIds">,
+  community: Pick<
+    ManagedCommunity,
+    "id" | "visibility" | "founderId" | "moderatorIds" | "invites"
+  >,
   viewerId: string | null,
   joinedIds: ReadonlySet<string>
 ) {
@@ -222,6 +258,7 @@ export function isCommunityVisibleInDirectory(
   return (
     community.founderId === viewerId ||
     community.moderatorIds.includes(viewerId) ||
+    community.invites.some((invite) => invite.userId === viewerId) ||
     joinedIds.has(community.id)
   );
 }
@@ -239,6 +276,80 @@ export function getCommunityViewerRole(
   }
 
   return community.moderatorIds.includes(viewerId) ? "moderator" : "member";
+}
+
+export function applyCommunitySettings(
+  community: ManagedCommunity,
+  settings: { visibility?: CommunityVisibility; postingPolicy?: CommunityPostingPolicy }
+): ManagedCommunity {
+  const visibility = settings.visibility ?? community.visibility;
+
+  return {
+    ...community,
+    visibility,
+    // The visibility option is the only place that sets this flag. Keep a
+    // legacy public + verified-only space verified when only posting changes.
+    verifiedOnly: settings.visibility
+      ? settings.visibility === "restricted"
+      : community.verifiedOnly,
+    postingPolicy:
+      settings.postingPolicy ??
+      (settings.visibility
+        ? getDefaultCommunityPostingPolicy(settings.visibility)
+        : community.postingPolicy)
+  };
+}
+
+export function adjustCommunityMemberCount(
+  community: ManagedCommunity,
+  delta: number
+): ManagedCommunity {
+  return {
+    ...community,
+    members: Math.max(0, community.members + Math.trunc(delta))
+  };
+}
+
+export function getCommunityInviteError(
+  community: Pick<ManagedCommunity, "founderId" | "moderatorIds" | "invites">,
+  email: string
+) {
+  const normalizedEmail = normalizeEmail(email);
+  if (!isValidEmail(normalizedEmail)) {
+    return "Enter a valid email address.";
+  }
+
+  const user = buildSession(normalizedEmail);
+  if (user.id === community.founderId || community.moderatorIds.includes(user.id)) {
+    return "This person already helps run the community.";
+  }
+
+  if (community.invites.some((invite) => invite.userId === user.id)) {
+    return "This person already has an invite.";
+  }
+
+  if (community.invites.length >= maxCommunityInvites) {
+    return `You can invite up to ${maxCommunityInvites} people.`;
+  }
+
+  return null;
+}
+
+export function createCommunityInvite(
+  email: string,
+  now = new Date()
+): CommunityInvite | null {
+  const normalizedEmail = normalizeEmail(email);
+  if (!isValidEmail(normalizedEmail)) {
+    return null;
+  }
+
+  const user = buildSession(normalizedEmail);
+  return {
+    userId: user.id,
+    email: normalizedEmail,
+    invitedAt: now.toISOString()
+  };
 }
 
 export type CommunityCreationPlan = {
@@ -413,6 +524,46 @@ function parseModeratorIds(value: unknown, founderId: string) {
   return moderatorIds;
 }
 
+function parseInvites(
+  value: unknown,
+  founderId: string,
+  moderatorIds: readonly string[]
+): CommunityInvite[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const excluded = new Set([founderId, ...moderatorIds]);
+  const invites: CommunityInvite[] = [];
+  const seen = new Set<string>();
+
+  for (const entry of value) {
+    if (!isRecord(entry)) {
+      continue;
+    }
+
+    const email = normalizeEmail(readText(entry.email, 254));
+    const invitedAt = readTimestamp(entry.invitedAt);
+    if (!isValidEmail(email) || !invitedAt) {
+      continue;
+    }
+
+    const user = buildSession(email);
+    if (excluded.has(user.id) || seen.has(user.id)) {
+      continue;
+    }
+
+    seen.add(user.id);
+    invites.push({ userId: user.id, email, invitedAt });
+
+    if (invites.length >= maxCommunityInvites) {
+      break;
+    }
+  }
+
+  return invites;
+}
+
 function parseManagedCommunity(value: unknown): ManagedCommunity | null {
   if (!isRecord(value)) {
     return null;
@@ -453,7 +604,7 @@ function parseManagedCommunity(value: unknown): ManagedCommunity | null {
     description,
     visibility,
     members: readCount(value.members),
-    verifiedOnly: value.verifiedOnly === true,
+    verifiedOnly: visibility === "restricted" || value.verifiedOnly === true,
     moderatorCount: moderatorIds.length,
     tags: parseTags(value.tags),
     founderId,
@@ -461,6 +612,7 @@ function parseManagedCommunity(value: unknown): ManagedCommunity | null {
     rules: parseRules(value.rules),
     announcements: parseAnnouncements(value.announcements),
     moderatorIds,
+    invites: parseInvites(value.invites, founderId, moderatorIds),
     postingPolicy
   };
 }

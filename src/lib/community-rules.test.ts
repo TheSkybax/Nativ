@@ -43,9 +43,26 @@ describe("phase 3 communities", () => {
     expect(canModerateCommunity("user-99", { "user-1": "moderator" })).toBe(false);
     expect(
       canJoinCommunity(
-        { id: "user-99", verified: true },
+        { id: "user-99", verified: false },
         { ...community, visibility: "restricted" },
         { "user-1": "moderator" }
+      )
+    ).toBe(false);
+  });
+
+  it("lets verified accounts join a Verified Only community", () => {
+    expect(
+      canJoinCommunity(
+        { id: "user-4", verified: true },
+        { ...community, visibility: "restricted" },
+        {}
+      )
+    ).toBe(true);
+    expect(
+      canJoinCommunity(
+        { id: "user-4", verified: false },
+        { ...community, visibility: "restricted" },
+        {}
       )
     ).toBe(false);
   });

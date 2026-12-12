@@ -21,6 +21,36 @@ describe("community join gate", () => {
   it("lets unverified accounts join open communities", () => {
     expect(getCommunityJoinGate({ verifiedOnly: false }, { verified: false })).toBe("allowed");
   });
+
+  it("makes private communities invite-only", () => {
+    const privateCommunity = { verifiedOnly: false, visibility: "private" as const };
+
+    expect(getCommunityJoinGate(privateCommunity, { verified: true })).toBe("invite");
+    expect(
+      getCommunityJoinGate({ ...privateCommunity, invited: true }, { verified: true })
+    ).toBe("allowed");
+    expect(
+      getCommunityJoinGate({ ...privateCommunity, isStaff: true }, { verified: true })
+    ).toBe("allowed");
+    expect(
+      getCommunityJoinGate({ ...privateCommunity, joined: true }, { verified: true })
+    ).toBe("allowed");
+  });
+
+  it("shows the invite gate first for a private Verified Only community", () => {
+    const privateVerified = { verifiedOnly: true, visibility: "private" as const };
+
+    expect(getCommunityJoinGate(privateVerified, { verified: false })).toBe("invite");
+    expect(
+      getCommunityJoinGate({ ...privateVerified, invited: true }, { verified: false })
+    ).toBe("verification");
+  });
+
+  it("lets joined members leave a verified-only space", () => {
+    expect(getCommunityJoinGate({ verifiedOnly: true, joined: true }, { verified: false })).toBe(
+      "allowed"
+    );
+  });
 });
 
 describe("default community memberships", () => {

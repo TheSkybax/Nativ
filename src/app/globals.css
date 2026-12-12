@@ -950,6 +950,35 @@ textarea {
   padding: 20px 8px 0;
 }
 
+/* A heading gets a panel-colored backdrop only while the gold roots are
+   painted underneath it. The check lives in use-root-backdrop. */
+.root-backdrop-target {
+  position: relative;
+  isolation: isolate;
+}
+
+.root-backdrop-target::before {
+  position: absolute;
+  z-index: -1;
+  inset: -8px;
+  border-radius: 16px;
+  background: var(--panel);
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 100ms ease;
+}
+
+:root:not([data-theme="light"]) .root-backdrop-target.has-root-backdrop::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root-backdrop-target::before {
+    transition: none;
+  }
+}
+
 .post-card {
   padding: 20px;
 }

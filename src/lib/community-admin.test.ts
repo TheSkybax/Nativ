@@ -2,11 +2,17 @@ import { describe, expect, it } from "vitest";
 import { demoCommunities } from "./communities";
 import {
   COMMUNITY_STORE_STORAGE_KEY,
+  adjustCommunityMemberCount,
+  applyCommunitySettings,
   buildManagedCommunity,
+  createCommunityInvite,
   createDemoManagedCommunities,
+  getCommunityInviteError,
   getCommunityPostingPolicyLabel,
+  getCommunityVisibilityLabel,
   getCommunityViewerRole,
   isCommunityVisibleInDirectory,
+  maxCommunityInvites,
   maxCommunityRules,
   mergeCommunitySeeds,
   parseCommunityStore,
@@ -106,6 +112,38 @@ describe("new communities", () => {
     expect(getCommunityPostingPolicyLabel("members")).toBe("Members only");
     expect(getCommunityPostingPolicyLabel("verified")).toBe("Verified accounts");
   });
+
+  it("labels the restricted visibility as Verified Only", () => {
+    expect(getCommunityVisibilityLabel("public")).toBe("Public");
+    expect(getCommunityVisibilityLabel("restricted")).toBe("Verified Only");
+    expect(getCommunityVisibilityLabel("private")).toBe("Private");
+  });
+
+  it("makes restricted communities verified-only", () => {
+    const verifiedCommunity = buildManagedCommunity(
+      {
+        name: "Verified Room",
+        description: "A verified space for careful conversation.",
+        tags: [],
+        visibility: "restricted"
+      },
+      { id: "community-verified", slug: "verified-room", founderId: "user-7" }
+    );
+    expect(verifiedCommunity.verifiedOnly).toBe(true);
+    expect(verifiedCommunity.postingPolicy).toBe("verified");
+
+    const privateCommunity = buildManagedCommunity(
+      {
+        name: "Quiet Room",
+        description: "A private place for a small group.",
+        tags: [],
+        visibility: "private"
+      },
+      { id: "community-private", slug: "quiet-room", founderId: "user-7" }
+    );
+    expect(privateCommunity.verifiedOnly).toBe(false);
+    expect(privateCommunity.postingPolicy).toBe("members");
+  });
 });
 
 describe("creation plans", () => {
@@ -188,6 +226,124 @@ describe("directory visibility", () => {
         new Set()
       )
     ).toBe(true);
+  });
+});
+
+describe("private community invites", () => {
+  const privateCommunity = buildManagedCommunity(
+    {
+      name: "Quiet Room",
+      description: "A private place for a small group.",
+      tags: [],
+      visibility: "private"
+    },
+    { id: "community-private", slug: "quiet-room", founderId: "user-1" }
+  );
+  const invite = createCommunityInvite(
+    "Friend@Example.com",
+    new Date("2026-12-12T13:00:00Z")
+  );
+
+  it("turns an email into a normalized invite", () => {
+    expect(invite).toEqual({
+      userId: "demo-friend",
+      email: "friend@example.com",
+      invitedAt: "2026-12-12T13:00:00.000Z"
+    });
+  });
+
+  it("lets an invited account find a private community", () => {
+    expect(isCommunityVisibleInDirectory(privateCommunity, "demo-friend", new Set())).toBe(false);
+    expect(
+      isCommunityVisibleInDirectory(
+        { ...privateCommunity, invites: [invite!] },
+        "demo-friend",
+        new Set()
+      )
+    ).toBe(true);
+  });
+
+  it("rejects invalid, duplicate, staff and over-limit invites", () => {
+    expect(getCommunityInviteError(privateCommunity, "friend@example.com")).toBeNull();
+    expect(getCommunityInviteError(privateCommunity, "not-an-email")).toBe(
+      "Enter a valid email address."
+    );
+    expect(getCommunityInviteError(privateCommunity, "skybax14@gmail.com")).toBe(
+      "This person already helps run the community."
+    );
+    expect(
+      getCommunityInviteError({ ...privateCommunity, invites: [invite!] }, "friend@example.com")
+    ).toBe("This person already has an invite.");
+
+    const full = {
+      ...privateCommunity,
+      invites: Array.from({ length: maxCommunityInvites }, (_, index) => ({
+        userId: `demo-person-${index}`,
+        email: `person-${index}@example.com`,
+        invitedAt: "2026-12-12T13:00:00.000Z"
+      }))
+    };
+    expect(getCommunityInviteError(full, "new@example.com")).toContain("up to");
+  });
+
+  it("keeps Verified Only in sync with the visibility setting", () => {
+    const verified = applyCommunitySettings(privateCommunity, { visibility: "restricted" });
+    expect(verified.visibility).toBe("restricted");
+    expect(verified.verifiedOnly).toBe(true);
+    expect(verified.postingPolicy).toBe("verified");
+
+    const publicSpace = applyCommunitySettings(verified, { visibility: "public" });
+    expect(publicSpace.visibility).toBe("public");
+    expect(publicSpace.verifiedOnly).toBe(false);
+    expect(publicSpace.postingPolicy).toBe("open");
+
+    const privateSpace = applyCommunitySettings(publicSpace, { visibility: "private" });
+    expect(privateSpace.postingPolicy).toBe("members");
+
+    const postingOnly = applyCommunitySettings(
+      { ...privateCommunity, verifiedOnly: true },
+      { postingPolicy: "open" }
+    );
+    expect(postingOnly.verifiedOnly).toBe(true);
+    expect(postingOnly.postingPolicy).toBe("open");
+  });
+
+  it("adjusts the member count without going below zero", () => {
+    expect(adjustCommunityMemberCount(privateCommunity, 1).members).toBe(2);
+    expect(adjustCommunityMemberCount(privateCommunity, -99).members).toBe(0);
+  });
+
+  it("parses only valid, unique invites and derives their account id", () => {
+    const payload = {
+      version: 1,
+      communities: [
+        {
+          ...privateCommunity,
+          invites: [
+            invite,
+            {
+              userId: "wrong-id",
+              email: "Second@Example.com",
+              invitedAt: "2026-12-12T14:00:00.000Z"
+            },
+            { email: "bad", invitedAt: "2026-12-12T14:00:00.000Z" },
+            { email: "skybax14@gmail.com", invitedAt: "2026-12-12T14:00:00.000Z" },
+            { email: "third@example.com", invitedAt: "not a date" },
+            { ...invite }
+          ]
+        }
+      ]
+    };
+
+    const [parsed] = parseCommunityStore(JSON.stringify(payload));
+    expect(parsed.invites).toEqual([
+      invite,
+      {
+        userId: "demo-second",
+        email: "second@example.com",
+        invitedAt: "2026-12-12T14:00:00.000Z"
+      }
+    ]);
   });
 });
 

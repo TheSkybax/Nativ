@@ -1018,7 +1018,7 @@
 /* Directory search */
 
 .community-search input {
-  background: var(--surface-secondary);
+    background: var(--surface-secondary);
   color: var(--text-primary);
 }
 
@@ -1034,12 +1034,19 @@
 
 /* Directory search tags */
 
+.community-popular-tags-hint {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
 .community-popular-tags {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  margin-top: 14px;
+  margin-top: 8px;
 }
 
 .community-popular-tags-label {
@@ -1064,11 +1071,26 @@
   cursor: pointer;
 }
 
-.community-popular-tag:hover,
+.community-popular-tag:hover {
+  border-color: rgba(57, 197, 178, 0.5);
+  background: rgba(57, 197, 178, 0.18);
+  color: var(--brand-teal-bright);
+}
+
 .community-popular-tag.is-active {
   border-color: var(--brand-teal);
-  background: rgba(57, 197, 178, 0.24);
+  background: rgba(57, 197, 178, 0.28);
   color: var(--brand-teal-bright);
+}
+
+.community-popular-tag.is-active::before {
+  content: "✓";
+  margin-right: 4px;
+  font-size: 0.68rem;
+}
+
+.community-popular-tag.is-active:hover {
+  background: rgba(57, 197, 178, 0.34);
 }
 
 .community-popular-tag:focus-visible {
@@ -1077,7 +1099,11 @@
 }
 
 .community-clear-tags {
-  padding: 2px 0;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-left: -10px;
+  padding: 8px 10px;
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -1188,11 +1214,20 @@
   color: var(--brand-teal-deep);
 }
 
-[data-theme="light"] .community-popular-tag:hover,
+[data-theme="light"] .community-popular-tag:hover {
+  border-color: rgba(10, 93, 98, 0.55);
+  background: rgba(10, 93, 98, 0.12);
+  color: var(--brand-teal-deep);
+}
+
 [data-theme="light"] .community-popular-tag.is-active {
   border-color: var(--brand-teal-deep);
-  background: rgba(10, 93, 98, 0.16);
+  background: rgba(10, 93, 98, 0.22);
   color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .community-popular-tag.is-active:hover {
+  background: rgba(10, 93, 98, 0.28);
 }
 
 [data-theme="light"] .community-create-form input,

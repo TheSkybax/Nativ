@@ -30,6 +30,7 @@ import { useFollow } from "./follow-provider";
 import { FeedPostCard, type FeedPost } from "./feed-post-card";
 import { useProfileAppearance } from "./profile-appearance-provider";
 import { usePostMutations } from "./post-mutations-provider";
+import { useRootBackdrop } from "./use-root-backdrop";
 import { NativLogo } from "./nativ-logo";
 import { SignInPrompt } from "./sign-in-prompt";
 import { ThemeToggle } from "./theme-toggle";
@@ -182,6 +183,8 @@ export function SocialShell({
   const composerImageInput = useRef<HTMLInputElement>(null);
   const composerTextarea = useRef<HTMLTextAreaElement>(null);
   const pollOptionRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const headingRef = useRef<HTMLDivElement | null>(null);
+  useRootBackdrop(headingRef);
   const [localPosts, setLocalPosts] = useState<FeedPost[]>([]);
   const postMutations = usePostMutations();
   const prompt = getCurrentDailyPrompt();
@@ -557,7 +560,7 @@ export function SocialShell({
 
         <section className="feed-column">
           <div className="section-header">
-            <div>
+            <div ref={headingRef} className="root-backdrop-target">
               <p className="eyebrow">{isDiscovery ? "Explore" : "Your feed"}</p>
               <h2>{isDiscovery ? "Discovery" : "Following"}</h2>
             </div>

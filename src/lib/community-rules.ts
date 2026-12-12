@@ -68,7 +68,7 @@ export function canJoinCommunity(
     return true;
   }
 
-  return community.visibility !== "restricted" || !!role;
+  return community.visibility !== "restricted" || user.verified || !!role;
 }
 
 export function canPostToCommunity(

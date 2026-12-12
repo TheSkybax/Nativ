@@ -27,8 +27,8 @@ type CreateDraft = CommunityDraft & { visibility: CommunityVisibility };
 
 const visibilityHelp: Record<CommunityVisibility, string> = {
   public: "Anyone can find and open this community.",
-  restricted: "People can find it, but participation is limited.",
-  private: "A quieter space for a smaller, closer group. It stays out of the directory for people who are not members."
+  restricted: "People can find it, but only verified accounts can join and take part.",
+  private: "A quieter space for a smaller, closer group. Only invited people can find and join it."
 };
 
 export function CommunityCreateForm() {
@@ -229,7 +229,7 @@ export function CommunityCreateForm() {
             onChange={(event) => setVisibility(event.target.value as CommunityVisibility)}
           >
             <option value="public">Public</option>
-            <option value="restricted">Restricted</option>
+            <option value="restricted">Verified Only</option>
             <option value="private">Private</option>
           </select>
           <p className="community-field-hint" id="community-visibility-hint">

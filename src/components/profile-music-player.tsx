@@ -3,6 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, CSSProperties, KeyboardEvent, PointerEvent } from "react";
 import type { ProfileMusicTrack } from "@/lib/profile-music";
+import {
+  readProfileMusicPlayback,
+  writeProfileMusicPlayback
+} from "@/lib/profile-music-storage";
 
 type PlaybackState = "loading" | "playing" | "paused" | "blocked" | "unavailable";
 
@@ -16,17 +20,21 @@ function formatPlaybackTime(value: number) {
 }
 
 /**
- * Compact profile player. It tries to start as soon as a profile with music
- * opens. Browsers can refuse that until the visitor interacts, so a refused
- * attempt becomes a paused player with a clear "press play" note.
+ * Compact profile player. One saved choice controls every profile: music
+ * stays paused until the visitor plays it, then starts on later profiles
+ * until they pause it again. Browsers can still refuse that start until the
+ * visitor interacts, so a refused attempt becomes a paused player with a
+ * clear "press play" note.
  */
 export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const attemptRef = useRef(0);
+  const playRequestRef = useRef(0);
   const [playbackState, setPlaybackState] = useState<PlaybackState>("loading");
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(1);
+  const [volume, setVolume] = useState(() => readProfileMusicPlayback().volume);
+  const volumeRef = useRef(volume);
   const volumeKnobRef = useRef<HTMLDivElement | null>(null);
   const volumePointerRef = useRef<number | null>(null);
 
@@ -37,9 +45,11 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
     }
 
     const attempt = ++attemptRef.current;
+    const savedPlayback = readProfileMusicPlayback();
     setCurrentTime(0);
     setDuration(0);
     setPlaybackState("loading");
+    audio.volume = volumeRef.current;
 
     const syncTime = () => setCurrentTime(audio.currentTime);
     const syncDuration = () => {
@@ -70,14 +80,7 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
     audio.addEventListener("pause", markPaused);
     audio.addEventListener("error", markUnavailable);
 
-    const playAttempt = audio.play();
-    playAttempt.then(markPlaying).catch(() => {
-      if (attemptRef.current === attempt) {
-        setPlaybackState(audio.error ? "unavailable" : "blocked");
-      }
-    });
-
-    return () => {
+    const cleanup = () => {
       audio.removeEventListener("timeupdate", syncTime);
       audio.removeEventListener("loadedmetadata", syncDuration);
       audio.removeEventListener("durationchange", syncDuration);
@@ -90,14 +93,52 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
       attemptRef.current += 1;
       audio.pause();
     };
+
+    if (!savedPlayback.playing) {
+      setPlaybackState("paused");
+      return cleanup;
+    }
+
+    const playAttempt = audio.play();
+    playAttempt.then(markPlaying).catch(() => {
+      if (attemptRef.current === attempt) {
+        setPlaybackState(audio.error ? "unavailable" : "blocked");
+      }
+    });
+
+    return cleanup;
   }, [track.src]);
 
   useEffect(() => {
+    volumeRef.current = volume;
     const audio = audioRef.current;
     if (audio) {
       audio.volume = volume;
     }
+
+    // A drag changes the volume many times. Save the settled value instead of
+    // writing storage on every pointer move.
+    const timeout = window.setTimeout(() => {
+      writeProfileMusicPlayback({ volume });
+    }, 180);
+    return () => window.clearTimeout(timeout);
   }, [volume]);
+
+  useEffect(
+    () => () => {
+      // A quick trip to another profile must still keep the last volume.
+      writeProfileMusicPlayback({ volume: volumeRef.current });
+    },
+    []
+  );
+
+  function changeVolume(nextVolume: number) {
+    const clamped = Math.min(1, Math.max(0, nextVolume));
+    // Keep the ref current before React renders, so a quick trip to another
+    // profile still saves the value the visitor just chose.
+    volumeRef.current = clamped;
+    setVolume(clamped);
+  }
 
   async function togglePlayback() {
     const audio = audioRef.current;
@@ -106,15 +147,25 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
     }
 
     if (!audio.paused) {
+      // A pause also cancels the saved result of a play request that is still
+      // waiting to resolve, so a late success cannot turn music back on.
+      playRequestRef.current += 1;
       audio.pause();
+      writeProfileMusicPlayback({ playing: false });
       return;
     }
 
+    const request = ++playRequestRef.current;
     setPlaybackState("loading");
     try {
       await audio.play();
+      if (playRequestRef.current === request) {
+        writeProfileMusicPlayback({ playing: true });
+      }
     } catch {
-      setPlaybackState(audio.error ? "unavailable" : "blocked");
+      if (playRequestRef.current === request) {
+        setPlaybackState(audio.error ? "unavailable" : "blocked");
+      }
     }
   }
 
@@ -153,7 +204,7 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
       return;
     }
 
-    setVolume(progress / 270);
+    changeVolume(progress / 270);
   }
 
   function startVolumeDrag(event: PointerEvent<HTMLDivElement>) {
@@ -209,7 +260,7 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
     }
 
     event.preventDefault();
-    setVolume(Math.min(1, Math.max(0, nextVolume)));
+    changeVolume(nextVolume);
   }
 
   const isPlaying = playbackState === "playing";

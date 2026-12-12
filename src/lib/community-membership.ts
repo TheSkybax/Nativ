@@ -1,4 +1,5 @@
 import { VERIFIED_DEMO_USER_ID } from "./auth-session";
+import type { CommunityVisibility } from "./community-rules";
 
 export const COMMUNITY_MEMBERSHIP_STORAGE_KEY = "nativ-demo-community-memberships";
 export type CommunityMembershipMap = Record<string, string[]>;
@@ -36,17 +37,37 @@ export function serializeCommunityMembershipMap(map: CommunityMembershipMap) {
   return JSON.stringify(map);
 }
 
-export type CommunityJoinGate = "allowed" | "sign-in" | "verification";
+export type CommunityJoinGate = "allowed" | "sign-in" | "verification" | "invite";
 
 export function getCommunityJoinGate(
-  community: { verifiedOnly: boolean },
+  community: {
+    verifiedOnly: boolean;
+    visibility?: CommunityVisibility;
+    invited?: boolean;
+    isStaff?: boolean;
+    joined?: boolean;
+  },
   viewer: { verified: boolean } | null
 ): CommunityJoinGate {
   if (!viewer) {
     return "sign-in";
   }
 
-  return community.verifiedOnly && !viewer.verified ? "verification" : "allowed";
+  // People who already belong can always see their membership and leave.
+  if (community.joined || community.isStaff) {
+    return "allowed";
+  }
+
+  // The invite is the primary gate for a private space, before verification.
+  if (community.visibility === "private" && !community.invited) {
+    return "invite";
+  }
+
+  if (community.verifiedOnly && !viewer.verified) {
+    return "verification";
+  }
+
+  return "allowed";
 }
 
 // The founder account has been around long enough to have joined the demo

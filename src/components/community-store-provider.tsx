@@ -6,7 +6,11 @@ import { demoCommunities } from "@/lib/communities";
 import type { CommunityVisibility } from "@/lib/community-rules";
 import {
   COMMUNITY_STORE_STORAGE_KEY,
+  adjustCommunityMemberCount,
+  applyCommunitySettings,
+  createCommunityInvite,
   createDemoManagedCommunities,
+  getCommunityInviteError,
   maxCommunityAnnouncementLength,
   maxCommunityAnnouncements,
   maxCommunityModerators,
@@ -43,6 +47,9 @@ type CommunityStoreContextValue = {
   removeAnnouncement: (slug: string, announcementId: string) => void;
   addModerator: (slug: string, userId: string) => void;
   removeModerator: (slug: string, userId: string) => void;
+  inviteMember: (slug: string, email: string) => void;
+  removeInvite: (slug: string, userId: string) => void;
+  adjustMemberCount: (slug: string, delta: number) => void;
   updateSettings: (slug: string, settings: CommunitySettingsInput) => void;
 };
 
@@ -248,13 +255,44 @@ export function CommunityStoreProvider({ children }: { children: ReactNode }) {
     [updateCommunity]
   );
 
-  const updateSettings = useCallback(
-    (slug: string, settings: CommunitySettingsInput) => {
+  const inviteMember = useCallback(
+    (slug: string, email: string) => {
+      const invite = createCommunityInvite(email);
+      if (!invite) {
+        return;
+      }
+
+      updateCommunity(slug, (community) => {
+        if (getCommunityInviteError(community, invite.email)) {
+          return community;
+        }
+
+        return { ...community, invites: [...community.invites, invite] };
+      });
+    },
+    [updateCommunity]
+  );
+
+  const removeInvite = useCallback(
+    (slug: string, userId: string) => {
       updateCommunity(slug, (community) => ({
         ...community,
-        visibility: settings.visibility ?? community.visibility,
-        postingPolicy: settings.postingPolicy ?? community.postingPolicy
+        invites: community.invites.filter((invite) => invite.userId !== userId)
       }));
+    },
+    [updateCommunity]
+  );
+
+  const adjustMemberCount = useCallback(
+    (slug: string, delta: number) => {
+      updateCommunity(slug, (community) => adjustCommunityMemberCount(community, delta));
+    },
+    [updateCommunity]
+  );
+
+  const updateSettings = useCallback(
+    (slug: string, settings: CommunitySettingsInput) => {
+      updateCommunity(slug, (community) => applyCommunitySettings(community, settings));
     },
     [updateCommunity]
   );
@@ -270,16 +308,22 @@ export function CommunityStoreProvider({ children }: { children: ReactNode }) {
       removeAnnouncement,
       addModerator,
       removeModerator,
+      inviteMember,
+      removeInvite,
+      adjustMemberCount,
       updateSettings
     }),
     [
       addAnnouncement,
       addModerator,
       addRule,
+      adjustMemberCount,
       communities,
       createCommunity,
+      inviteMember,
       ready,
       removeAnnouncement,
+      removeInvite,
       removeModerator,
       removeRule,
       updateSettings

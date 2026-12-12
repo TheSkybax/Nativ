@@ -13,6 +13,7 @@ import { useAuth } from "./auth-provider";
 
 type CommunityMembershipContextValue = {
   joinedIds: ReadonlySet<string>;
+  hasJoined: (userId: string, communityId: string) => boolean;
   join: (communityId: string) => void;
   leave: (communityId: string) => void;
 };
@@ -86,6 +87,15 @@ export function CommunityMembershipProvider({ children }: { children: ReactNode 
     [ownerId]
   );
 
+  const hasJoined = useCallback(
+    (userId: string, communityId: string) => {
+      const stored = storedMemberships[userId];
+      const joined = stored ? new Set(stored) : getDefaultJoinedCommunityIds(userId);
+      return joined.has(communityId);
+    },
+    [storedMemberships]
+  );
+
   const join = useCallback(
     (communityId: string) => updateMembership(communityId, (joined) => joined.add(communityId)),
     [updateMembership]
@@ -97,8 +107,8 @@ export function CommunityMembershipProvider({ children }: { children: ReactNode 
   );
 
   const value = useMemo(
-    () => ({ joinedIds, join, leave }),
-    [join, joinedIds, leave]
+    () => ({ joinedIds, hasJoined, join, leave }),
+    [hasJoined, join, joinedIds, leave]
   );
 
   return (
