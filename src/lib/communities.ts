@@ -46,6 +46,83 @@ export const demoCommunities: CommunityCard[] = [
   }
 ];
 
+/** A leading # is accepted so a displayed tag can be copied into the field. */
+export function normalizeCommunitySearchQuery(query: string) {
+  return query.trim().replace(/^#+\s*/, "").toLowerCase();
+}
+
+/**
+ * Search covers the name, the description text, and every tag. Selected tags
+ * are combined with the text search, and a community must have all of them.
+ */
+export function filterCommunitiesBySearch<
+  T extends Pick<CommunityCard, "name" | "description" | "tags">
+>(communities: readonly T[], query: string, selectedTags: readonly string[] = []): T[] {
+  const normalizedQuery = normalizeCommunitySearchQuery(query);
+  const normalizedTags = selectedTags
+    .map(normalizeCommunitySearchQuery)
+    .filter(Boolean);
+
+  if (!normalizedQuery && !normalizedTags.length) {
+    return [...communities];
+  }
+
+  return communities.filter((community) => {
+    const matchesText =
+      !normalizedQuery ||
+      [community.name, community.description, ...community.tags]
+        .join(" ")
+        .toLowerCase()
+        .includes(normalizedQuery);
+    if (!matchesText) {
+      return false;
+    }
+
+    const communityTags = new Set(community.tags.map((tag) => tag.trim().toLowerCase()));
+    return normalizedTags.every((tag) => communityTags.has(tag));
+  });
+}
+
+/**
+ * Tags are popular when many communities use them, then when those
+ * communities reach more people. The result only includes tags that a search
+ * can find right now.
+ */
+export function getPopularCommunityTags(
+  communities: ReadonlyArray<Pick<CommunityCard, "members" | "tags">>,
+  limit = 6
+) {
+  const stats = new Map<string, { uses: number; members: number }>();
+
+  for (const community of communities) {
+    const seen = new Set<string>();
+
+    for (const rawTag of community.tags) {
+      const tag = rawTag.trim().toLowerCase();
+      if (!tag || seen.has(tag)) {
+        continue;
+      }
+
+      seen.add(tag);
+      const current = stats.get(tag) ?? { uses: 0, members: 0 };
+      stats.set(tag, {
+        uses: current.uses + 1,
+        members: current.members + community.members
+      });
+    }
+  }
+
+  return [...stats.entries()]
+    .sort(
+      ([firstTag, first], [secondTag, second]) =>
+        second.uses - first.uses ||
+        second.members - first.members ||
+        firstTag.localeCompare(secondTag)
+    )
+    .slice(0, Math.max(0, Math.floor(limit)))
+    .map(([tag]) => tag);
+}
+
 const demoCommunitySlugs = new Set(demoCommunities.map((community) => community.slug));
 
 /**

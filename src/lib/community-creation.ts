@@ -312,7 +312,7 @@ export function validateCommunityDraft(draft: CommunityDraft): CommunityDraftErr
   }
 
   if (draft.tags.length > maxCommunityTags) {
-    errors.tags = `Use no more than ${maxCommunityTags} topics.`;
+    errors.tags = `Use no more than ${maxCommunityTags} tags.`;
   }
 
   return errors;

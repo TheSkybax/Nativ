@@ -1015,6 +1015,90 @@
   background: rgba(57, 197, 178, 0.18);
 }
 
+/* Directory search */
+
+.community-search input {
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+}
+
+.community-search input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.community-search input:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 2px;
+}
+
+/* Directory search tags */
+
+.community-popular-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 14px;
+}
+
+.community-popular-tags-label {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.community-popular-tags-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.community-popular-tag {
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 0.76rem;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.community-popular-tag:hover,
+.community-popular-tag.is-active {
+  border-color: var(--brand-teal);
+  background: rgba(57, 197, 178, 0.24);
+  color: var(--brand-teal-bright);
+}
+
+.community-popular-tag:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 2px;
+}
+
+.community-clear-tags {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.community-clear-tags:hover,
+.community-clear-tags:focus-visible {
+  color: var(--brand-teal-soft);
+}
+
+.community-clear-tags:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 2px;
+}
+
 /* Light theme */
 
 [data-theme="light"] .community-space-hero .eyebrow {
@@ -1091,6 +1175,24 @@
 [data-theme="light"] .community-admin-preview {
   border-color: rgba(10, 93, 98, 0.26);
   background: rgba(17, 139, 136, 0.06);
+}
+
+[data-theme="light"] .community-search input:focus-visible,
+[data-theme="light"] .community-popular-tag:focus-visible,
+[data-theme="light"] .community-clear-tags:focus-visible {
+  outline-color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .community-clear-tags:hover,
+[data-theme="light"] .community-clear-tags:focus-visible {
+  color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .community-popular-tag:hover,
+[data-theme="light"] .community-popular-tag.is-active {
+  border-color: var(--brand-teal-deep);
+  background: rgba(10, 93, 98, 0.16);
+  color: var(--brand-teal-deep);
 }
 
 [data-theme="light"] .community-create-form input,

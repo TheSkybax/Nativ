@@ -189,7 +189,7 @@ export function CommunityCreateForm() {
         </div>
 
         <div className="community-field">
-          <label htmlFor="community-tags">Topics</label>
+          <label htmlFor="community-tags">Tags</label>
           <input
             id="community-tags"
             value={tagsInput}
@@ -200,7 +200,7 @@ export function CommunityCreateForm() {
             onChange={(event) => setTagsInput(event.target.value)}
           />
           <p className="community-field-hint" id="community-tags-hint">
-            Add up to 6 topics, separated by commas. These help people find the space and
+            Add up to 6 tags, separated by commas. These help people find the space and
             help us spot similar communities.
           </p>
           {errors.tags ? (
@@ -211,7 +211,7 @@ export function CommunityCreateForm() {
         </div>
 
         {parsedTags.length ? (
-          <div className="tag-row community-create-tag-preview" aria-label="Topics">
+          <div className="tag-row community-create-tag-preview" aria-label="Tags">
             {parsedTags.map((tag) => (
               <span className="tag" key={tag}>
                 #{tag}

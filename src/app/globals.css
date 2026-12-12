@@ -1801,32 +1801,6 @@ textarea {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 13px 14px;
-  background: rgba(255,255,255,0.72);
-  color: var(--text);
-}
-
-.category-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-.category-tabs button {
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 8px 13px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.category-tabs button.active,
-.category-tabs button:hover {
-  border-color: var(--brand);
-  background: var(--brand-soft);
-  color: var(--brand);
-  font-weight: 700;
 }
 
 .directory-section {
@@ -6263,14 +6237,9 @@ a.join-community-button {
   color: var(--brand-teal-deep);
 }
 
-[data-theme="light"] .join-community-button,
-[data-theme="light"] .category-tabs button.active {
+[data-theme="light"] .join-community-button {
   border-color: var(--brand-teal-deep);
   color: var(--brand-teal-deep);
-}
-
-[data-theme="light"] .category-tabs button.active {
-  background: rgba(10, 93, 98, 0.1);
 }
 
 /* Dialog close buttons and keyboard rings need deep teal on light panels,

@@ -98,7 +98,7 @@ describe("similar communities", () => {
     expect(matches[0].community.slug).toBe("makers-lab");
   });
 
-  it("flags shared topics even when the names are different", () => {
+  it("flags shared tags even when the names are different", () => {
     const matches = findSimilarCommunities(
       { name: "Quiet Corners", tags: ["slow living", "wellbeing"] },
       communities
@@ -163,8 +163,8 @@ describe("community draft validation", () => {
   });
 });
 
-describe("community topics", () => {
-  it("parses, cleans and deduplicates comma-separated topics", () => {
+describe("community tags", () => {
+  it("parses, cleans and deduplicates comma-separated tags", () => {
     expect(parseCommunityTags(" #Wellbeing, slow living, wellbeing, , #support ")).toEqual([
       "wellbeing",
       "slow living",
@@ -172,7 +172,7 @@ describe("community topics", () => {
     ]);
   });
 
-  it("stops at six topics", () => {
+  it("stops at six tags", () => {
     expect(
       parseCommunityTags("one, two, three, four, five, six, seven")
     ).toEqual(["one", "two", "three", "four", "five", "six"]);

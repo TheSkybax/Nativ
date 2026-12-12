@@ -6,7 +6,12 @@ import {
   isCommunityVisibleInDirectory,
   type ManagedCommunity
 } from "@/lib/community-admin";
-import { getCommunityHref } from "@/lib/communities";
+import {
+  filterCommunitiesBySearch,
+  getCommunityHref,
+  getPopularCommunityTags,
+  normalizeCommunitySearchQuery
+} from "@/lib/communities";
 import { CommunityJoinButton } from "./community-join-button";
 import { useAuth } from "./auth-provider";
 import { useCommunityMembership } from "./community-membership-provider";
@@ -62,9 +67,8 @@ export function CommunityDirectory() {
   const { joinedIds } = useCommunityMembership();
   const { user } = useAuth();
   const [query, setQuery] = useState("");
-  const [activeCategory, setActiveCategory] = useState("All");
-
-  const categories = ["All", "Creativity", "Learning", "Support", "Trust"];
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const normalizedQuery = normalizeCommunitySearchQuery(query);
   const visibleCommunities = useMemo(
     () =>
       communities.filter((community) =>
@@ -72,14 +76,20 @@ export function CommunityDirectory() {
       ),
     [communities, joinedIds, user?.id]
   );
-  const filteredCommunities = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
-    return visibleCommunities.filter((community) => {
-      const matchesQuery = !normalizedQuery || [community.name, community.description, ...community.tags].join(" ").toLowerCase().includes(normalizedQuery);
-      const matchesCategory = activeCategory === "All" || community.tags.some((tag) => tag.toLowerCase().includes(activeCategory.toLowerCase()));
-      return matchesQuery && matchesCategory;
-    });
-  }, [activeCategory, query, visibleCommunities]);
+  const popularTags = useMemo(
+    () => getPopularCommunityTags(visibleCommunities),
+    [visibleCommunities]
+  );
+  const filteredCommunities = useMemo(
+    () => filterCommunitiesBySearch(visibleCommunities, query, selectedTags),
+    [query, selectedTags, visibleCommunities]
+  );
+
+  function toggleSelectedTag(tag: string) {
+    setSelectedTags((current) =>
+      current.includes(tag) ? current.filter((selected) => selected !== tag) : [...current, tag]
+    );
+  }
 
   const myCommunities = filteredCommunities.filter((community) => joinedIds.has(community.id));
   const discoverCommunities = filteredCommunities.filter((community) => !joinedIds.has(community.id));
@@ -96,12 +106,59 @@ export function CommunityDirectory() {
 
       <section className="community-search panel">
         <label htmlFor="community-search">Search communities</label>
-        <input id="community-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name, topic, or tag" />
-        <div className="category-tabs" role="tablist" aria-label="Community categories">
-          {categories.map((category) => (
-            <button key={category} className={activeCategory === category ? "active" : ""} type="button" onClick={() => setActiveCategory(category)}>{category}</button>
-          ))}
-        </div>
+        <input
+          id="community-search"
+          type="search"
+          value={query}
+          placeholder="Search by name, description, or tag"
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        {popularTags.length ? (
+          <div className="community-popular-tags">
+            <span className="community-popular-tags-label" id="community-popular-tags-label">
+              Popular tags
+            </span>
+            <div
+              className="community-popular-tags-list"
+              role="group"
+              aria-labelledby="community-popular-tags-label"
+            >
+              {popularTags.map((tag) => {
+                const isActive = selectedTags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    className={`tag community-popular-tag${isActive ? " is-active" : ""}`}
+                    type="button"
+                    aria-label={`Filter by ${tag}`}
+                    aria-pressed={isActive}
+                    onClick={() => toggleSelectedTag(tag)}
+                  >
+                    #{tag}
+                  </button>
+                );
+              })}
+            </div>
+            {selectedTags.length ? (
+              <button
+                className="community-clear-tags"
+                type="button"
+                onClick={() => setSelectedTags([])}
+              >
+                Clear tags
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        <p className="sr-only" role="status">
+          {normalizedQuery || selectedTags.length
+            ? filteredCommunities.length === 0
+              ? "No communities match this search."
+              : `${filteredCommunities.length} ${
+                  filteredCommunities.length === 1 ? "community matches" : "communities match"
+                } this search.`
+            : ""}
+        </p>
       </section>
 
       <section className="directory-section">
