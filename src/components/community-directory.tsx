@@ -107,7 +107,6 @@ export function CommunityDirectory() {
       <section className="directory-section">
         <div className="directory-section-heading">
           <div><p className="eyebrow">Your spaces</p><h2>My communities</h2></div>
-          <span className="muted">{myCommunities.length} joined</span>
         </div>
         {myCommunities.length ? <div className="community-directory-grid">{myCommunities.map((community) => <CommunityCardView key={community.id} community={community} joined viewerId={user?.id ?? null} />)}</div> : <div className="empty-state">No joined communities match this search.</div>}
       </section>
@@ -115,7 +114,6 @@ export function CommunityDirectory() {
       <section className="directory-section">
         <div className="directory-section-heading">
           <div><p className="eyebrow">Explore</p><h2>Discover communities</h2></div>
-          <span className="muted">{discoverCommunities.length} available</span>
         </div>
         {discoverCommunities.length ? <div className="community-directory-grid">{discoverCommunities.map((community) => <div key={community.id}><CommunityCardView community={community} joined={false} viewerId={user?.id ?? null} /><CommunityJoinButton community={community} variant="directory" /></div>)}</div> : <div className="empty-state">No new communities match this search.</div>}
       </section>
