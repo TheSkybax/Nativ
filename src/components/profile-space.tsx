@@ -7,6 +7,8 @@ import { useRouter } from "next/navigation";
 import { BadgeIcon } from "@/components/badge-icon";
 import { useFollow } from "@/components/follow-provider";
 import { PeopleDialog } from "@/components/people-dialog";
+import { ProfileMusicChoices } from "@/components/profile-music-choices";
+import { ProfileMusicPlayer } from "@/components/profile-music-player";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { VerifiedSeal } from "@/components/verified-seal";
 import { FeedPostCard, type FeedPost } from "@/components/feed-post-card";
@@ -27,9 +29,15 @@ import {
   profilePanelColorOptions,
   profileNameColorStyles,
   type BadgeSlug,
+  type MusicMood,
   type ProfileColorOption,
   type ProfileCustomization
 } from "@/lib/personalization";
+import { getProfileMusicTrack } from "@/lib/profile-music";
+import {
+  readProfileMusicPreference,
+  writeProfileMusicPreference
+} from "@/lib/profile-music-storage";
 import { createProfileEditState, profileEditReducer } from "@/lib/profile-edit";
 import { getProfileConnections } from "@/lib/profile-connections";
 import type { ProfileAccount, ProfileBadge, ProfileRecord } from "@/lib/demo-profiles";
@@ -287,6 +295,11 @@ export function ProfileSpace({
   const [profileCustomization, setProfileCustomization] = useState(
     viewerProfile.customization
   );
+  const [profileMusicPreference, setProfileMusicPreference] = useState<{
+    profileId: string;
+    mood: MusicMood | null;
+  } | null>(null);
+  const [musicPromptActive, setMusicPromptActive] = useState(false);
   const [developerPreviewCustomization, setDeveloperPreviewCustomization] = useState<Partial<ProfileCustomization>>({});
   const [profilePosts, setProfilePosts] = useState(viewerProfile.posts);
   const [profilePostFilter, setProfilePostFilter] = useState<ProfilePostFilter>("all");
@@ -368,15 +381,27 @@ export function ProfileSpace({
     earnedBadgeSlugs,
     accountAgeDays: viewerProfile.accountAgeDays
   };
+  const profileMusicPreferenceReady =
+    profileMusicPreference?.profileId === viewedProfile.account.id;
+  const storedMusicMood = profileMusicPreferenceReady
+    ? profileMusicPreference.mood
+    : null;
   const displayCustomization = isOwner
     ? {
         ...profileCustomization,
         nameColor: sharedNameColor,
+        musicMood: storedMusicMood ?? profileCustomization.musicMood,
         ...developerPreviewCustomization
       }
-    : viewedProfile.customization;
+    : {
+        ...viewedProfile.customization,
+        musicMood: storedMusicMood ?? viewedProfile.customization.musicMood
+      };
   const bannerBackground = backgroundStyles[displayCustomization.background];
   const nameColor = profileNameColorStyles[displayCustomization.nameColor];
+  const profileMusicTrack = profileMusicPreferenceReady
+    ? getProfileMusicTrack(displayCustomization.musicMood)
+    : null;
   const followingTotal = followingCount(account.following, account.id);
   const followerTotal = followerCount(account.followers, account.id);
   const verifiedFollowerTotal = account.verifiedFollowers ?? 0;
@@ -435,8 +460,17 @@ export function ProfileSpace({
     setIsCustomizing(false);
     setDeveloperCatalogVisible(false);
     setDeveloperPreviewCustomization({});
+    setMusicPromptActive(false);
     pendingBadgeDragRef.current = null;
     suppressBadgeClickRef.current = false;
+  }, [viewedProfile.account.id]);
+
+  useEffect(() => {
+    const profileId = viewedProfile.account.id;
+    setProfileMusicPreference({
+      profileId,
+      mood: readProfileMusicPreference(profileId)
+    });
   }, [viewedProfile.account.id]);
 
   function goToOwnProfile() {
@@ -470,10 +504,25 @@ export function ProfileSpace({
     setDeveloperPreviewCustomization((current) => ({ ...current, [key]: value }));
   }
 
+  function chooseProfileMusic(musicMood: MusicMood) {
+    chooseCosmetic("musicMood", musicMood, "available");
+    setProfileMusicPreference({
+      profileId: viewedProfile.account.id,
+      mood: musicMood
+    });
+    writeProfileMusicPreference(viewedProfile.account.id, musicMood);
+  }
+
+  function startProfileMusicSetup() {
+    setMusicPromptActive(true);
+    setIsCustomizing(true);
+  }
+
   function finishCustomization() {
     setIsCustomizing(false);
     setDeveloperCatalogVisible(false);
     setDeveloperPreviewCustomization({});
+    setMusicPromptActive(false);
   }
 
   function selectProfilePostFilter(filter: ProfilePostFilter) {
@@ -704,10 +753,15 @@ export function ProfileSpace({
   }
 
   useEffect(() => {
-    if (isCustomizing) {
-      customizationPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (!isCustomizing) {
+      return;
     }
-  }, [isCustomizing]);
+
+    const target = musicPromptActive
+      ? document.getElementById("profile-music-customization")
+      : customizationPanelRef.current;
+    target?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [isCustomizing, musicPromptActive]);
 
   // Keep the header in step with a saved profile edit (owner only).
   useEffect(() => {
@@ -836,8 +890,8 @@ export function ProfileSpace({
           </div>
         </div>
 
-        {isOwner ? (
-          <div className="profile-stats profile-stats-owner">
+        <div className="profile-overview">
+          <div className="profile-stats">
             {postsHref ? (
               <Link className="profile-stat-link" href={postsHref}>
                 <strong>{account.posts.toLocaleString("en-US")}</strong> Posts
@@ -884,55 +938,29 @@ export function ProfileSpace({
               <span className="profile-follower-demo">Demo counts</span>
             </div>
           </div>
-        ) : (
-          <div className="profile-stats">
-            {postsHref ? (
-              <Link className="profile-stat-link" href={postsHref}>
-                <strong>{account.posts.toLocaleString("en-US")}</strong> Posts
-              </Link>
-            ) : (
-              <span><strong>{account.posts.toLocaleString("en-US")}</strong> Posts</span>
-            )}
-            <button
-              ref={followingStatRef}
-              className="profile-stat-link"
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => setConnectionList("following")}
-            >
-              <strong>{followingTotal.toLocaleString("en-US")}</strong> Following
-            </button>
-            <div className="profile-follower-stat profile-follower-stat-public">
-              <span className="profile-follower-count">
+          {profileMusicPreferenceReady ? (
+            profileMusicTrack ? (
+              <ProfileMusicPlayer track={profileMusicTrack} />
+            ) : isOwner ? (
+              <div className="profile-music profile-music-empty" role="group" aria-label="Profile music">
+                <span className="profile-music-art is-muted" aria-hidden="true">♫</span>
+                <span className="profile-music-copy">
+                  <span className="profile-music-label">Profile music</span>
+                  <strong className="profile-music-title">No track yet</strong>
+                  <span className="profile-music-credit">Choose a royalty-free track for visitors.</span>
+                </span>
                 <button
-                  ref={followersStatRef}
-                  className="profile-stat-link"
+                  className="profile-music-add"
                   type="button"
-                  aria-haspopup="dialog"
-                  onClick={() => setConnectionList("followers")}
+                  aria-label="Choose profile music"
+                  onClick={startProfileMusicSetup}
                 >
-                  <strong>{verifiedFollowerTotal.toLocaleString("en-US")}</strong>{" "}
-                  {followerCountExpanded ? "Verified / " : "Verified Followers"}
-                  {followerCountExpanded ? (
-                    <>
-                      <strong>{followerTotal.toLocaleString("en-US")}</strong> total followers
-                    </>
-                  ) : null}
+                  Add
                 </button>
-                <button
-                  className="profile-follower-toggle"
-                  type="button"
-                  aria-label={followerCountExpanded ? "Hide total follower count" : "Show total follower count"}
-                  aria-expanded={followerCountExpanded}
-                  onClick={() => setFollowerCountExpanded((expanded) => !expanded)}
-                >
-                  {followerCountExpanded ? "⌄" : "⌃"}
-                </button>
-              </span>
-              <span className="profile-follower-demo">Demo counts</span>
-            </div>
-          </div>
-        )}
+              </div>
+            ) : null
+          ) : null}
+        </div>
 
         <div className="profile-content-grid">
           <section className="profile-about-card panel dark-panel" data-profile-color={displayCustomization.profileCardsColor}>
@@ -966,7 +994,6 @@ export function ProfileSpace({
               <span>{account.joinedLabel}</span>
               <span>Public profile</span>
             </div>
-            {isOwner && displayCustomization.musicMood !== "none" ? <div className="music-control"><span>♫</span><span>{displayCustomization.musicMood} profile music</span><button type="button" aria-label="Play profile music">▶</button></div> : null}
           </section>
 
           <section className="profile-badges-card panel dark-panel" data-profile-color={displayCustomization.profileCardsColor}>
@@ -1272,6 +1299,12 @@ export function ProfileSpace({
                     eligibility={cosmeticEligibility}
                     developerPreview={developerCosmeticsPreview && developerCatalogVisible}
                     onSelect={(profileCardsColor, status) => chooseCosmetic("profileCardsColor", profileCardsColor, status)}
+                  />
+                  <ProfileMusicChoices
+                    key={musicPromptActive ? "music-prompted" : "music-collapsed"}
+                    selected={displayCustomization.musicMood}
+                    initialExpanded={musicPromptActive}
+                    onSelect={chooseProfileMusic}
                   />
                 </div>
                 {developerCosmeticsPreview && developerCatalogVisible ? (

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent, ReactNode } from "react";
+import { demoCommunities } from "@/lib/communities";
 import { getCurrentDailyPrompt, promptResponsePreviews } from "@/lib/daily-prompt";
 import {
   contentFilterOptions,
@@ -33,6 +34,10 @@ import { NativLogo } from "./nativ-logo";
 import { SignInPrompt } from "./sign-in-prompt";
 import { ThemeToggle } from "./theme-toggle";
 import { VerifiedSeal } from "./verified-seal";
+
+const trendingCommunities = [...demoCommunities]
+  .sort((a, b) => b.members - a.members)
+  .slice(0, 4);
 
 export function AppShell({
   children,
@@ -462,10 +467,12 @@ export function SocialShell({
               <section className="panel trending-communities-panel">
                 <p className="panel-label">Trending communities</p>
                 <div className="rail-list">
-                  <Link href="/communities">Gaming <span>+ Explore</span></Link>
-                  <Link href="/communities">Photography <span>+ Explore</span></Link>
-                  <Link href="/communities">Art & design <span>+ Explore</span></Link>
-                  <Link href="/communities">Technology <span>+ Explore</span></Link>
+                  {trendingCommunities.map((community) => (
+                    <Link key={community.id} href={`/communities/${community.slug}`}>
+                      {community.name}
+                      <span>{community.members.toLocaleString("en-US")} members</span>
+                    </Link>
+                  ))}
                 </div>
               </section>
               <section className="panel">

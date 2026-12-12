@@ -19,7 +19,7 @@ export const demoCommunities: CommunityCard[] = [
     visibility: "public",
     members: 2043,
     verifiedOnly: false,
-    moderatorCount: 8,
+    moderatorCount: 3,
     tags: ["wellbeing", "slow living", "support"]
   },
   {
@@ -30,7 +30,7 @@ export const demoCommunities: CommunityCard[] = [
     visibility: "restricted",
     members: 873,
     verifiedOnly: true,
-    moderatorCount: 5,
+    moderatorCount: 2,
     tags: ["verified", "safe spaces", "trust"]
   },
   {
@@ -41,10 +41,23 @@ export const demoCommunities: CommunityCard[] = [
     visibility: "public",
     members: 1512,
     verifiedOnly: false,
-    moderatorCount: 7,
+    moderatorCount: 3,
     tags: ["creativity", "projects", "learning"]
   }
 ];
+
+const demoCommunitySlugs = new Set(demoCommunities.map((community) => community.slug));
+
+/**
+ * The demo export only prerenders the seeded community slugs. A community
+ * created in the browser has no static page, so it opens through the shared
+ * client route instead. Both paths render the same community space.
+ */
+export function getCommunityHref(slug: string) {
+  return demoCommunitySlugs.has(slug)
+    ? `/communities/${slug}`
+    : `/communities/view?slug=${encodeURIComponent(slug)}`;
+}
 
 export const demoCommunityPosts = [
   {

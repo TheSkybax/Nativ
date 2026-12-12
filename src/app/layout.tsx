@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { AuthProvider } from "@/components/auth-provider";
 import { CommunityMembershipProvider } from "@/components/community-membership-provider";
+import { CommunityStoreProvider } from "@/components/community-store-provider";
 import { FollowProvider } from "@/components/follow-provider";
 import { PostLikesProvider } from "@/components/post-likes-provider";
 import { PostMutationsProvider } from "@/components/post-mutations-provider";
 import { ProfileAppearanceProvider } from "@/components/profile-appearance-provider";
 import { RootBackground } from "@/components/root-background";
 import "./globals.css";
+import "./community-admin.css";
 
 export const metadata: Metadata = {
   title: "Nativ",
@@ -27,13 +29,15 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         />
         <AuthProvider>
           <FollowProvider>
-            <CommunityMembershipProvider>
-              <ProfileAppearanceProvider>
-                <PostLikesProvider>
-                  <PostMutationsProvider>{children}</PostMutationsProvider>
-                </PostLikesProvider>
-              </ProfileAppearanceProvider>
-            </CommunityMembershipProvider>
+            <CommunityStoreProvider>
+              <CommunityMembershipProvider>
+                <ProfileAppearanceProvider>
+                  <PostLikesProvider>
+                    <PostMutationsProvider>{children}</PostMutationsProvider>
+                  </PostLikesProvider>
+                </ProfileAppearanceProvider>
+              </CommunityMembershipProvider>
+            </CommunityStoreProvider>
           </FollowProvider>
         </AuthProvider>
         <RootBackground />
