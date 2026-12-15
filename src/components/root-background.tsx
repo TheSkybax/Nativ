@@ -33,10 +33,8 @@ declare global {
  * roots leave them at intervals and curl the same way, dividing again and
  * again until they are too thin to split. Wherever a root passes beneath a
  * panel, a little cluster of rootlets lifts out from under that panel's edge
- * and curls back toward it. The artwork always stays beneath the page's own
- * boxes, so those curls are hidden behind the panel's face and only their
- * outer turns show in the gap around its border, as if the roots were what
- * pinned the panel to the page.
+ * and curls over the lip, as if the roots were what pinned the panel to the
+ * page.
  *
  * Each root is filled as one smooth ribbon rather than stroked piece by
  * piece: the round caps of neighbouring strokes overlap at every bend and
@@ -182,7 +180,11 @@ const SURFACE_SELECTOR = [
   ".prompt-achievement",
   ".profile-panel",
   ".community-create-panel",
-  ".wide-panel"
+  ".wide-panel",
+  // The community hero and admin strip are boxes the roots cross before
+  // the tab panels; their borders get the same little grips.
+  ".community-space-hero",
+  ".community-admin-banner"
 ].join(",");
 
 // The direction out of a panel at each edge, used to start a grip just
@@ -465,11 +467,100 @@ function crossingTime(
 const surfaceIdentities = new WeakMap<Element, string>();
 let nextSurfaceIdentity = 0;
 
+// The live element for each panel key, so the little roots can follow a
+// panel's current visual border while a hover swell moves it.
+const surfaceElements = new Map<string, HTMLElement>();
+
+function parseOriginLength(value: string | undefined, size: number) {
+  if (!value) {
+    return size / 2;
+  }
+
+  const number = Number.parseFloat(value);
+
+  if (!Number.isFinite(number)) {
+    return size / 2;
+  }
+
+  return value.endsWith("%") ? (number / 100) * size : number;
+}
+
+/**
+ * A panel's box in the viewport, without any visual transform on it. A
+ * hover swell moves and scales the border visually but does not move the
+ * box in the page's layout: turning the transformed box back into the
+ * layout box keeps the roots' panel tracking still while the panel
+ * swells, so the little roots are carried by the swell itself instead of
+ * being mistaken for a panel that moved or changed shape.
+ */
+function measureSurface(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  const plain = {
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: rect.height
+  };
+
+  if (rect.width < 1 || rect.height < 1) {
+    return plain;
+  }
+
+  const style = window.getComputedStyle(element);
+  const transform = style.transform;
+
+  if (!transform || transform === "none") {
+    return plain;
+  }
+
+  const matrix = /^matrix\(([^)]+)\)$/.exec(transform);
+
+  if (!matrix) {
+    return plain;
+  }
+
+  const values = matrix[1].split(",");
+  const a = Number(values[0]);
+  const b = Number(values[1]);
+  const c = Number(values[2]);
+  const d = Number(values[3]);
+  const tx = Number(values[4]);
+  const ty = Number(values[5]);
+
+  // Only an axis-aligned scale and slide can be undone from the measured
+  // box alone; a rotated or skewed panel keeps its measured box.
+  if (
+    !Number.isFinite(a) ||
+    !Number.isFinite(d) ||
+    !Number.isFinite(tx) ||
+    !Number.isFinite(ty) ||
+    Math.abs(b) > 1e-6 ||
+    Math.abs(c) > 1e-6 ||
+    a <= 0 ||
+    d <= 0
+  ) {
+    return plain;
+  }
+
+  const width = rect.width / a;
+  const height = rect.height / d;
+  const origin = style.transformOrigin.split(/\s+/);
+  const originX = parseOriginLength(origin[0], width);
+  const originY = parseOriginLength(origin[1], height);
+
+  return {
+    left: rect.left + (a - 1) * originX - tx,
+    top: rect.top + (d - 1) * originY - ty,
+    width,
+    height
+  };
+}
+
 function collectSurfaces(from: number, to: number): Surface[] {
   const boxes: Surface[] = [];
 
   document.querySelectorAll<HTMLElement>(SURFACE_SELECTOR).forEach((element) => {
-    const rect = element.getBoundingClientRect();
+    const rect = measureSurface(element);
 
     if (rect.width < 150 || rect.height < 44) {
       return;
@@ -484,6 +575,8 @@ function collectSurfaces(from: number, to: number): Surface[] {
       key = `panel-${nextSurfaceIdentity}`;
       surfaceIdentities.set(element, key);
     }
+
+    surfaceElements.set(key, element);
 
     boxes.push({
       key,
@@ -804,6 +897,11 @@ function samplePath(points: Point[], lengths: number[], distance: number) {
 // time, so no call can run inside another.
 const centreScratch: Point[] = [];
 const halvesScratch: number[] = [];
+// Reused while painting a grip onto its panel's live visual border, so a
+// swelling panel does not make the painting allocate frame after frame.
+const mappedPointPool: Point[] = [];
+const mappedPointsScratch: Point[] = [];
+const mappedWidthsScratch: number[] = [];
 
 /**
  * Carries a little root along with its panel: every point of the curl
@@ -1113,6 +1211,17 @@ export function RootBackground() {
     let trunks: Trunk[] = [];
     let grips: Grip[] = [];
     let surfaces: Surface[] = [];
+    // The stored layout box of each panel, so the little roots can be
+    // mapped onto the panel's live visual border while it swells.
+    const surfaceByKey = new Map<string, Surface>();
+    // Panels with a running transform transition; the roots follow their
+    // live border every frame until the swell settles.
+    const transformingSurfaces = new Set<string>();
+    // Panels still showing a visual box away from their stored layout box
+    // after the swell settles (a held hover), so later repaints follow the
+    // border without measuring every panel on every frame.
+    const transformedSurfaces = new Set<string>();
+    const liveBoxes = new Map<string, Surface | null>();
     let gripCounts = new Map<string, number>();
     let networkRandom = createRandom(1);
     let networkSeed = 0;
@@ -1229,6 +1338,14 @@ export function RootBackground() {
 
       for (const grip of grips) {
         grip.grow = grip.length;
+      }
+    }
+
+    function syncSurfaceBoxes() {
+      surfaceByKey.clear();
+
+      for (const surface of surfaces) {
+        surfaceByKey.set(surface.key, surface);
       }
     }
 
@@ -1357,6 +1474,7 @@ export function RootBackground() {
         anchor.y - viewportHeight,
         anchor.y + SPINE_AHEAD + viewportHeight
       );
+      syncSurfaceBoxes();
       growthFront = 0;
       nextSurfaceRefresh = 0;
       // The network was seeded again, so the painted window no longer
@@ -1962,11 +2080,23 @@ export function RootBackground() {
       );
 
       surfaces = next;
+      syncSurfaceBoxes();
 
       // Grips on panels that are no longer in the document would otherwise
       // stay painted over the page, so they are dropped with their panels:
       // every panel still on the page is told apart from one that left.
       const live = new Set(all.map((surface) => surface.key));
+
+      // A panel that left the document must not keep its element or its
+      // running transform tracked, or the artwork would hold the old page
+      // in memory and keep repainting for nothing.
+      for (const key of surfaceElements.keys()) {
+        if (!live.has(key)) {
+          surfaceElements.delete(key);
+          transformingSurfaces.delete(key);
+          transformedSurfaces.delete(key);
+        }
+      }
 
       // A moved panel's little roots are carried along with it by their
       // own shift, so they never vanish and grow back. A panel that only
@@ -2098,6 +2228,7 @@ export function RootBackground() {
       trunks: trunks.length,
       roots: roots.length,
       grips: grips.length,
+      transforming: transformingSurfaces.size,
       drawMs,
       frameMs,
       stepMs,
@@ -2299,6 +2430,8 @@ export function RootBackground() {
         );
       }
 
+      liveBoxes.clear();
+
       for (const grip of grips) {
         // Forks curl back over their edge, so their points are not sorted
         // and cannot be windowed by y like a root; instead they are skipped
@@ -2307,10 +2440,83 @@ export function RootBackground() {
           continue;
         }
 
+        let points = grip.points;
+        let widths = grip.widths;
+        const stored = surfaceByKey.get(grip.surface);
+
+        if (
+          stored &&
+          (transformingSurfaces.has(grip.surface) ||
+            transformedSurfaces.has(grip.surface))
+        ) {
+          let live = liveBoxes.get(grip.surface);
+
+          if (live === undefined) {
+            const element = surfaceElements.get(grip.surface);
+
+            live = null;
+
+            if (element && element.isConnected) {
+              const rect = element.getBoundingClientRect();
+              const left = rect.left + window.scrollX;
+              const gripTop = rect.top + window.scrollY;
+
+              // Only a panel whose visual border has left its stored layout
+              // box (a running swell, for instance) needs its curls mapped
+              // onto the border it shows now.
+              if (
+                Math.abs(left - stored.left) > 0.01 ||
+                Math.abs(gripTop - stored.top) > 0.01 ||
+                Math.abs(left + rect.width - stored.right) > 0.01 ||
+                Math.abs(gripTop + rect.height - stored.bottom) > 0.01
+              ) {
+                live = {
+                  key: grip.surface,
+                  left,
+                  top: gripTop,
+                  right: left + rect.width,
+                  bottom: gripTop + rect.height
+                };
+              }
+            }
+
+            liveBoxes.set(grip.surface, live);
+          }
+
+          if (live) {
+            const storedWidth = Math.max(0.001, stored.right - stored.left);
+            const storedHeight = Math.max(0.001, stored.bottom - stored.top);
+            const scaleX = (live.right - live.left) / storedWidth;
+            const scaleY = (live.bottom - live.top) / storedHeight;
+            const widthScale = (scaleX + scaleY) / 2;
+            const count = grip.points.length;
+
+            for (let index = 0; index < count; index += 1) {
+              const point = grip.points[index];
+              let target = mappedPointPool[index];
+
+              if (!target) {
+                target = { x: 0, y: 0 };
+                mappedPointPool[index] = target;
+              }
+
+              target.x = live.left + (point.x - stored.left) * scaleX;
+              target.y = live.top + (point.y - stored.top) * scaleY;
+              mappedPointsScratch[index] = target;
+              mappedWidthsScratch[index] = grip.widths[index] * widthScale;
+            }
+
+            mappedPointsScratch.length = count;
+            mappedWidthsScratch.length = count;
+            points = mappedPointsScratch;
+            widths = mappedWidthsScratch;
+          }
+        }
+
         drawRevealedPath(
           gripContext,
-          grip.points,
-          grip.widths,
+          points,
+          widths,
           grip.shades,
           grip.lengths,
           grip.grow,
@@ -2347,6 +2553,22 @@ export function RootBackground() {
 
       refreshSurfaces(timestamp);
 
+      for (const key of transformingSurfaces) {
+        const element = surfaceElements.get(key);
+
+        if (!element || !element.isConnected) {
+          transformingSurfaces.delete(key);
+        }
+      }
+
+      for (const key of transformedSurfaces) {
+        const element = surfaceElements.get(key);
+
+        if (!element || !element.isConnected) {
+          transformedSurfaces.delete(key);
+        }
+      }
+
       let changed = needsPaint;
       let view: ArtworkWindow | undefined;
 
@@ -2371,7 +2593,12 @@ export function RootBackground() {
         // A scroll also has to move the window, even when the growth is
         // paused, or the page above the window would be left unpainted.
         view = next;
-        changed = grew || gripGrew || needsPaint || next.moved;
+        changed =
+          grew ||
+          gripGrew ||
+          needsPaint ||
+          next.moved ||
+          transformingSurfaces.size > 0;
       }
 
       // A root paused at the bottom of the viewport no longer changes
@@ -2419,6 +2646,102 @@ export function RootBackground() {
       }
     }
 
+    function surfaceKeyFor(target: EventTarget | null) {
+      if (!(target instanceof Element)) {
+        return null;
+      }
+
+      const surface = target.closest<HTMLElement>(SURFACE_SELECTOR);
+
+      return surface ? surfaceIdentities.get(surface) ?? null : null;
+    }
+
+    function handleTransitionRun(event: Event) {
+      const transition = event as TransitionEvent;
+
+      if (transition.propertyName !== "transform") {
+        return;
+      }
+
+      const key = surfaceKeyFor(transition.target);
+
+      if (!key) {
+        return;
+      }
+
+      transformingSurfaces.add(key);
+      needsPaint = true;
+      schedule();
+    }
+
+    function handleTransitionFinish(event: Event) {
+      const transition = event as TransitionEvent;
+
+      if (transition.propertyName !== "transform") {
+        return;
+      }
+
+      const key = surfaceKeyFor(transition.target);
+
+      if (!key) {
+        return;
+      }
+
+      const surface = surfaceElements.get(key);
+      const stored = surfaceByKey.get(key);
+
+      if (!surface || !surface.isConnected) {
+        transformingSurfaces.delete(key);
+        transformedSurfaces.delete(key);
+        return;
+      }
+
+      // A reversed swell can cancel the old transition after the new one
+      // has started, and a child's transition can end while the panel's
+      // own is still running, so the panel is let go only once no
+      // transform transition is still running anywhere inside it.
+      const running = surface
+        .getAnimations({ subtree: true })
+        .some((animation) => {
+          const property = animation as Animation & {
+            transitionProperty?: string;
+          };
+          const state: string = animation.playState;
+
+          return (
+            (state === "running" || state === "pending" || state === "paused") &&
+            property.transitionProperty === "transform"
+          );
+        });
+
+      if (!running) {
+        transformingSurfaces.delete(key);
+      }
+
+      // Remember whether the panel still shows a visual box away from its
+      // layout box (a hover held after the swell settles), so a later
+      // repaint keeps the little roots on that border.
+      if (stored) {
+        const rect = surface.getBoundingClientRect();
+        const left = rect.left + window.scrollX;
+        const top = rect.top + window.scrollY;
+
+        if (
+          Math.abs(left - stored.left) > 0.01 ||
+          Math.abs(top - stored.top) > 0.01 ||
+          Math.abs(left + rect.width - stored.right) > 0.01 ||
+          Math.abs(top + rect.height - stored.bottom) > 0.01
+        ) {
+          transformedSurfaces.add(key);
+        } else {
+          transformedSurfaces.delete(key);
+        }
+      }
+
+      needsPaint = true;
+      schedule();
+    }
+
     function handleMotionPreference() {
       if (growthPreference.matches) {
         completeGrowth();
@@ -2441,6 +2764,9 @@ export function RootBackground() {
 
     window.addEventListener("resize", handleLayoutChange);
     window.addEventListener("scroll", handleScroll, { passive: true });
+    document.addEventListener("transitionrun", handleTransitionRun, true);
+    document.addEventListener("transitionend", handleTransitionFinish, true);
+    document.addEventListener("transitioncancel", handleTransitionFinish, true);
     growthPreference.addEventListener("change", handleMotionPreference);
 
     startNetwork();
@@ -2464,7 +2790,11 @@ export function RootBackground() {
       window.__nativProbe = undefined;
       window.removeEventListener("resize", handleLayoutChange);
       window.removeEventListener("scroll", handleScroll);
+      document.removeEventListener("transitionrun", handleTransitionRun, true);
+      document.removeEventListener("transitionend", handleTransitionFinish, true);
+      document.removeEventListener("transitioncancel", handleTransitionFinish, true);
       growthPreference.removeEventListener("change", handleMotionPreference);
+      surfaceElements.clear();
 
       if (frame) {
         window.cancelAnimationFrame(frame);

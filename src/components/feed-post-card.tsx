@@ -359,7 +359,8 @@ export function FeedPostCard({
   canRepost = true,
   viewerId,
   viewerVerificationType = "standard",
-  relatedPosts
+  relatedPosts,
+  visibilityLabel
 }: {
   post: FeedPost;
   footer?: ReactNode;
@@ -370,6 +371,8 @@ export function FeedPostCard({
   viewerVerificationType?: VerificationSealVariant;
   /** Other posts in view, used to suggest tags their authors picked. */
   relatedPosts?: readonly TagSuggestionSource[];
+  /** Replaces the audience label when the card shows a different audience. */
+  visibilityLabel?: string;
 }) {
   const { user: sessionUser } = useAuth();
   const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
@@ -585,7 +588,9 @@ export function FeedPostCard({
               )}
             </div>
           ) : null}
-          <span className="visibility-tag">{visibilityLabels[currentPost.visibility] ?? currentPost.visibility}</span>
+          <span className="visibility-tag">
+            {visibilityLabel ?? visibilityLabels[currentPost.visibility] ?? currentPost.visibility}
+          </span>
         </div>
       </div>
 

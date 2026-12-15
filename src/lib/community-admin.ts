@@ -238,6 +238,26 @@ export function buildManagedCommunity(
   };
 }
 
+/**
+ * Posts follow the visibility of their community: public posts are open to
+ * everyone, Verified Only posts are for verified accounts, and a private
+ * space relies on its membership gate.
+ */
+export function canReadCommunityPosts(
+  community: Pick<ManagedCommunity, "visibility">,
+  options: { viewerVerified: boolean; canViewPrivateContent: boolean }
+) {
+  if (community.visibility === "public") {
+    return true;
+  }
+
+  if (community.visibility === "restricted") {
+    return options.viewerVerified;
+  }
+
+  return options.canViewPrivateContent;
+}
+
 /** Private communities stay out of the directory except for their own people. */
 export function isCommunityVisibleInDirectory(
   community: Pick<

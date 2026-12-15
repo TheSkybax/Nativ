@@ -35,7 +35,11 @@ function CommunityCardView({
   );
 
   return (
-    <article className="community-directory-card">
+    <Link
+      className="community-directory-card"
+      href={getCommunityHref(community.slug)}
+      aria-label={`Open ${community.name}`}
+    >
       <div className="community-icon">{community.name.slice(0, 2).toUpperCase()}</div>
       <div className="community-card-header">
         <div>
@@ -65,10 +69,7 @@ function CommunityCardView({
                   : `${community.moderatorCount} ${community.moderatorCount === 1 ? "moderator" : "moderators"}`}
         </span>
       </div>
-      <Link className="community-card-link" href={getCommunityHref(community.slug)}>
-        Open community →
-      </Link>
-    </article>
+    </Link>
   );
 }
 

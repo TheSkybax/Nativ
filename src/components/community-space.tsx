@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { CommunityVisibility } from "@/lib/community-rules";
 import { buildSession } from "@/lib/auth-session";
+import { demoCommunityPosts } from "@/lib/communities";
 import {
+  canReadCommunityPosts,
   communityAdminCapabilities,
   communityVisitorCapabilities,
   getCommunityInviteError,
@@ -19,13 +21,19 @@ import {
   maxCommunityRuleLength,
   maxCommunityRules
 } from "@/lib/community-admin";
-import { demoPeople } from "@/lib/demo-people";
+import { demoPeople, type DemoPerson } from "@/lib/demo-people";
+import { profileNameColorStyles } from "@/lib/personalization";
 import { useAuth } from "./auth-provider";
 import { CommunityJoinButton } from "./community-join-button";
 import { useCommunityMembership } from "./community-membership-provider";
 import { useCommunityStore } from "./community-store-provider";
+import { FeedPostCard, type FeedPost } from "./feed-post-card";
+import { PeopleDialog } from "./people-dialog";
+import { usePostMutations } from "./post-mutations-provider";
+import { useProfileAppearance } from "./profile-appearance-provider";
 
 type CommunityTab = "overview" | "rules" | "announcements" | "moderators" | "invites" | "settings";
+type PeopleListKind = "members" | "moderators";
 
 const communityTabs: ReadonlyArray<{ id: CommunityTab; label: string }> = [
   { id: "overview", label: "Overview" },
@@ -85,12 +93,41 @@ function resolveCommunityPerson(
   };
 }
 
+// PeopleDialog works with the shared person shape. Seeded people already have
+// one; the founder or viewer of a new community is built from their session.
+function resolveDemoPerson(
+  userId: string,
+  viewer: { id: string; displayName: string; avatar: string } | null
+): DemoPerson {
+  const person = demoPeople.find((entry) => entry.userId === userId);
+  if (person) {
+    return person;
+  }
+
+  const resolved = resolveCommunityPerson(userId, viewer);
+  return {
+    userId,
+    displayName: resolved.name,
+    username:
+      userId.replace(/^demo-/, "").replace(/[^a-z0-9]+/gi, "").toLowerCase() ||
+      "member",
+    avatar: resolved.avatar,
+    hasProfile: viewer?.id === userId
+  };
+}
+
+const demoProfileCount = demoPeople.filter((person) => person.hasProfile).length;
+
 export function CommunitySpace({ slug }: { slug: string }) {
   const { communities, ready, addRule, removeRule, addAnnouncement, removeAnnouncement, addModerator, removeModerator, inviteMember, removeInvite, updateSettings } =
     useCommunityStore();
   const { hasJoined, joinedIds } = useCommunityMembership();
+  const { isDeleted } = usePostMutations();
   const { user } = useAuth();
+  const { nameColor } = useProfileAppearance();
   const [activeTab, setActiveTab] = useState<CommunityTab>("overview");
+  const [peopleList, setPeopleList] = useState<PeopleListKind | null>(null);
+  const peopleTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [ruleDraft, setRuleDraft] = useState("");
   const [announcementDraft, setAnnouncementDraft] = useState("");
   const [moderatorChoice, setModeratorChoice] = useState("");
@@ -119,6 +156,41 @@ export function CommunitySpace({ slug }: { slug: string }) {
     [community]
   );
 
+  // Community posts use the same card as the Following feed, with the author
+  // details resolved from the seeded people list.
+  const communityPosts = useMemo<FeedPost[]>(() => {
+    if (!community) {
+      return [];
+    }
+
+    return demoCommunityPosts
+      .filter((post) => post.communityId === community.id && !isDeleted(post.id))
+      .sort((first, second) => Date.parse(second.createdAt) - Date.parse(first.createdAt))
+      .map((post) => {
+        const person = demoPeople.find((entry) => entry.userId === post.authorId);
+
+        return {
+          id: post.id,
+          authorId: post.authorId,
+          text: `${post.title}\n\n${post.body}`,
+          createdAt: post.createdAt,
+          visibility:
+            community.visibility === "public"
+              ? "everyone"
+              : community.visibility === "restricted"
+                ? "verified-only"
+                : "private",
+          author: {
+            displayName: person?.displayName ?? post.author,
+            username: person?.username,
+            avatar: person?.avatar ?? getInitials(post.author),
+            verified: person?.verified ?? false,
+            verificationType: person?.verificationType
+          }
+        } satisfies FeedPost;
+      });
+  }, [community, isDeleted]);
+
   const moderatorCandidates = useMemo(() => {
     if (!community) {
       return [];
@@ -129,6 +201,62 @@ export function CommunitySpace({ slug }: { slug: string }) {
       .filter((person) => !excluded.has(person.userId))
       .sort((first, second) => first.displayName.localeCompare(second.displayName));
   }, [community]);
+
+  const moderatorPeople = useMemo(() => {
+    if (!community) {
+      return [];
+    }
+
+    const listViewer = user
+      ? { id: user.id, displayName: user.displayName, avatar: user.avatar }
+      : null;
+    return community.moderatorIds.map((userId) =>
+      resolveDemoPerson(userId, listViewer)
+    );
+  }, [community, user]);
+
+  const memberPeople = useMemo(() => {
+    if (!community) {
+      return [];
+    }
+
+    const listViewer = user
+      ? { id: user.id, displayName: user.displayName, avatar: user.avatar }
+      : null;
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    const add = (userId: string | null | undefined) => {
+      if (!userId || seen.has(userId)) {
+        return;
+      }
+      seen.add(userId);
+      ids.push(userId);
+    };
+
+    add(community.founderId);
+    community.moderatorIds.forEach(add);
+
+    // Seeded spaces show a small sample of demo members instead of inventing
+    // thousands of accounts to match the headline count.
+    if (community.members > demoProfileCount) {
+      for (const person of demoPeople) {
+        if (person.hasProfile) {
+          add(person.userId);
+        }
+      }
+    }
+
+    if (user && joinedIds.has(community.id)) {
+      add(user.id);
+    }
+
+    return ids.map((userId) => resolveDemoPerson(userId, listViewer));
+  }, [community, joinedIds, user]);
+
+  function closePeopleList() {
+    setPeopleList(null);
+    peopleTriggerRef.current?.focus();
+  }
 
   const invitedPeople = useMemo(
     () =>
@@ -194,6 +322,10 @@ export function CommunitySpace({ slug }: { slug: string }) {
     role === "moderator" ||
     joinedIds.has(community.id) ||
     invited;
+  const canReadPosts = canReadCommunityPosts(community, {
+    viewerVerified: user?.verified === true,
+    canViewPrivateContent
+  });
   const visibleTabs = communityTabs.filter(
     (tab) => tab.id !== "invites" || canManageInvites
   );
@@ -245,8 +377,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
         <Link className="back-link" href="/communities">
           ← Communities
         </Link>
-        <div className="community-space-icon">{community.name.slice(0, 2).toUpperCase()}</div>
-        <div>
+        <div className="community-hero-title">
           <p className="eyebrow">{getCommunityVisibilityLabel(community.visibility)} community</p>
           <div className="community-hero-heading">
             <h1>{community.name}</h1>
@@ -262,7 +393,25 @@ export function CommunitySpace({ slug }: { slug: string }) {
               : "This private community is invite-only. Ask the admin for an invite."}
           </p>
         </div>
-        <CommunityJoinButton community={community} />
+        <div className="community-hero-side">
+          <div className="community-hero-join">
+            <CommunityJoinButton community={community} />
+          </div>
+          {canViewPrivateContent ? (
+            <div className="community-hero-meta">
+              <div className="tag-row community-space-tags">
+                {community.tags.map((tag) => (
+                  <span key={tag} className="tag">
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+              <p className="community-started-line">
+                Started by {founder.name} · {formatCommunityDate(community.createdAt)}
+              </p>
+            </div>
+          ) : null}
+        </div>
       </section>
 
       {canViewPrivateContent ? (
@@ -316,43 +465,72 @@ export function CommunitySpace({ slug }: { slug: string }) {
 
       {activeTab === "overview" ? (
         <div className="community-tab-panel">
-          <section className="community-space-grid">
-            <div className="panel">
-              <p className="panel-label">About this space</p>
-              <p className="community-about-copy">{community.description}</p>
-              <div className="tag-row">
-                {community.tags.map((tag) => (
-                  <span key={tag} className="tag">
-                    #{tag}
+          <section className="community-overview-panels">
+            <div className="community-overview-main">
+              <div className="panel community-overview-details">
+                <p className="panel-label">Community details</p>
+                <div className="community-detail-list">
+                  <button
+                    className="community-detail-link"
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={(event) => {
+                      peopleTriggerRef.current = event.currentTarget;
+                      setPeopleList("members");
+                    }}
+                  >
+                    <strong>{community.members.toLocaleString("en-US")}</strong>{" "}
+                    {community.members === 1 ? "member" : "members"}
+                  </button>
+                  <button
+                    className="community-detail-link"
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={(event) => {
+                      peopleTriggerRef.current = event.currentTarget;
+                      setPeopleList("moderators");
+                    }}
+                  >
+                    <strong>{moderators.length}</strong>{" "}
+                    {moderators.length === 1 ? "moderator" : "moderators"}
+                  </button>
+                  <span>
+                    <strong>{getCommunityVisibilityLabel(community.visibility)}</strong>{" "}
+                    visibility
                   </span>
-                ))}
+                  <span>
+                    <strong>{postingLabel}</strong> can post
+                  </span>
+                </div>
               </div>
-              <p className="community-started-line">
-                Started by {founder.name} · {formatCommunityDate(community.createdAt)}
-              </p>
-            </div>
-            <div className="panel">
-              <p className="panel-label">Community details</p>
-              <div className="community-detail-list">
-                <span>
-                  <strong>{community.members.toLocaleString("en-US")}</strong>{" "}
-                  {community.members === 1 ? "member" : "members"}
-                </span>
-                <span>
-                  <strong>{moderators.length}</strong>{" "}
-                  {moderators.length === 1 ? "moderator" : "moderators"}
-                </span>
-                <span>
-                  <strong>{getCommunityVisibilityLabel(community.visibility)}</strong> visibility
-                </span>
-                <span>
-                  <strong>{postingLabel}</strong> can post
-                </span>
-              </div>
-            </div>
-          </section>
 
-          <section className="community-space-grid community-overview-secondary">
+              <div className="panel">
+                <div className="community-panel-heading">
+                  <div>
+                    <p className="panel-label">Latest announcement</p>
+                    <h2>News from the admin</h2>
+                  </div>
+                  <button
+                    className="community-panel-link"
+                    type="button"
+                    onClick={() => setActiveTab("announcements")}
+                  >
+                    View all
+                  </button>
+                </div>
+                {latestAnnouncement ? (
+                  <div className="community-announcement is-preview">
+                    <p>{latestAnnouncement.body}</p>
+                    <p className="community-announcement-meta">
+                      <span>{formatCommunityDate(latestAnnouncement.createdAt)}</span>
+                    </p>
+                  </div>
+                ) : (
+                  <p className="community-empty-copy">No announcements yet.</p>
+                )}
+              </div>
+            </div>
+
             <div className="panel">
               <div className="community-panel-heading">
                 <div>
@@ -379,32 +557,37 @@ export function CommunitySpace({ slug }: { slug: string }) {
                 </p>
               )}
             </div>
+          </section>
 
-            <div className="panel">
-              <div className="community-panel-heading">
-                <div>
-                  <p className="panel-label">Latest announcement</p>
-                  <h2>News from the admin</h2>
-                </div>
-                <button
-                  className="community-panel-link"
-                  type="button"
-                  onClick={() => setActiveTab("announcements")}
-                >
-                  View all
-                </button>
-              </div>
-              {latestAnnouncement ? (
-                <div className="community-announcement is-preview">
-                  <p>{latestAnnouncement.body}</p>
-                  <p className="community-announcement-meta">
-                    <span>{formatCommunityDate(latestAnnouncement.createdAt)}</span>
-                  </p>
+          <section className="community-feed" aria-label="Community posts">
+            {canReadPosts ? (
+              communityPosts.length ? (
+                <div className="feed-stack">
+                  {communityPosts.map((post) => (
+                    <FeedPostCard
+                      key={post.id}
+                      post={post}
+                      viewerId={user?.id}
+                      viewerVerificationType={user?.verificationType ?? "standard"}
+                      visibilityLabel={
+                        community.visibility === "private" ? "Members" : undefined
+                      }
+                      canRepost={false}
+                    />
+                  ))}
                 </div>
               ) : (
-                <p className="community-empty-copy">No announcements yet.</p>
-              )}
-            </div>
+                <p className="community-empty-copy">No posts yet.</p>
+              )
+            ) : (
+              <div className="community-post-gate">
+                <p className="panel-label">Verified accounts only</p>
+                <p>
+                  Posts in this community are for verified accounts. Verify your account
+                  to read them.
+                </p>
+              </div>
+            )}
           </section>
         </div>
       ) : null}
@@ -862,6 +1045,34 @@ export function CommunitySpace({ slug }: { slug: string }) {
         </section>
       )}
 
+      {peopleList ? (
+        <PeopleDialog
+          title={peopleList === "members" ? "Members" : "Moderators"}
+          countLabel={
+            peopleList === "members"
+              ? `${community.members.toLocaleString("en-US")} ${
+                  community.members === 1 ? "member" : "members"
+                }`
+              : `${moderators.length} ${
+                  moderators.length === 1 ? "moderator" : "moderators"
+                }`
+          }
+          people={peopleList === "members" ? memberPeople : moderatorPeople}
+          viewerId={user?.id ?? null}
+          viewerNameColor={profileNameColorStyles[nameColor]}
+          emptyMessage={
+            peopleList === "members"
+              ? "No members to show yet."
+              : "No moderators yet."
+          }
+          note={
+            peopleList === "members"
+              ? "Showing the demo members for this space. The full list is not loaded in the preview."
+              : "Moderators help the admin run this space."
+          }
+          onClose={closePeopleList}
+        />
+      ) : null}
     </div>
   );
 }

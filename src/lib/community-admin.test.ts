@@ -3,6 +3,7 @@ import { demoCommunities } from "./communities";
 import {
   COMMUNITY_STORE_STORAGE_KEY,
   adjustCommunityMemberCount,
+  canReadCommunityPosts,
   applyCommunitySettings,
   buildManagedCommunity,
   createCommunityInvite,
@@ -427,5 +428,33 @@ describe("community storage", () => {
     expect(merged.find((community) => community.slug === "night-sky-photos")?.name).toBe(
       "Night Sky Photos"
     );
+  });
+});
+
+describe("community post access", () => {
+  const visitor = { viewerVerified: false, canViewPrivateContent: false };
+
+  it("shows public community posts to everyone", () => {
+    expect(canReadCommunityPosts({ visibility: "public" }, visitor)).toBe(true);
+  });
+
+  it("shows Verified Only posts to verified accounts only", () => {
+    expect(canReadCommunityPosts({ visibility: "restricted" }, visitor)).toBe(false);
+    expect(
+      canReadCommunityPosts(
+        { visibility: "restricted" },
+        { ...visitor, viewerVerified: true }
+      )
+    ).toBe(true);
+  });
+
+  it("shows private community posts only through the membership gate", () => {
+    expect(canReadCommunityPosts({ visibility: "private" }, visitor)).toBe(false);
+    expect(
+      canReadCommunityPosts(
+        { visibility: "private" },
+        { ...visitor, canViewPrivateContent: true }
+      )
+    ).toBe(true);
   });
 });

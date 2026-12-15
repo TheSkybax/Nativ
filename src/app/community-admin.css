@@ -7,6 +7,35 @@
   padding: 24px 28px;
 }
 
+.community-hero-title {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.community-hero-side {
+  display: flex;
+  min-width: 0;
+  align-self: stretch;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  text-align: right;
+}
+
+.community-hero-join {
+  align-self: flex-end;
+}
+
+.community-hero-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
 .community-hero-heading {
   display: flex;
   flex-wrap: wrap;
@@ -158,8 +187,16 @@
   line-height: 1.5;
 }
 
-.community-overview-secondary {
-  margin-top: 20px;
+.community-overview-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+
+.community-overview-main {
+  display: grid;
+  gap: 20px;
 }
 
 .community-panel-link {
@@ -185,20 +222,83 @@
   outline-offset: 3px;
 }
 
-.community-about-copy {
-  color: var(--text-secondary);
-  font-size: 0.92rem;
-  line-height: 1.6;
+.community-space-hero .community-space-tags {
+  justify-content: flex-end;
+  margin-top: 0;
 }
 
-.community-about-copy + .tag-row {
-  margin-top: 14px;
+.community-space-hero .community-space-tags .tag {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
 }
 
-.community-started-line {
-  margin-top: 16px;
-  color: var(--muted);
+.community-space-hero .community-started-line {
+  margin-top: 0;
+  color: rgba(255, 255, 255, 0.78);
   font-size: 0.75rem;
+  text-align: right;
+}
+
+.community-overview-details .community-detail-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 20px;
+}
+
+.community-overview-details .community-detail-link {
+  justify-self: start;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.28em;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.community-overview-details .community-detail-link strong {
+  color: var(--text-primary);
+}
+
+.community-overview-details .community-detail-link:hover,
+.community-overview-details .community-detail-link:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.community-overview-details .community-detail-link:hover strong,
+.community-overview-details .community-detail-link:focus-visible strong {
+  color: var(--brand-teal-soft);
+}
+
+.community-overview-details .community-detail-link:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 3px;
+}
+
+.community-feed {
+  margin-top: 24px;
+}
+
+.community-feed .post-body {
+  white-space: pre-line;
+}
+
+.community-post-gate {
+  display: grid;
+  gap: 6px;
+  padding: 22px;
+  border: 1px dashed var(--line);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.community-post-gate p {
+  margin: 0;
 }
 
 .community-tool-badge {
@@ -1247,23 +1347,40 @@
     padding: 22px;
   }
 
-  .community-overview-secondary {
+  .community-overview-panels {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 640px) {
   .community-space-hero {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 14px;
     padding: 20px;
   }
 
-  .community-space-icon {
-    width: 56px;
-    height: 56px;
-    border-radius: 16px;
-    font-size: 1.05rem;
+  .community-hero-title {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  /* The side becomes part of the hero grid, so the Join button stays at the
+     top right while the tags and meta sit at the bottom right. */
+  .community-hero-side {
+    display: contents;
+  }
+
+  .community-hero-join {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    justify-self: end;
+  }
+
+  .community-hero-meta {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: end;
   }
 
   .community-hero-heading {
