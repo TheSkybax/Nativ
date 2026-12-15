@@ -11,7 +11,7 @@ import { ProfileMusicChoices } from "@/components/profile-music-choices";
 import { ProfileMusicPlayer } from "@/components/profile-music-player";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { VerifiedSeal } from "@/components/verified-seal";
-import { FeedPostCard, type FeedPost } from "@/components/feed-post-card";
+import { FeedPostCard } from "@/components/feed-post-card";
 import { usePostMutations } from "@/components/post-mutations-provider";
 import {
   getBadge,
@@ -40,6 +40,7 @@ import {
 } from "@/lib/profile-music-storage";
 import { createProfileEditState, profileEditReducer } from "@/lib/profile-edit";
 import { getProfileConnections } from "@/lib/profile-connections";
+import { hasDeletedPostInChain, isRepostByViewer } from "@/lib/post-reposts";
 import type { ProfileAccount, ProfileBadge, ProfileRecord } from "@/lib/demo-profiles";
 import { canViewPostForViewer } from "@/lib/social-rules";
 type ProfilePostFilter = "posts" | "reposts" | "all";
@@ -301,7 +302,6 @@ export function ProfileSpace({
   } | null>(null);
   const [musicPromptActive, setMusicPromptActive] = useState(false);
   const [developerPreviewCustomization, setDeveloperPreviewCustomization] = useState<Partial<ProfileCustomization>>({});
-  const [profilePosts, setProfilePosts] = useState(viewerProfile.posts);
   const [profilePostFilter, setProfilePostFilter] = useState<ProfilePostFilter>("all");
   const [visibleProfilePostCount, setVisibleProfilePostCount] = useState(PROFILE_POSTS_PAGE_SIZE);
   const customizationPanelRef = useRef<HTMLElement | null>(null);
@@ -326,6 +326,7 @@ export function ProfileSpace({
   const [badgeReorderAnnouncement, setBadgeReorderAnnouncement] = useState("");
   const [activeBadgeDrag, setActiveBadgeDrag] = useState<ActiveBadgeDrag | null>(null);
   const postMutations = usePostMutations();
+  const { localPosts, repostPost } = postMutations;
   const [activeBadgeSlug, setActiveBadgeSlug] = useState<string | null>(null);
   const [hoveredBadgeSlug, setHoveredBadgeSlug] = useState<string | null>(null);
   const [isBadgePopupClosing, setIsBadgePopupClosing] = useState(false);
@@ -356,11 +357,11 @@ export function ProfileSpace({
     isOwner && editing
       ? orderBadgesBySlugs(viewerProfile.badges, profileEdit.draft.visibleBadgeSlugs)
       : displayedBadges;
-  const filteredProfilePosts = (isOwner ? profilePosts : viewedProfile.posts)
+  const filteredProfilePosts = (isOwner ? [...localPosts, ...viewerProfile.posts] : viewedProfile.posts)
     .map((post) => postMutations.resolvePost(post))
-    .filter((post) => !postMutations.isDeleted(post.id))
+    .filter((post) => !hasDeletedPostInChain(post, postMutations.isDeleted))
     .filter((post) => {
-      const isRepost = post.repostedBy?.id === viewedProfile.account.id;
+      const isRepost = isRepostByViewer(post, viewedProfile.account.id);
       if (profilePostFilter === "reposts") {
         return isRepost;
       }
@@ -405,8 +406,9 @@ export function ProfileSpace({
   const followingTotal = followingCount(account.following, account.id);
   const followerTotal = followerCount(account.followers, account.id);
   const verifiedFollowerTotal = account.verifiedFollowers ?? 0;
+  const displayedPostCount = account.posts + (isOwner ? localPosts.length : 0);
   const postsHref =
-    account.posts > 0
+    displayedPostCount > 0
       ? `/profile/posts?user=${encodeURIComponent(account.id)}`
       : null;
   const profileConnections = useMemo(
@@ -729,29 +731,6 @@ export function ProfileSpace({
     });
   }, [profileEdit.draft.visibleBadgeSlugs]);
 
-  function repostProfilePost(originalPost: FeedPost) {
-    setProfilePosts((currentPosts) => {
-      if (currentPosts.some((post) => post.originalPost?.id === originalPost.id)) {
-        return currentPosts;
-      }
-
-      return [{
-        id: `repost-${originalPost.id}`,
-        authorId: viewer.id,
-        createdAt: new Date().toISOString(),
-        visibility: "everyone",
-        repostedBy: {
-          id: viewer.id,
-          displayName: account.displayName,
-          avatar: viewer.avatar,
-          verified: viewer.verified,
-          verificationType: viewer.verificationType
-        },
-        originalPost
-      }, ...currentPosts];
-    });
-  }
-
   useEffect(() => {
     if (!isCustomizing) {
       return;
@@ -894,10 +873,10 @@ export function ProfileSpace({
           <div className="profile-stats">
             {postsHref ? (
               <Link className="profile-stat-link" href={postsHref}>
-                <strong>{account.posts.toLocaleString("en-US")}</strong> Posts
+                <strong>{displayedPostCount.toLocaleString("en-US")}</strong> Posts
               </Link>
             ) : (
-              <span><strong>{account.posts.toLocaleString("en-US")}</strong> Posts</span>
+              <span><strong>{displayedPostCount.toLocaleString("en-US")}</strong> Posts</span>
             )}
             <button
               ref={followingStatRef}
@@ -1143,7 +1122,7 @@ export function ProfileSpace({
             <div className="profile-section-heading">
               <h2 id="profile-posts-heading">Posts</h2>
             </div>
-            {account.posts > 1 ? (
+            {displayedPostCount > 1 ? (
               <p className="profile-post-sample muted">Post history is sampled in this prototype.</p>
             ) : null}
             <div className="profile-post-filters" role="group" aria-label="Filter profile posts">
@@ -1184,7 +1163,7 @@ export function ProfileSpace({
                 <FeedPostCard
                   key={post.id}
                   post={post}
-                  onRepost={isOwner ? repostProfilePost : undefined}
+                  onRepost={isOwner ? repostPost : undefined}
                   canRepost={isOwner}
                   viewerId={viewer.id}
                   viewerVerificationType={viewer.verificationType ?? "standard"}

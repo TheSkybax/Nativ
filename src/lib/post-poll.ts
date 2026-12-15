@@ -40,7 +40,11 @@ export function getPollDraftError(labels: readonly string[]): string {
 }
 
 /** Turns the composer's text fields into poll data, or null when incomplete. */
-export function buildPostPoll(labels: readonly string[], allowMultiple = false): PostPoll | null {
+export function buildPostPoll(
+  labels: readonly string[],
+  allowMultiple = false,
+  previousPoll?: PostPoll
+): PostPoll | null {
   if (getPollDraftError(labels)) {
     return null;
   }
@@ -50,7 +54,17 @@ export function buildPostPoll(labels: readonly string[], allowMultiple = false):
     options: labels
       .map((label) => label.trim())
       .filter(Boolean)
-      .map((label, index) => ({ id: `poll-option-${index + 1}`, label }))
+      .map((label, index) => {
+        const previousOption = previousPoll?.options[index];
+        const id = `poll-option-${index + 1}`;
+
+        // Keep existing votes when an option label is unchanged.
+        if (previousOption?.label === label && previousOption.voters?.length) {
+          return { id, label, voters: previousOption.voters };
+        }
+
+        return { id, label };
+      })
   };
 }
 

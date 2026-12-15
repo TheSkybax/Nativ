@@ -244,7 +244,7 @@ export const demoPosts = [
   demoSponsoredPost
 ] as const;
 
-export const demoDiscoveryPosts = [
+const seededDiscoveryPosts = [
   {
     id: "discovery-post-1",
     authorId: "user-4",
@@ -293,5 +293,26 @@ export const demoDiscoveryPosts = [
       verified: false,
       avatar: "HL"
     }
+  }
+] as const;
+
+export const demoDiscoveryPosts = [
+  ...seededDiscoveryPosts,
+  {
+    id: "repost-discovery-post-1",
+    authorId: "user-3",
+    visibility: "everyone",
+    createdAt: "2026-12-15T09:00:00Z",
+    isAd: false,
+    text: "Saving this walk for the weekend. The old market district is worth a slow look.",
+    repostedBy: {
+      id: "user-3",
+      displayName: "Horizon",
+      avatar: "HO",
+      verified: true,
+      verificationType: "standard"
+    },
+    originalPost: seededDiscoveryPosts[0],
+    author: demoUsers[2]
   }
 ] as const;

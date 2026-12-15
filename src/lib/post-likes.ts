@@ -1,4 +1,5 @@
 import { communityPeople, demoPeople, type DemoPerson } from "./demo-people";
+import { getExtraDiscoverySeed } from "./discovery-seed-posts";
 
 export type LikeAccount = DemoPerson & {
   likedAt: string;
@@ -29,8 +30,12 @@ function hashText(text: string) {
   return hash;
 }
 
+export function getDemoLikeCount(postId: string): number {
+  return demoLikeCounts[postId] ?? getExtraDiscoverySeed(postId)?.likeCount ?? 0;
+}
+
 export function getDemoLikersForPost(postId: string): LikeAccount[] {
-  const count = demoLikeCounts[postId];
+  const count = getDemoLikeCount(postId);
   if (!count) {
     return [];
   }

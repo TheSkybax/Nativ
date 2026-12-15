@@ -3,6 +3,7 @@ import { AuthProvider } from "@/components/auth-provider";
 import { CommunityMembershipProvider } from "@/components/community-membership-provider";
 import { CommunityStoreProvider } from "@/components/community-store-provider";
 import { FollowProvider } from "@/components/follow-provider";
+import { PostCommentsProvider } from "@/components/post-comments-provider";
 import { PostLikesProvider } from "@/components/post-likes-provider";
 import { PostMutationsProvider } from "@/components/post-mutations-provider";
 import { ProfileAppearanceProvider } from "@/components/profile-appearance-provider";
@@ -33,7 +34,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <CommunityMembershipProvider>
                 <ProfileAppearanceProvider>
                   <PostLikesProvider>
-                    <PostMutationsProvider>{children}</PostMutationsProvider>
+                    <PostCommentsProvider>
+                      <PostMutationsProvider>{children}</PostMutationsProvider>
+                    </PostCommentsProvider>
                   </PostLikesProvider>
                 </ProfileAppearanceProvider>
               </CommunityMembershipProvider>

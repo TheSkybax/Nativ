@@ -7,8 +7,7 @@ import { useCommunityMembership } from "./community-membership-provider";
 import { useCommunityStore } from "./community-store-provider";
 
 export function CommunityJoinButton({
-  community,
-  variant = "primary"
+  community
 }: {
   community: {
     id: string;
@@ -19,14 +18,11 @@ export function CommunityJoinButton({
     moderatorIds: string[];
     invites: Array<{ userId: string }>;
   };
-  variant?: "primary" | "directory";
 }) {
   const { user } = useAuth();
   const { joinedIds, join, leave } = useCommunityMembership();
   const { adjustMemberCount } = useCommunityStore();
-  const actionClass = variant === "directory"
-    ? "join-community-button community-join-button"
-    : "primary-action";
+  const actionClass = "primary-action";
   const isStaff = Boolean(
     user &&
     (community.founderId === user.id || community.moderatorIds.includes(user.id))
@@ -51,26 +47,18 @@ export function CommunityJoinButton({
 
   if (gate === "verification") {
     return (
-      <div className={`community-join-locked${variant === "directory" ? " is-directory" : ""}`}>
+      <div className="community-join-locked">
         <button className={actionClass} type="button" disabled>Verification required</button>
-        <small>
-          {variant === "directory"
-            ? "Verified accounts only"
-            : "Only verified accounts can take part in this space."}
-        </small>
+        <small>Only verified accounts can take part in this space.</small>
       </div>
     );
   }
 
   if (gate === "invite") {
     return (
-      <div className={`community-join-locked${variant === "directory" ? " is-directory" : ""}`}>
+      <div className="community-join-locked">
         <button className={actionClass} type="button" disabled>Invite only</button>
-        <small>
-          {variant === "directory"
-            ? "Ask the admin for an invite"
-            : "This private community is invite-only. Ask the admin for an invite."}
-        </small>
+        <small>This private community is invite-only. Ask the admin for an invite.</small>
       </div>
     );
   }

@@ -77,8 +77,9 @@ export function canViewPostForViewer(
   viewer: Viewer | null,
   followed: ReadonlySet<string>
 ) {
-  if (post.originalPost && !canViewPostForViewer(post.originalPost, viewer, followed)) {
-    return false;
+  if (post.originalPost) {
+    // A repost uses the original poster's audience only, never the reposter's.
+    return canViewPostForViewer(post.originalPost, viewer, followed);
   }
 
   const isAuthor = viewer !== null && post.authorId === viewer.id;

@@ -21,11 +21,24 @@ import {
   getTagSuggestions,
   parsePostTags
 } from "@/lib/post-tag-suggestions";
+import { submitOnEnter } from "@/lib/enter-submit";
+import { filterPostsBySearch } from "@/lib/post-search";
+import {
+  COMMUNITY_RECENT_SEARCHES_KEY,
+  getRecentSearchTags,
+  loadCommunityRecentSearches,
+  parseSearchedTags,
+  recordRecentSearchTags,
+  type RecentSearchEntry
+} from "@/lib/recent-searches";
+import { hasDeletedPostInChain } from "@/lib/post-reposts";
+import { getExploreTopics, getTrendingTags } from "@/lib/trending";
 import { canViewPostForViewer, isInViewerFollowingFeed } from "@/lib/social-rules";
 import { useAuth } from "./auth-provider";
 import { AdvertisingProvider, SidebarAd, TopBannerAd } from "./banner-ad";
 import { DiscoveryFeed } from "./discovery-feed";
 import { EmotePicker } from "./emote-picker";
+import { FeedSearch } from "./feed-search";
 import { useFollow } from "./follow-provider";
 import { FeedPostCard, type FeedPost } from "./feed-post-card";
 import { useProfileAppearance } from "./profile-appearance-provider";
@@ -154,12 +167,23 @@ function FollowingOnboarding({ signedIn }: { signedIn: boolean }) {
   );
 }
 
+type DiscoveryPaging = {
+  hasMore: boolean;
+  isLoadingInitial: boolean;
+  isLoadingMore: boolean;
+  loadError: string;
+  onLoadMore: () => void;
+  onRetry: () => void;
+};
+
 export function SocialShell({
   feed,
-  mode = "following"
+  mode = "following",
+  discoveryPaging
 }: {
   feed: FeedPost[];
   mode?: "following" | "discovery";
+  discoveryPaging?: DiscoveryPaging;
 }) {
   const { user: viewer } = useAuth();
   const router = useRouter();
@@ -170,6 +194,8 @@ export function SocialShell({
   const [contentFilter, setContentFilter] = useState<ContentFilterSelection>("all");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [recentSearches, setRecentSearches] = useState<RecentSearchEntry[]>([]);
   const [composerText, setComposerText] = useState("");
   const [composerAudience, setComposerAudience] = useState<ComposerAudience>("everyone");
   const [composerImages, setComposerImages] = useState<ComposerImage[]>([]);
@@ -184,9 +210,10 @@ export function SocialShell({
   const composerTextarea = useRef<HTMLTextAreaElement>(null);
   const pollOptionRefs = useRef<Array<HTMLInputElement | null>>([]);
   const headingRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   useRootBackdrop(headingRef);
-  const [localPosts, setLocalPosts] = useState<FeedPost[]>([]);
   const postMutations = usePostMutations();
+  const { localPosts, addPost, repostPost } = postMutations;
   const prompt = getCurrentDailyPrompt();
   // The follow graph is session-scoped demo state: seeded per account, then
   // changed by the Follow buttons and reset on sign-out.
@@ -194,6 +221,7 @@ export function SocialShell({
   const followedResponses = promptResponsePreviews.filter((response) => activeFollowedUserIds.has(response.userId));
   const [promptResponses, setPromptResponses] = useState(followedResponses.slice(0, 3));
   const hasContentFilter = contentFilter !== "all";
+  const hasSearchQuery = Boolean(searchQuery.trim());
   const activeFilterCount =
     (audience !== "all" ? 1 : 0) + (hasContentFilter ? 1 : 0) + (verifiedOnly ? 1 : 0);
   const pollDraftFilled = composerPollOpen && composerPollOptions.some((option) => option.trim());
@@ -204,9 +232,33 @@ export function SocialShell({
     setPromptResponses([...followedResponses].sort(() => Math.random() - 0.5).slice(0, 3));
   }, [activeFollowedUserIds, viewer?.id]);
 
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(COMMUNITY_RECENT_SEARCHES_KEY);
+      const loaded = loadCommunityRecentSearches(raw);
+      setRecentSearches(loaded);
+      if (raw === null) {
+        window.localStorage.setItem(COMMUNITY_RECENT_SEARCHES_KEY, JSON.stringify(loaded));
+      }
+    } catch {
+      setRecentSearches(loadCommunityRecentSearches(null));
+    }
+  }, []);
+
+  // A hashtag clicked outside the feeds opens Discovery with a q query.
+  // Search changes update q too, so reloads and shared URLs keep the search.
+  useEffect(() => {
+    function syncSearchFromUrl() {
+      setSearchQuery(new URLSearchParams(window.location.search).get("q") ?? "");
+    }
+
+    syncSearchFromUrl();
+    window.addEventListener("popstate", syncSearchFromUrl);
+    return () => window.removeEventListener("popstate", syncSearchFromUrl);
+  }, []);
+
   // Draft posts and reposts belong to the account that made them.
   useEffect(() => {
-    setLocalPosts([]);
     setComposerText("");
     setComposerAudience("everyone");
     setComposerImages([]);
@@ -247,12 +299,42 @@ export function SocialShell({
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [activeFollowedUserIds, feed, localPosts, postMutations, viewer]);
 
+  const discoveryFeedPosts = useMemo(() => {
+    return filterPostsBySearch(
+      feed
+        .map((post) => postMutations.resolvePost(post))
+        .filter((post) => !hasDeletedPostInChain(post, postMutations.isDeleted)),
+      searchQuery
+    );
+  }, [feed, postMutations, searchQuery]);
+
+  // Both Discovery sidebars stay fixed while lower-ranked pages load.
+  const discoveryHighlights = useMemo(
+    () => (isDiscovery ? feed.slice(0, 4) : feed),
+    [feed, isDiscovery]
+  );
+  const exploreTopics = useMemo(
+    () => getExploreTopics(discoveryHighlights, 4),
+    [discoveryHighlights]
+  );
+  const trendingTags = useMemo(
+    () => getTrendingTags(discoveryHighlights, 4),
+    [discoveryHighlights]
+  );
+  const recentSearchTags = useMemo(
+    () => getRecentSearchTags(recentSearches, 5),
+    [recentSearches]
+  );
+
   const followingPosts = useMemo(() => {
-    return followedFeedPosts
-      .filter((post) => audience === "all" || (audience === "people" ? !post.communityId : Boolean(post.communityId)))
-      .filter((post) => matchesContentFilter(contentFilter, (post.contentType ?? "text") as ContentFilter))
-      .filter((post) => !verifiedOnly || post.author?.verified);
-  }, [audience, contentFilter, followedFeedPosts, verifiedOnly]);
+    return filterPostsBySearch(
+      followedFeedPosts
+        .filter((post) => audience === "all" || (audience === "people" ? !post.communityId : Boolean(post.communityId)))
+        .filter((post) => matchesContentFilter(contentFilter, (post.contentType ?? "text") as ContentFilter))
+        .filter((post) => !verifiedOnly || post.author?.verified),
+      searchQuery
+    );
+  }, [audience, contentFilter, followedFeedPosts, searchQuery, verifiedOnly]);
   const followsAccounts = activeFollowedUserIds.size > 0;
   const filtersHidePosts = activeFilterCount > 0 && followedFeedPosts.length > 0;
   // Tag suggestions learn from what other people tagged on public posts that
@@ -386,6 +468,42 @@ export function SocialShell({
     }
   }
 
+  function changeSearchQuery(next: string) {
+    setSearchQuery(next);
+    const url = new URL(window.location.href);
+    if (next.trim()) {
+      url.searchParams.set("q", next);
+    } else {
+      url.searchParams.delete("q");
+    }
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  function rememberTags(tags: readonly string[]) {
+    if (!tags.length) {
+      return;
+    }
+    setRecentSearches((current) => {
+      const next = recordRecentSearchTags(current, tags);
+      try {
+        window.localStorage.setItem(COMMUNITY_RECENT_SEARCHES_KEY, JSON.stringify(next));
+      } catch {
+        // Keep the in-memory list when storage is unavailable.
+      }
+      return next;
+    });
+  }
+
+  function rememberSearchQuery(query: string) {
+    rememberTags(parseSearchedTags(query));
+  }
+
+  function selectTag(tag: string) {
+    rememberTags([tag]);
+    changeSearchQuery(`#${tag}`);
+    searchInputRef.current?.focus();
+  }
+
   function submitPost() {
     const text = composerText.trim();
     const hasImages = composerImages.length > 0;
@@ -400,7 +518,7 @@ export function SocialShell({
     if (!text && !hasImages && !poll) return;
 
     const tags = parsePostTags([...composerTags, composerTagInput].join(","));
-    setLocalPosts((posts) => [{
+    addPost({
       id: `local-${Date.now()}`,
       authorId: viewer.id,
       text,
@@ -424,7 +542,7 @@ export function SocialShell({
         verificationType: viewer.verificationType,
         avatar: viewer.avatar
       }
-    }, ...posts]);
+    });
     setComposerText("");
     setComposerAudience("everyone");
     setComposerImages([]);
@@ -435,30 +553,6 @@ export function SocialShell({
     setComposerTagInput("");
     setPendingPollFocus(null);
     setComposerError("");
-  }
-
-  function repostPost(originalPost: FeedPost) {
-    if (!viewer) return;
-    setLocalPosts((posts) => {
-      if (posts.some((post) => post.originalPost?.id === originalPost.id)) {
-        return posts;
-      }
-
-      return [{
-        id: `repost-${originalPost.id}`,
-        authorId: viewer.id,
-        createdAt: new Date().toISOString(),
-        visibility: "everyone",
-        repostedBy: {
-          id: viewer.id,
-          displayName: viewer.displayName ?? viewer.username ?? "You",
-          avatar: viewer.avatar,
-          verified: viewer.verified,
-          verificationType: viewer.verificationType
-        },
-        originalPost
-      }, ...posts];
-    });
   }
 
   return (
@@ -478,14 +572,22 @@ export function SocialShell({
                   ))}
                 </div>
               </section>
-              <section className="panel">
-                <p className="panel-label">Topics to explore</p>
-                <div className="tag-row compact-tags">
-                  <span className="tag">Creative routines</span>
-                  <span className="tag">Local groups</span>
-                  <span className="tag">Open source</span>
-                </div>
-              </section>
+              {exploreTopics.length ? (
+                <section className="panel">
+                  <p className="panel-label">Topics to explore</p>
+                  <div className="tag-row compact-tags">
+                    {exploreTopics.map((topic) => (
+                      <Link
+                        key={`${topic.postId}-${topic.label}`}
+                        className="tag explore-topic-link"
+                        href={`/post?post=${encodeURIComponent(topic.postId)}`}
+                      >
+                        {topic.label}
+                      </Link>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
               <SidebarAd placement="discovery-left" />
             </>
           ) : (
@@ -564,7 +666,16 @@ export function SocialShell({
               <p className="eyebrow">{isDiscovery ? "Explore" : "Your feed"}</p>
               <h2>{isDiscovery ? "Discovery" : "Following"}</h2>
             </div>
-            <span className="pill soft">{isDiscovery ? "For you" : "Chronological"}</span>
+            <FeedSearch
+              inputRef={searchInputRef}
+              value={searchQuery}
+              onChange={changeSearchQuery}
+              label={`Search ${isDiscovery ? "Discovery" : "Following"} posts`}
+              recentTags={isDiscovery ? recentSearchTags : undefined}
+              onRecentTagSelect={selectTag}
+              onSearchCommit={rememberSearchQuery}
+            />
+            <span className="pill soft">{isDiscovery ? "Trending" : "Chronological"}</span>
           </div>
 
           {!isDiscovery ? (
@@ -580,6 +691,7 @@ export function SocialShell({
                     aria-label="Create a post"
                     value={composerText}
                     onChange={(event) => setComposerText(event.target.value)}
+                    onKeyDown={(event) => submitOnEnter(event, submitPost)}
                     placeholder="What is on your mind?"
                     rows={3}
                   />
@@ -826,15 +938,26 @@ export function SocialShell({
 
           {isDiscovery ? (
             <DiscoveryFeed
-              posts={feed}
+              posts={discoveryFeedPosts}
+              onRepost={viewer ? repostPost : undefined}
+              onTagClick={selectTag}
+              isSearching={hasSearchQuery}
               viewerId={viewer?.id}
               viewerVerificationType={viewer?.verificationType ?? "standard"}
+              hasMore={discoveryPaging?.hasMore ?? false}
+              isLoadingInitial={discoveryPaging?.isLoadingInitial ?? false}
+              isLoadingMore={discoveryPaging?.isLoadingMore ?? false}
+              loadError={discoveryPaging?.loadError ?? ""}
+              onLoadMore={discoveryPaging?.onLoadMore}
+              onRetry={discoveryPaging?.onRetry}
             />
             ) : (
               <div className="feed-stack">
-                {!followsAccounts ? <FollowingOnboarding signedIn={Boolean(viewer)} /> : null}
+                {!followsAccounts && !hasSearchQuery ? <FollowingOnboarding signedIn={Boolean(viewer)} /> : null}
                 {followingPosts.length === 0 ? (
-                  followsAccounts ? (
+                  hasSearchQuery ? (
+                    <div className="empty-state">No posts match your search.</div>
+                  ) : followsAccounts ? (
                     filtersHidePosts ? (
                       <div className="empty-state">No posts match these filters.</div>
                     ) : (
@@ -851,11 +974,14 @@ export function SocialShell({
                         post={post}
                         relatedPosts={tagSources}
                         onRepost={viewer ? repostPost : undefined}
+                        onTagClick={selectTag}
                         viewerId={viewer?.id}
                         viewerVerificationType={viewer?.verificationType ?? "standard"}
                       />
                     ))}
-                    <p className="feed-end-message">{caughtUpMessage}</p>
+                    <p className="feed-end-message">
+                      {hasSearchQuery ? "End of search results." : caughtUpMessage}
+                    </p>
                   </>
                 )}
               </div>
@@ -895,7 +1021,22 @@ export function SocialShell({
               </section>
               <section className="panel">
                 <p className="panel-label">Trending now</p>
-                <div className="trend-list"><span>#community-builders</span><span>#analog-weekend</span><span>#makers-lab</span></div>
+                {trendingTags.length ? (
+                  <div className="trend-list">
+                    {trendingTags.map((tag) => (
+                      <button
+                        key={tag}
+                        className="trend-tag-link"
+                        type="button"
+                        onClick={() => selectTag(tag)}
+                      >
+                        #{tag}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="muted">No trending hashtags yet.</p>
+                )}
               </section>
               <SidebarAd placement="discovery-right" />
             </>

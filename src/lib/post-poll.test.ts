@@ -45,6 +45,23 @@ describe("poll drafts", () => {
   it("returns null for an incomplete poll", () => {
     expect(buildPostPoll(["Only one"])).toBeNull();
   });
+
+  it("keeps voters for unchanged options and drops them for changed ones", () => {
+    const voters = [
+      { userId: "u1", displayName: "One", avatar: "O1", votedAt: "2024-01-01T09:00:00Z" }
+    ];
+    const previous = {
+      allowMultiple: false,
+      options: [
+        { id: "poll-option-1", label: "One", voters },
+        { id: "poll-option-2", label: "Two", voters }
+      ]
+    };
+
+    const updated = buildPostPoll(["One", "Changed"], false, previous);
+    expect(updated?.options[0]).toEqual({ id: "poll-option-1", label: "One", voters });
+    expect(updated?.options[1]).toEqual({ id: "poll-option-2", label: "Changed" });
+  });
 });
 
 describe("poll answers", () => {

@@ -1,68 +1,126 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { FeedPostCard, type FeedPost } from "./feed-post-card";
 import type { VerificationSealVariant } from "./verified-seal";
-
-const PAGE_SIZE = 3;
 
 export function DiscoveryFeed({
   posts,
   viewerId,
-  viewerVerificationType = "standard"
+  viewerVerificationType = "standard",
+  onRepost,
+  onTagClick,
+  isSearching = false,
+  hasMore = false,
+  isLoadingInitial = false,
+  isLoadingMore = false,
+  loadError = "",
+  onLoadMore,
+  onRetry
 }: {
   posts: FeedPost[];
   viewerId?: string;
   viewerVerificationType?: VerificationSealVariant;
+  onRepost?: (post: FeedPost) => void;
+  onTagClick?: (tag: string) => void;
+  isSearching?: boolean;
+  hasMore?: boolean;
+  isLoadingInitial?: boolean;
+  isLoadingMore?: boolean;
+  loadError?: string;
+  onLoadMore?: () => void;
+  onRetry?: () => void;
 }) {
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const loadMoreRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const target = loadMoreRef.current;
-    if (!target || posts.length === 0) {
+    if (
+      !target ||
+      !hasMore ||
+      !onLoadMore ||
+      isLoadingInitial ||
+      isLoadingMore ||
+      loadError
+    ) {
       return;
     }
 
     // Re-observing after every page keeps loading while the sentinel is in
-    // view, so the feed never runs dry no matter how fast it is scrolled.
+    // view, so the feed keeps pulling new posts as long as the server has more.
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          setVisibleCount((count) => count + PAGE_SIZE);
+          onLoadMore();
         }
       },
-      { rootMargin: "240px" }
+      { rootMargin: "320px" }
     );
 
     observer.observe(target);
     return () => observer.disconnect();
-  }, [posts.length, visibleCount]);
+  }, [hasMore, isLoadingInitial, isLoadingMore, loadError, onLoadMore]);
 
-  if (posts.length === 0) {
-    return <div className="empty-state">No recommendations yet.</div>;
-  }
-
-  // Discovery is a prototype of an endless recommendation feed: the demo pool
-  // is finite, so each page cycles back through the ranked posts instead of
-  // ever ending. There is deliberately no "you're all caught up" state.
-  const visiblePosts = Array.from({ length: visibleCount }, (_, index) => posts[index % posts.length]);
+  const hasPosts = posts.length > 0;
+  const showInitialLoading = isLoadingInitial && !hasPosts;
+  const relatedPosts = posts;
 
   return (
     <div className="feed-stack">
-      {visiblePosts.map((post, index) => (
-        <FeedPostCard
-          key={`${post.id}-${index}`}
-          post={post}
-          relatedPosts={posts}
-          showDiscoveryScore
-          viewerId={viewerId}
-          viewerVerificationType={viewerVerificationType}
-        />
-      ))}
-      <div ref={loadMoreRef} className="load-more-status">
-        Loading more recommendations...
-      </div>
+      {showInitialLoading ? (
+        <div className="load-more-status" role="status">
+          Loading trending posts...
+        </div>
+      ) : null}
+
+      {!showInitialLoading
+        ? posts.map((post) => (
+            <FeedPostCard
+              key={post.id}
+              post={post}
+              relatedPosts={relatedPosts}
+              onRepost={onRepost}
+              onTagClick={onTagClick}
+              viewerId={viewerId}
+              viewerVerificationType={viewerVerificationType}
+            />
+          ))
+        : null}
+
+      {loadError ? (
+        <div className="load-more-status load-more-error" role="alert">
+          <span>{loadError}</span>
+          {onRetry ? (
+            <button className="text-button" type="button" onClick={onRetry}>
+              Try again
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {!showInitialLoading && !loadError && hasMore ? (
+        <div ref={loadMoreRef} className="load-more-status" aria-live="polite">
+          {isLoadingMore ? (
+            isSearching ? "Loading more results..." : "Loading more trending posts..."
+          ) : (
+            <button className="text-button" type="button" onClick={onLoadMore}>
+              {isSearching ? "Load more results" : "Load more posts"}
+            </button>
+          )}
+        </div>
+      ) : null}
+
+      {!showInitialLoading && !isLoadingInitial && !loadError && !hasMore && !isLoadingMore ? (
+        hasPosts ? (
+          <p className="feed-end-message">
+            {isSearching ? "End of matching posts." : "You've reached the end of trending posts."}
+          </p>
+        ) : (
+          <div className="empty-state">
+            {isSearching ? "No posts match your search." : "No trending posts yet."}
+          </div>
+        )
+      ) : null}
     </div>
   );
 }

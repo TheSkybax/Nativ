@@ -10,25 +10,34 @@ import { profileNameColorStyles } from "@/lib/personalization";
 import type { PostImage } from "@/lib/post-images";
 import {
   applyPollVote,
+  buildPostPoll,
   getFollowedPollVoters,
   getInitialPollVotes,
   getNextPollVisibleCount,
+  getPollDraftError,
   getPollPercent,
   getRankedPollOptions,
+  maxPollOptionLength,
+  minPollOptions,
   pollOptionPageSize,
   type PollAnswer,
   type PostPoll
 } from "@/lib/post-poll";
+import { buildPostLink, copyTextToClipboard } from "@/lib/post-links";
 import {
   getPopularTagSuggestions,
   parsePostTags,
   type TagSuggestionSource
 } from "@/lib/post-tag-suggestions";
+import { submitOnEnter } from "@/lib/enter-submit";
+import { canRepostPost, getPostAudience, hasDeletedPostInChain, hasRepostByViewer } from "@/lib/post-reposts";
+import type { PostComment } from "@/lib/post-comments";
 import { isHiddenFromUnverifiedViewer } from "@/lib/social-rules";
 import { EmotePicker } from "./emote-picker";
 import { useFollow } from "./follow-provider";
 import { PostImageViewer } from "./post-image-viewer";
 import { PostLikeControl } from "./post-likes";
+import { usePostComments } from "./post-comments-provider";
 import { usePostMutations } from "./post-mutations-provider";
 import { SignInGateDialog, type SignInAction } from "./sign-in-gate-dialog";
 import { VerifiedSeal, type VerificationSealVariant } from "./verified-seal";
@@ -58,7 +67,6 @@ export type FeedPost = {
     verificationType?: VerificationSealVariant;
     avatar?: string;
   };
-  discoveryScore?: number;
   contentType?: "text" | "photo" | "video" | "long-form" | "poll";
   poll?: PostPoll;
   images?: PostImage[];
@@ -313,16 +321,6 @@ function PostPollBlock({
   );
 }
 
-type MockComment = {
-  id: string;
-  userId: string;
-  displayName: string;
-  avatar: string;
-  text: string;
-  verified: boolean;
-  verificationType?: VerificationSealVariant;
-};
-
 const visibilityLabels: Record<string, string> = {
   everyone: "Everyone",
   "verified-only": "Verified only",
@@ -331,41 +329,144 @@ const visibilityLabels: Record<string, string> = {
   private: "Only me"
 };
 
-const commentsByPost: Record<string, MockComment[]> = {
-  "post-1": [
-    { id: "comment-1", userId: "user-2", displayName: "Dragonfire", avatar: "DF", text: "That's actually really interesting.", verified: false },
-    { id: "comment-2", userId: "user-3", displayName: "Horizon", avatar: "HO", text: "I was thinking the exact same thing.", verified: true, verificationType: "standard" }
-  ],
-  "post-2": [
-    { id: "comment-3", userId: "user-3", displayName: "Horizon", avatar: "HO", text: "That sounds like a great reset.", verified: true, verificationType: "standard" }
-  ],
-  "post-3": [
-    { id: "comment-4", userId: "user-2", displayName: "Dragonfire", avatar: "DF", text: "Clear rules make such a difference.", verified: false },
-    { id: "comment-5", userId: "user-1", displayName: "Calvin M.", avatar: "CM", text: "Exactly. Trust needs something people can see.", verified: true, verificationType: "founder" }
-  ],
-  // Discovery posts are readable while signed out, so the first card needs a
-  // thread guests can open and read without taking any action.
-  "discovery-post-1": [
-    { id: "comment-6", userId: "user-2", displayName: "Dragonfire", avatar: "DF", text: "The old market is such a good place to shoot.", verified: false },
-    { id: "comment-7", userId: "user-3", displayName: "Horizon", avatar: "HO", text: "Six frames is a good constraint. I want to see the set.", verified: true, verificationType: "standard" }
-  ]
-};
+function PostPollDraftEditor({
+  options,
+  allowMultiple,
+  error,
+  onOptionsChange,
+  onAllowMultipleChange,
+  onRemove
+}: {
+  options: string[];
+  allowMultiple: boolean;
+  error: string;
+  onOptionsChange: (options: string[]) => void;
+  onAllowMultipleChange: (allowMultiple: boolean) => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="composer-poll post-edit-poll">
+      <div className="composer-poll-head">
+        <span>Poll options</span>
+        <button className="composer-poll-remove" type="button" onClick={onRemove}>
+          Remove poll
+        </button>
+      </div>
+      <div className="composer-poll-options">
+        {options.map((option, index) => (
+          <div className="composer-poll-option" key={index}>
+            <input
+              value={option}
+              maxLength={maxPollOptionLength}
+              placeholder={`Option ${index + 1}`}
+              aria-label={`Poll option ${index + 1}`}
+              onChange={(event) => {
+                const value = event.target.value;
+                onOptionsChange(options.map((current, optionIndex) => (
+                  optionIndex === index ? value : current
+                )));
+              }}
+            />
+            {options.length > minPollOptions ? (
+              <button
+                className="composer-poll-option-remove"
+                type="button"
+                aria-label={`Remove poll option ${index + 1}`}
+                onClick={() => onOptionsChange(
+                  options.filter((_, optionIndex) => optionIndex !== index)
+                )}
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+        ))}
+      </div>
+      <div className="composer-poll-footer">
+        <button
+          className="composer-poll-add"
+          type="button"
+          onClick={() => onOptionsChange([...options, ""])}
+        >
+          + Add option
+        </button>
+        <label className="composer-poll-multiple">
+          <input
+            type="checkbox"
+            checked={allowMultiple}
+            onChange={(event) => onAllowMultipleChange(event.target.checked)}
+          />
+          Allow multiple choice
+        </label>
+      </div>
+      {error ? <p className="composer-poll-hint">{error}</p> : null}
+    </div>
+  );
+}
+
+function PostCopyLinkButton({ postId }: { postId: string }) {
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  async function copyPostLink() {
+    const copied = await copyTextToClipboard(buildPostLink(postId, window.location.href));
+    setStatus(copied ? "copied" : "failed");
+
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+    }
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      setStatus("idle");
+    }, 2000);
+  }
+
+  return (
+    <>
+      <button
+        className={`post-action ${status === "copied" ? "active" : ""}`}
+        type="button"
+        title="Copy link to this post"
+        onClick={copyPostLink}
+      >
+        {status === "copied" ? "✓ Link copied" : status === "failed" ? "Copy failed" : "🔗 Copy link"}
+      </button>
+      <span className="sr-only" role="status">
+        {status === "copied"
+          ? "Link copied to clipboard."
+          : status === "failed"
+            ? "Could not copy the link."
+            : ""}
+      </span>
+    </>
+  );
+}
 
 export function FeedPostCard({
   post,
   footer,
-  showDiscoveryScore = false,
   onRepost,
+  onTagClick,
   canRepost = true,
   viewerId,
   viewerVerificationType = "standard",
   relatedPosts,
-  visibilityLabel
+  visibilityLabel,
+  nested = false
 }: {
   post: FeedPost;
   footer?: ReactNode;
-  showDiscoveryScore?: boolean;
   onRepost?: (post: FeedPost) => void;
+  /** Filters the current feed by a hashtag; otherwise the tag opens Search. */
+  onTagClick?: (tag: string) => void;
   canRepost?: boolean;
   viewerId?: string;
   viewerVerificationType?: VerificationSealVariant;
@@ -373,17 +474,19 @@ export function FeedPostCard({
   relatedPosts?: readonly TagSuggestionSource[];
   /** Replaces the audience label when the card shows a different audience. */
   visibilityLabel?: string;
+  /** A card inside a repost: hide its own owner actions and share action. */
+  nested?: boolean;
 }) {
   const { user: sessionUser } = useAuth();
   const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
-  const { resolvePost, isDeleted, updatePost, deletePost } = usePostMutations();
+  const { resolvePost, isDeleted, updatePost, deletePost, localPosts } = usePostMutations();
+  const { getComments, addComment } = usePostComments();
   const currentPost = resolvePost(post);
+  const comments = getComments(post.id);
   const postImages = currentPost.images ?? [];
   const [commenting, setCommenting] = useState(false);
   const [comment, setComment] = useState("");
-  const commentInputRef = useRef<HTMLInputElement | null>(null);
-  const [comments, setComments] = useState<MockComment[]>(commentsByPost[post.id] ?? []);
-  const [reposted, setReposted] = useState(false);
+  const commentInputRef = useRef<HTMLTextAreaElement | null>(null);
   // Poll votes stay on the card, so opening the edit form and saving again
   // does not wipe the answer the viewer already chose. Votes and the chosen
   // answers move together, which keeps fast clicks from double-counting.
@@ -398,17 +501,42 @@ export function FeedPostCard({
   const [draftText, setDraftText] = useState(currentPost.text ?? "");
   const [draftTags, setDraftTags] = useState((currentPost.tags ?? []).join(", "));
   const [draftVisibility, setDraftVisibility] = useState(currentPost.visibility);
+  const [draftPollOpen, setDraftPollOpen] = useState(false);
+  const [draftPollOptions, setDraftPollOptions] = useState<string[]>(["", ""]);
+  const [draftPollMultiple, setDraftPollMultiple] = useState(false);
   const isAuthor = viewerId !== undefined && currentPost.authorId === viewerId;
+  const reposted = hasRepostByViewer(localPosts, viewerId, currentPost.id);
+  const canRepostCurrent = canRepost && !nested && canRepostPost(currentPost, viewerId);
   const suggestedTags = getPopularTagSuggestions(draftText, 5, relatedPosts);
   const selectedDraftTags = parsePostTags(draftTags);
+  const draftPollFilled = draftPollOpen && draftPollOptions.some((option) => option.trim());
+  const draftPollError = draftPollOpen ? getPollDraftError(draftPollOptions) : "";
+  const draftPollReady = draftPollFilled && !draftPollError;
+  const hasDraftPollError = draftPollFilled && Boolean(draftPollError);
+  const canSavePost =
+    Boolean(draftText.trim()) || postImages.length > 0 || draftPollReady;
+  const repostVisibility = getPostAudience(currentPost);
+  const pollSignature = currentPost.poll
+    ? `${currentPost.poll.allowMultiple ? "multi" : "single"}:${
+        currentPost.poll.options.map((option) => `${option.id}:${option.label}`).join("|")
+      }`
+    : "";
 
-  if (isDeleted(currentPost.id)) {
-    return null;
-  }
+  // Replace the local vote counts when the post gains a poll or its options change.
+  useEffect(() => {
+    setPollAnswer({ votes: getInitialPollVotes(currentPost.poll), selected: [] });
+  }, [pollSignature]);
 
-  // A repost references the original post, so it cannot outlive it: hide the
-  // repost instead of leaving an empty shell where the original used to be.
-  if (currentPost.originalPost && isDeleted(currentPost.originalPost.id)) {
+  // Let the comment box grow with Shift+Enter lines, up to a readable limit.
+  useEffect(() => {
+    const input = commentInputRef.current;
+    if (!input) return;
+    input.style.height = "auto";
+    input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
+  }, [comment, commenting]);
+
+  // A repost cannot outlive any post in the chain it references.
+  if (hasDeletedPostInChain(currentPost, isDeleted)) {
     return null;
   }
 
@@ -421,21 +549,82 @@ export function FeedPostCard({
     setDraftText(currentPost.text ?? "");
     setDraftTags((currentPost.tags ?? []).join(", "));
     setDraftVisibility(currentPost.visibility);
+    setDraftPollOpen(Boolean(currentPost.poll?.options.length));
+    setDraftPollOptions(
+      currentPost.poll?.options.length
+        ? currentPost.poll.options.map((option) => option.label)
+        : ["", ""]
+    );
+    setDraftPollMultiple(Boolean(currentPost.poll?.allowMultiple));
     setEditing(true);
     setConfirmingDelete(false);
   }
 
+  function closePollDraft() {
+    setDraftPollOpen(false);
+    setDraftPollOptions(["", ""]);
+    setDraftPollMultiple(false);
+  }
+
+  function getSavedPoll() {
+    if (!draftPollReady) {
+      return undefined;
+    }
+
+    const existing = currentPost.poll;
+    const labels = draftPollOptions.map((label) => label.trim()).filter(Boolean);
+    const unchanged = Boolean(
+      existing &&
+      draftPollMultiple === Boolean(existing.allowMultiple) &&
+      labels.length === existing.options.length &&
+      labels.every((label, index) => label === existing.options[index].label)
+    );
+
+    if (unchanged) {
+      return existing;
+    }
+
+    return buildPostPoll(draftPollOptions, draftPollMultiple, existing) ?? undefined;
+  }
+
+  function getContentTypeAfterPoll(nextPoll: PostPoll | undefined): FeedPost["contentType"] {
+    if (nextPoll) {
+      return "poll";
+    }
+    if (currentPost.contentType === "poll") {
+      return postImages.length ? "photo" : "text";
+    }
+    return currentPost.contentType;
+  }
+
   function savePost() {
     const text = draftText.trim();
-    if (!text && !postImages.length && !currentPost.poll?.options.length) {
+    if ((!text && !postImages.length && !draftPollReady) || hasDraftPollError) {
       return;
     }
 
+    const nextPoll = getSavedPoll();
     const tags = parsePostTags(draftTags);
     updatePost(currentPost.id, {
       text,
       tags,
-      visibility: draftVisibility
+      visibility: draftVisibility,
+      poll: nextPoll,
+      contentType: getContentTypeAfterPoll(nextPoll)
+    });
+    setEditing(false);
+  }
+
+  function saveRepost() {
+    if (hasDraftPollError) {
+      return;
+    }
+
+    const nextPoll = getSavedPoll();
+    updatePost(currentPost.id, {
+      text: draftText.trim(),
+      poll: nextPoll,
+      contentType: getContentTypeAfterPoll(nextPoll)
     });
     setEditing(false);
   }
@@ -462,15 +651,16 @@ export function FeedPostCard({
   function submitComment() {
     if (!comment.trim() || !sessionUser) return;
     const commenterName = profileDisplayName ?? sessionUser.displayName ?? "You";
-    setComments((current) => [...current, {
-      id: `comment-${Date.now()}`,
+    const nextComment: PostComment = {
+      id: `comment-${Date.now()}-${comments.length}`,
       userId: sessionUser.id,
       displayName: commenterName,
       avatar: commenterName.slice(0, 2).toUpperCase(),
       text: comment.trim(),
       verified: sessionUser.verified,
       verificationType: sessionUser.verified ? sessionUser.verificationType : undefined
-    }]);
+    };
+    addComment(post.id, nextComment);
     setComment("");
   }
 
@@ -486,9 +676,98 @@ export function FeedPostCard({
     signInTriggerRef.current?.focus();
   }
 
+  function renderPostMeta() {
+    return (
+      <div className="post-meta">
+        <PostLikeControl postId={currentPost.id} />
+        <button className={`post-action ${commenting ? "active" : ""}`} type="button" onClick={() => setCommenting((value) => !value)} aria-expanded={commenting}>💬 {comments.length}</button>
+        {canRepostCurrent ? (
+          <button
+            className={`post-action ${reposted ? "active" : ""}`}
+            type="button"
+            disabled={reposted}
+            onClick={(event) => {
+              if (!sessionUser) {
+                openSignInPrompt("repost", event.currentTarget);
+                return;
+              }
+              onRepost?.(currentPost);
+            }}
+          >
+            {reposted ? "✓ Reposted" : "↻ Repost"}
+          </button>
+        ) : null}
+        {!nested && !currentPost.ad ? <PostCopyLinkButton postId={currentPost.id} /> : null}
+      </div>
+    );
+  }
+
+  function renderCommentsSection() {
+    if (!commenting) {
+      return null;
+    }
+
+    return (
+      <div className="comments-section">
+        {sessionUser ? (
+          <div className="comment-box">
+            <div className="comment-input">
+              <textarea
+                ref={commentInputRef}
+                value={comment}
+                onChange={(event) => setComment(event.target.value)}
+                onKeyDown={(event) => submitOnEnter(event, submitComment)}
+                placeholder="Write a comment..."
+                aria-label="Write a comment"
+                rows={1}
+              />
+              <EmotePicker
+                value={comment}
+                onChange={setComment}
+                inputRef={commentInputRef}
+                label="Add emote to comment"
+              />
+            </div>
+            <button className="text-button" type="button" onClick={submitComment}>Post</button>
+          </div>
+        ) : (
+          <button
+            className="comment-signin-note"
+            type="button"
+            onClick={(event) => openSignInPrompt("comment", event.currentTarget)}
+          >
+            Sign in to join the conversation.
+          </button>
+        )}
+        <div className="comment-list">
+          {comments.map((item) => (
+            <div key={item.id} className="comment-item">
+              <Link href={`/profile?user=${item.userId}`} className="avatar-link" aria-label={`View ${item.displayName}'s profile`}>
+                <div className="mini-avatar">{item.avatar}</div>
+              </Link>
+              <div>
+                <span className="comment-author-line">
+                  <Link
+                    className="comment-author"
+                    href={`/profile?user=${item.userId}`}
+                    style={item.userId === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}
+                  >
+                    {item.displayName}
+                  </Link>
+                  {item.verified ? <VerifiedSeal className="comment-verified-seal" variant={item.verificationType ?? "standard"} userId={item.userId} /> : null}
+                </span>
+                <p>{item.text}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   if (currentPost.repostedBy && currentPost.originalPost) {
     return (
-      <article className="post-card repost-card">
+      <article className="post-card repost-card" id={`post-${currentPost.id}`}>
         <div className="post-topline">
           <p className="repost-label">
             <span className="repost-icon" aria-hidden="true">↻</span>{" "}
@@ -498,31 +777,96 @@ export function FeedPostCard({
             {currentPost.repostedBy.id === viewerId && currentPost.repostedBy.verified ? (
               <VerifiedSeal className="post-verified-seal" variant={currentPost.repostedBy.verificationType ?? viewerVerificationType} userId={currentPost.repostedBy.id} />
             ) : null}
-            {" "}shared this post
+            {" "}{currentPost.originalPost.repostedBy ? "shared a repost" : "shared this post"}
           </p>
-        {isAuthor ? (
-          <div className="post-owner-actions post-owner-actions-top">
-            {confirmingDelete ? (
-              <>
-                <span>Delete this repost?</span>
-                <button type="button" onClick={() => deletePost(currentPost.id)}>Delete</button>
-                <button type="button" onClick={() => setConfirmingDelete(false)}>Cancel</button>
-              </>
-            ) : (
-              <button type="button" onClick={() => setConfirmingDelete(true)}>Delete repost</button>
-            )}
+          <div className="post-topline-actions">
+            {isAuthor && !nested ? (
+              <div className="post-owner-actions post-owner-actions-top">
+                {confirmingDelete ? (
+                  <>
+                    <span>Delete this repost?</span>
+                    <button type="button" onClick={() => deletePost(currentPost.id)}>Delete</button>
+                    <button type="button" onClick={() => setConfirmingDelete(false)}>Cancel</button>
+                  </>
+                ) : editing ? null : (
+                  <>
+                    <button type="button" onClick={startEditing}>Edit</button>
+                    <button type="button" onClick={() => { setConfirmingDelete(true); setEditing(false); }}>Delete repost</button>
+                  </>
+                )}
+              </div>
+            ) : null}
+            <span className="visibility-tag">
+              {visibilityLabels[repostVisibility] ?? repostVisibility}
+            </span>
           </div>
+        </div>
+        {editing ? (
+          <div className="post-edit-form">
+            <label>
+              Caption
+              <textarea
+                value={draftText}
+                onChange={(event) => setDraftText(event.target.value)}
+                onKeyDown={(event) => submitOnEnter(event, saveRepost)}
+                rows={3}
+                placeholder="Add a comment to this repost (optional)"
+              />
+            </label>
+            <div className="post-locked-audience">
+              <span>Audience</span>
+              <strong>{visibilityLabels[repostVisibility] ?? repostVisibility}</strong>
+              <small>Reposts keep the audience of the original post.</small>
+            </div>
+            {draftPollOpen ? (
+              <PostPollDraftEditor
+                options={draftPollOptions}
+                allowMultiple={draftPollMultiple}
+                error={hasDraftPollError ? draftPollError : ""}
+                onOptionsChange={setDraftPollOptions}
+                onAllowMultipleChange={setDraftPollMultiple}
+                onRemove={closePollDraft}
+              />
+            ) : (
+              <button
+                className="text-button post-edit-poll-add"
+                type="button"
+                onClick={() => setDraftPollOpen(true)}
+              >
+                <span aria-hidden="true">📊</span> Add poll
+              </button>
+            )}
+            <div className="post-owner-actions">
+              <button type="button" onClick={saveRepost} disabled={hasDraftPollError}>Save changes</button>
+              <button type="button" onClick={() => setEditing(false)}>Cancel</button>
+            </div>
+          </div>
+        ) : currentPost.text ? (
+          <p className="post-body">{currentPost.text}</p>
         ) : null}
-        </div>
+        {!editing && currentPost.poll ? (
+          <PostPollBlock
+            poll={currentPost.poll}
+            votes={pollAnswer.votes}
+            selectedIndexes={pollAnswer.selected}
+            onVote={voteOnPoll}
+          />
+        ) : null}
         <div className="repost-nested-card">
-          <FeedPostCard post={currentPost.originalPost} showDiscoveryScore={showDiscoveryScore} onRepost={onRepost} canRepost={false} viewerId={viewerId} viewerVerificationType={viewerVerificationType} relatedPosts={relatedPosts} />
+          <FeedPostCard post={currentPost.originalPost} canRepost={false} onTagClick={onTagClick} viewerId={viewerId} viewerVerificationType={viewerVerificationType} relatedPosts={relatedPosts} nested />
         </div>
+        {renderPostMeta()}
+        {renderCommentsSection()}
+        {signInPrompt ? (
+          <SignInGateDialog action={signInPrompt} onClose={closeSignInPrompt} />
+        ) : null}
+        {footer}
       </article>
     );
   }
 
   return (
-    <article className="post-card">
+    <article className="post-card" id={nested ? undefined : `post-${currentPost.id}`}>
       <div className="post-head">
         {currentPost.ad ? (
           <a
@@ -572,7 +916,7 @@ export function FeedPostCard({
           </div>
         </div>
         <div className="post-topline-actions">
-          {isAuthor ? (
+          {isAuthor && !nested ? (
             <div className="post-owner-actions post-owner-actions-top">
               {confirmingDelete ? (
                 <>
@@ -598,7 +942,12 @@ export function FeedPostCard({
         <div className="post-edit-form">
           <label>
             Post
-            <textarea value={draftText} onChange={(event) => setDraftText(event.target.value)} rows={4} />
+            <textarea
+              value={draftText}
+              onChange={(event) => setDraftText(event.target.value)}
+              onKeyDown={(event) => submitOnEnter(event, savePost)}
+              rows={4}
+            />
           </label>
           <label>
             Suggested tags
@@ -641,12 +990,30 @@ export function FeedPostCard({
             </select>
             {!sessionUser?.verified ? <small>Verified audiences need a verified account.</small> : null}
           </label>
+          {draftPollOpen ? (
+            <PostPollDraftEditor
+              options={draftPollOptions}
+              allowMultiple={draftPollMultiple}
+              error={hasDraftPollError ? draftPollError : ""}
+              onOptionsChange={setDraftPollOptions}
+              onAllowMultipleChange={setDraftPollMultiple}
+              onRemove={closePollDraft}
+            />
+          ) : (
+            <button
+              className="text-button post-edit-poll-add"
+              type="button"
+              onClick={() => setDraftPollOpen(true)}
+            >
+              <span aria-hidden="true">📊</span> Add poll
+            </button>
+          )}
           {postImages.length ? <PostImageGrid images={postImages} /> : null}
           <div className="post-owner-actions">
             <button
               type="button"
               onClick={savePost}
-              disabled={!draftText.trim() && !postImages.length && !currentPost.poll?.options.length}
+              disabled={!canSavePost || hasDraftPollError}
             >
               Save changes
             </button>
@@ -666,7 +1033,31 @@ export function FeedPostCard({
             />
           ) : null}
           {currentPost.tags?.length ? (
-            <div className="tag-row post-tags">{currentPost.tags.map((tag) => <span className="tag" key={tag}>#{tag}</span>)}</div>
+            <div className="tag-row post-tags">
+              {currentPost.tags.map((tag) => (
+                <Link
+                  key={tag}
+                  className="tag post-tag-link"
+                  href={`/discovery?q=${encodeURIComponent(`#${tag}`)}`}
+                  onClick={(event) => {
+                    if (
+                      !onTagClick ||
+                      event.button !== 0 ||
+                      event.metaKey ||
+                      event.ctrlKey ||
+                      event.shiftKey ||
+                      event.altKey
+                    ) {
+                      return;
+                    }
+                    event.preventDefault();
+                    onTagClick(tag);
+                  }}
+                >
+                  #{tag}
+                </Link>
+              ))}
+            </div>
           ) : null}
           {currentPost.ad ? (
             <a
@@ -688,85 +1079,8 @@ export function FeedPostCard({
         </>
       )}
 
-      {showDiscoveryScore && !currentPost.ad && currentPost.discoveryScore !== undefined ? (
-        <p className="post-context">Recommended for your interests</p>
-      ) : null}
-
-      <div className="post-meta">
-        <PostLikeControl postId={currentPost.id} />
-        <button className={`post-action ${commenting ? "active" : ""}`} type="button" onClick={() => setCommenting((value) => !value)} aria-expanded={commenting}>💬 {comments.length}</button>
-        {canRepost ? (
-          <button
-            className={`post-action ${reposted ? "active" : ""}`}
-            type="button"
-            disabled={reposted}
-            onClick={(event) => {
-              if (!sessionUser) {
-                openSignInPrompt("repost", event.currentTarget);
-                return;
-              }
-              setReposted(true);
-              onRepost?.(currentPost);
-            }}
-          >
-            {reposted ? "✓ Reposted" : "↻ Repost"}
-          </button>
-        ) : null}
-      </div>
-      {commenting ? (
-        <div className="comments-section">
-          {sessionUser ? (
-            <div className="comment-box">
-              <div className="comment-input">
-                <input
-                  ref={commentInputRef}
-                  value={comment}
-                  onChange={(event) => setComment(event.target.value)}
-                  placeholder="Write a comment..."
-                  aria-label="Write a comment"
-                />
-                <EmotePicker
-                  value={comment}
-                  onChange={setComment}
-                  inputRef={commentInputRef}
-                  label="Add emote to comment"
-                />
-              </div>
-              <button className="text-button" type="button" onClick={submitComment}>Post</button>
-            </div>
-          ) : (
-            <button
-              className="comment-signin-note"
-              type="button"
-              onClick={(event) => openSignInPrompt("comment", event.currentTarget)}
-            >
-              Sign in to join the conversation.
-            </button>
-          )}
-          <div className="comment-list">
-            {comments.map((item) => (
-              <div key={item.id} className="comment-item">
-                <Link href={`/profile?user=${item.userId}`} className="avatar-link" aria-label={`View ${item.displayName}'s profile`}>
-                  <div className="mini-avatar">{item.avatar}</div>
-                </Link>
-                <div>
-                  <span className="comment-author-line">
-                    <Link
-                      className="comment-author"
-                      href={`/profile?user=${item.userId}`}
-                      style={item.userId === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}
-                    >
-                      {item.displayName}
-                    </Link>
-                    {item.verified ? <VerifiedSeal className="comment-verified-seal" variant={item.verificationType ?? "standard"} userId={item.userId} /> : null}
-                  </span>
-                  <p>{item.text}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
+      {renderPostMeta()}
+      {renderCommentsSection()}
       {signInPrompt ? (
         <SignInGateDialog action={signInPrompt} onClose={closeSignInPrompt} />
       ) : null}

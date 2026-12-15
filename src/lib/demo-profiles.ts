@@ -133,7 +133,7 @@ function joinedLabel(createdAt: string) {
 function toProfilePost(
   post: (typeof demoPosts)[number] | (typeof demoDiscoveryPosts)[number]
 ): FeedPost {
-  return {
+  const mapped: FeedPost = {
     id: post.id,
     authorId: post.authorId,
     text: post.text ?? "",
@@ -145,6 +145,16 @@ function toProfilePost(
     tags: "tags" in post ? post.tags : undefined,
     author: post.author
   };
+
+  if ("originalPost" in post) {
+    return {
+      ...mapped,
+      repostedBy: post.repostedBy,
+      originalPost: toProfilePost(post.originalPost)
+    };
+  }
+
+  return mapped;
 }
 
 function postsFor(userId: string) {

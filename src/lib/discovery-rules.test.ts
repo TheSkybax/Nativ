@@ -1,53 +1,85 @@
 import { describe, expect, it } from "vitest";
 import { buildDiscoveryFeed } from "./discovery-rules";
 
-describe("discovery ranking", () => {
-  it("prioritizes interest-aligned content and keeps ads lower than organic posts", () => {
+describe("discovery trending ranking", () => {
+  it("ranks posts by likes plus comments and puts newer posts first on ties", () => {
     const posts = [
       {
-        id: "post-community",
+        id: "older-tied",
         authorId: "user-3",
+        visibility: "everyone",
+        createdAt: "2026-08-10T09:00:00Z",
+        isAd: false,
+        text: "Older post with seven interactions.",
+        tags: ["community"]
+      },
+      {
+        id: "newer-tied",
+        authorId: "user-4",
         visibility: "everyone",
         createdAt: "2026-08-18T09:00:00Z",
         isAd: false,
-        text: "Our community-first approach helps people feel more connected without burnout.",
-        tags: ["community", "calm-internet"]
+        text: "Newer post with seven interactions.",
+        tags: ["art"]
       },
       {
-        id: "post-travel",
-        authorId: "user-2",
+        id: "most-popular",
+        authorId: "user-5",
         visibility: "everyone",
-        createdAt: "2026-08-16T09:00:00Z",
+        createdAt: "2026-08-01T09:00:00Z",
         isAd: false,
-        text: "A weekend trip and some sunlit reflections.",
-        tags: ["travel"]
+        text: "Most liked and commented post.",
+        tags: ["makers-lab"]
+      },
+      {
+        id: "low-engagement",
+        authorId: "user-6",
+        visibility: "everyone",
+        createdAt: "2026-08-20T09:00:00Z",
+        isAd: false,
+        text: "Newest post with only one interaction.",
+        tags: ["technology"]
       },
       {
         id: "post-ad",
-        authorId: "user-9",
+        authorId: "ad-mosaic",
         visibility: "everyone",
-        createdAt: "2026-08-18T12:00:00Z",
+        createdAt: "2026-08-21T09:00:00Z",
         isAd: true,
-        text: "Sponsored: a new productivity tool for creators.",
+        text: "Sponsored post.",
         tags: ["productivity"]
       }
     ] as const;
 
-    const discovery = buildDiscoveryFeed(posts, {
-      id: "viewer-1",
-      verified: true,
-      interests: ["community", "calm-internet"]
-    }, {
-      followed: new Set(),
-      blocks: new Set(),
-      limit: 5
-    });
+    const discovery = buildDiscoveryFeed(
+      posts,
+      { id: "viewer-1", verified: true },
+      {
+        limit: 10,
+        engagement: {
+          "older-tied": { likes: 5, comments: 2 },
+          "newer-tied": { likes: 6, comments: 1 },
+          "most-popular": { likes: 12, comments: 4 },
+          "low-engagement": { likes: 1, comments: 0 },
+          "post-ad": { likes: 50, comments: 50 }
+        }
+      }
+    );
 
-    expect(discovery[0]?.id).toBe("post-community");
-    expect(discovery[discovery.length - 1]?.id).toBe("post-ad");
+    expect(discovery.map((post) => post.id)).toEqual([
+      "most-popular",
+      "newer-tied",
+      "older-tied",
+      "low-engagement"
+    ]);
+    expect(discovery[0]).toMatchObject({
+      discoveryScore: 16,
+      likeCount: 12,
+      commentCount: 4
+    });
   });
 
-  it("filters blocked and private posts while preserving diverse recommendations", () => {
+  it("filters own, blocked, private, followers-only, and verified-only posts", () => {
     const posts = [
       {
         id: "post-private",
@@ -55,8 +87,7 @@ describe("discovery ranking", () => {
         visibility: "private",
         createdAt: "2026-08-18T11:00:00Z",
         isAd: false,
-        text: "Only visible to the author.",
-        tags: ["personal"]
+        text: "Only visible to the author."
       },
       {
         id: "post-blocked",
@@ -64,30 +95,100 @@ describe("discovery ranking", () => {
         visibility: "everyone",
         createdAt: "2026-08-17T11:00:00Z",
         isAd: false,
-        text: "Blocked user content.",
-        tags: ["community"]
+        text: "Blocked user content."
       },
       {
-        id: "post-diverse",
+        id: "post-followers",
         authorId: "user-6",
+        visibility: "followers",
+        createdAt: "2026-08-18T09:00:00Z",
+        isAd: false,
+        text: "Followers only."
+      },
+      {
+        id: "post-verified",
+        authorId: "user-3",
+        visibility: "verified-only",
+        createdAt: "2026-08-18T10:00:00Z",
+        isAd: false,
+        text: "Verified accounts only."
+      },
+      {
+        id: "post-own",
+        authorId: "viewer-1",
+        visibility: "everyone",
+        createdAt: "2026-08-18T12:00:00Z",
+        isAd: false,
+        text: "The viewer's own post."
+      },
+      {
+        id: "post-visible",
+        authorId: "user-2",
         visibility: "everyone",
         createdAt: "2026-08-18T08:00:00Z",
         isAd: false,
-        text: "Thoughtful ways to design kinder online spaces.",
-        tags: ["design", "community"]
+        text: "Thoughtful ways to design kinder online spaces."
       }
     ] as const;
 
-    const discovery = buildDiscoveryFeed(posts, {
-      id: "viewer-1",
-      verified: false,
-      interests: ["community", "design"]
-    }, {
-      followed: new Set(),
-      blocks: new Set(["user-5:viewer-1"]),
-      limit: 10
-    });
+    const discovery = buildDiscoveryFeed(
+      posts,
+      { id: "viewer-1", verified: false },
+      {
+        followed: new Set(["user-2"]),
+        blocks: new Set(["user-5:viewer-1"]),
+        limit: 10
+      }
+    );
 
-    expect(discovery.map((post) => post.id)).toEqual(["post-diverse"]);
+    expect(discovery.map((post) => post.id)).toEqual(["post-visible"]);
+  });
+
+  it("ranks allowed viewer reposts by engagement instead of pinning them on top", () => {
+    const posts = [
+      {
+        id: "viewer-repost",
+        authorId: "viewer-1",
+        visibility: "everyone",
+        createdAt: "2026-08-20T09:00:00Z",
+        isAd: false,
+        text: "A fresh repost with no interactions yet.",
+        tags: []
+      },
+      {
+        id: "popular-post",
+        authorId: "user-2",
+        visibility: "everyone",
+        createdAt: "2026-08-01T09:00:00Z",
+        isAd: false,
+        text: "A popular post.",
+        tags: []
+      },
+      {
+        id: "viewer-own-post",
+        authorId: "viewer-1",
+        visibility: "everyone",
+        createdAt: "2026-08-21T09:00:00Z",
+        isAd: false,
+        text: "The viewer's own original post.",
+        tags: []
+      }
+    ] as const;
+
+    const discovery = buildDiscoveryFeed(
+      posts,
+      { id: "viewer-1", verified: true },
+      {
+        limit: 10,
+        engagement: {
+          "viewer-repost": { likes: 0, comments: 0 },
+          "popular-post": { likes: 5, comments: 1 },
+          "viewer-own-post": { likes: 99, comments: 99 }
+        },
+        allowedOwnPostIds: new Set(["viewer-repost"])
+      }
+    );
+
+    expect(discovery.map((post) => post.id)).toEqual(["popular-post", "viewer-repost"]);
   });
 });

@@ -254,4 +254,15 @@ describe("viewer-owned following visibility", () => {
     expect(canViewPostForViewer(repost, sam, new Set())).toBe(false);
     expect(canViewPostForViewer(repost, sam, new Set(["user-2"]))).toBe(true);
   });
+
+  it("does not add the reposter's follower audience to a locked repost", () => {
+    const repost = {
+      visibility: "followers",
+      authorId: "user-1",
+      originalPost: { visibility: "followers", authorId: "user-2" }
+    };
+
+    expect(canViewPostForViewer(repost, sam, new Set(["user-2"]))).toBe(true);
+    expect(canViewPostForViewer(repost, sam, new Set(["user-1"]))).toBe(false);
+  });
 });

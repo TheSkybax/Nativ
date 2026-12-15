@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { FeedPostCard } from "@/components/feed-post-card";
 import { useFollow } from "@/components/follow-provider";
 import { usePostMutations } from "@/components/post-mutations-provider";
+import { hasDeletedPostInChain } from "@/lib/post-reposts";
 import {
   resolveProfileQuery,
   type ProfileAccount,
@@ -23,7 +24,7 @@ export function ProfilePostsViewer({
   const requestedQuery = searchParams.get("user");
   const requested = resolveProfileQuery(profiles, requestedQuery);
   const { followedUserIds } = useFollow();
-  const { resolvePost, isDeleted } = usePostMutations();
+  const { resolvePost, isDeleted, localPosts, repostPost } = usePostMutations();
 
   if (requestedQuery?.trim() && !requested) {
     return (
@@ -50,10 +51,13 @@ export function ProfilePostsViewer({
     return null;
   }
 
-  const visiblePosts = profile.posts
+  const isOwnerProfile = profile.account.id === viewer.id;
+  const sourcePosts = isOwnerProfile ? [...localPosts, ...profile.posts] : profile.posts;
+  const visiblePosts = sourcePosts
     .map((post) => resolvePost(post))
-    .filter((post) => !isDeleted(post.id))
+    .filter((post) => !hasDeletedPostInChain(post, isDeleted))
     .filter((post) => canViewPostForViewer(post, viewer, followedUserIds));
+  const totalPosts = profile.account.posts + (isOwnerProfile ? localPosts.length : 0);
 
   return (
     <div className="profile-page profile-posts-page">
@@ -67,12 +71,12 @@ export function ProfilePostsViewer({
         <p className="eyebrow">Profile posts</p>
         <h1>Posts by {profile.account.displayName}</h1>
         <p className="muted">
-          {profile.account.posts.toLocaleString("en-US")} Posts
-          {profile.account.posts !== visiblePosts.length ? (
+          {totalPosts.toLocaleString("en-US")} Posts
+          {totalPosts !== visiblePosts.length ? (
             <> · {visiblePosts.length.toLocaleString("en-US")} shown</>
           ) : null}
         </p>
-        {profile.account.posts !== visiblePosts.length ? (
+        {totalPosts !== visiblePosts.length ? (
           <p className="profile-post-sample muted">
             Post history is sampled in this prototype.
           </p>
@@ -87,7 +91,8 @@ export function ProfilePostsViewer({
               post={post}
               viewerId={viewer.id}
               viewerVerificationType={viewer.verificationType ?? "standard"}
-              canRepost={false}
+              canRepost={isOwnerProfile}
+              onRepost={isOwnerProfile ? repostPost : undefined}
             />
           ))}
         </div>

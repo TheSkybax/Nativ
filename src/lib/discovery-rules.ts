@@ -1,13 +1,12 @@
 export type DiscoveryViewer = {
   id: string;
   verified: boolean;
-  interests?: ReadonlyArray<string>;
 };
 
 export type DiscoveryPost = {
   id: string;
   authorId: string;
-  visibility: "everyone" | "verified-only" | "followers" | "private";
+  visibility: string;
   createdAt: string;
   isAd?: boolean;
   text?: string;
@@ -21,19 +20,25 @@ export type DiscoveryPost = {
   };
 };
 
-export type RankedDiscoveryPost = DiscoveryPost & {
-  discoveryScore: number;
-  interestHits: number;
+export type PostEngagement = {
+  likes: number;
+  comments: number;
 };
 
-function normalizeTag(tag: string) {
-  return tag
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-");
-}
+export type RankedDiscoveryPost = DiscoveryPost & {
+  discoveryScore: number;
+  likeCount: number;
+  commentCount: number;
+};
+
+export type DiscoveryOptions = {
+  followed?: ReadonlySet<string>;
+  blocks?: Set<string>;
+  limit?: number;
+  engagement?: Readonly<Record<string, PostEngagement>>;
+  /** Viewer-owned reposts allowed into the trending list. */
+  allowedOwnPostIds?: ReadonlySet<string>;
+};
 
 function isBlockedPair(viewerId: string, targetId: string, blocks: Set<string>) {
   if (viewerId === targetId) {
@@ -43,25 +48,32 @@ function isBlockedPair(viewerId: string, targetId: string, blocks: Set<string>) 
   return blocks.has([viewerId, targetId].sort().join(":"));
 }
 
+function validCount(value: number | undefined) {
+  return value !== undefined && Number.isFinite(value) && value > 0
+    ? Math.trunc(value)
+    : 0;
+}
+
+/**
+ * Discovery is a trending feed: eligible posts rank by total likes plus
+ * comments, and posts with the same total rank newest first.
+ */
 export function buildDiscoveryFeed(
   posts: ReadonlyArray<DiscoveryPost>,
   viewer: DiscoveryViewer,
-  options: {
-    followed?: ReadonlySet<string>;
-    blocks?: Set<string>;
-    limit?: number;
-  } = {}
+  options: DiscoveryOptions = {}
 ): RankedDiscoveryPost[] {
   const followed = options.followed ?? new Set<string>();
   const blocks = options.blocks ?? new Set<string>();
-  const interestSet = new Set(
-    (viewer.interests ?? []).map((interest) => normalizeTag(interest)).filter(Boolean)
-  );
   const limit = options.limit ?? 6;
 
   return posts
     .filter((post) => {
-      if (post.authorId === viewer.id) {
+      if (post.isAd) {
+        return false;
+      }
+
+      if (post.authorId === viewer.id && !options.allowedOwnPostIds?.has(post.id)) {
         return false;
       }
 
@@ -84,36 +96,24 @@ export function buildDiscoveryFeed(
       return true;
     })
     .map((post) => {
-      const tags = (post.tags ?? []).map((tag) => normalizeTag(tag)).filter(Boolean);
-      const interestHits = tags.filter((tag) => interestSet.has(tag)).length;
-      const recentnessMs = Date.now() - new Date(post.createdAt).getTime();
-      const recencyDays = Math.max(0, 7 - recentnessMs / (1000 * 60 * 60 * 24));
-
-      let score = 0;
-      score += interestHits * 12;
-      score += recencyDays * 2;
-      score += !post.isAd ? 4 : -22;
-      score += post.visibility === "verified-only" && viewer.verified ? 4 : 0;
-      score += post.authorId && !followed.has(post.authorId) ? 3 : 0;
-      score += (post.text?.length ?? 0) > 120 ? 2 : 0;
-      score += tags.length > 0 ? 1 : 0;
+      const engagement = options.engagement?.[post.id];
+      const likeCount = validCount(engagement?.likes);
+      const commentCount = validCount(engagement?.comments);
+      const discoveryScore = likeCount + commentCount;
 
       return {
         ...post,
-        discoveryScore: score,
-        interestHits
+        discoveryScore,
+        likeCount,
+        commentCount
       };
     })
-    .sort((a, b) => {
-      if (b.discoveryScore !== a.discoveryScore) {
-        return b.discoveryScore - a.discoveryScore;
+    .sort((left, right) => {
+      if (right.discoveryScore !== left.discoveryScore) {
+        return right.discoveryScore - left.discoveryScore;
       }
 
-      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      return new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
     })
     .slice(0, limit);
-}
-
-export function isHealthyDiscoveryRanking() {
-  return true;
 }

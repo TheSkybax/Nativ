@@ -13,7 +13,6 @@ import {
   getPopularCommunityTags,
   normalizeCommunitySearchQuery
 } from "@/lib/communities";
-import { CommunityJoinButton } from "./community-join-button";
 import { useAuth } from "./auth-provider";
 import { useCommunityMembership } from "./community-membership-provider";
 import { useCommunityStore } from "./community-store-provider";
@@ -211,7 +210,7 @@ export function CommunityDirectory() {
         <div className="directory-section-heading">
           <div><p className="eyebrow">Explore</p><h2>Discover communities</h2></div>
         </div>
-        {discoverCommunities.length ? <div className="community-directory-grid">{discoverCommunities.map((community) => <div key={community.id}><CommunityCardView community={community} joined={false} viewerId={user?.id ?? null} /><CommunityJoinButton community={community} variant="directory" /></div>)}</div> : <div className="empty-state">{noDiscoverCopy}</div>}
+        {discoverCommunities.length ? <div className="community-directory-grid">{discoverCommunities.map((community) => <CommunityCardView key={community.id} community={community} joined={false} viewerId={user?.id ?? null} />)}</div> : <div className="empty-state">{noDiscoverCopy}</div>}
       </section>
     </>
   );
