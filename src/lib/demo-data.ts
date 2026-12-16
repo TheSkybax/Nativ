@@ -37,11 +37,11 @@ export const demoUsers = [
   {
     id: "user-3",
     username: "horizon",
-    displayName: "Horizon",
+    displayName: "Maya H.",
     verified: true,
     verificationType: "standard",
     bio: "Community first, always.",
-    avatar: "HO",
+    avatar: "MH",
     createdAt: "2023-06-02T00:00:00Z"
   },
   {
@@ -307,8 +307,8 @@ export const demoDiscoveryPosts = [
     text: "Saving this walk for the weekend. The old market district is worth a slow look.",
     repostedBy: {
       id: "user-3",
-      displayName: "Horizon",
-      avatar: "HO",
+      displayName: "Maya H.",
+      avatar: "MH",
       verified: true,
       verificationType: "standard"
     },

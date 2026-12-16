@@ -38,6 +38,8 @@ import {
   readProfileMusicPreference,
   writeProfileMusicPreference
 } from "@/lib/profile-music-storage";
+import { getAccountNameMode } from "@/lib/account-settings";
+import { getVerificationBadgeTitle } from "@/lib/verification";
 import { createProfileEditState, profileEditReducer } from "@/lib/profile-edit";
 import { getProfileConnections } from "@/lib/profile-connections";
 import { hasDeletedPostInChain, isRepostByViewer } from "@/lib/post-reposts";
@@ -272,7 +274,7 @@ export function ProfileSpace({
   const {
     nameColor: sharedNameColor,
     setNameColor: setSharedNameColor,
-    setDisplayName: setSharedDisplayName
+    displayName: sharedDisplayName
   } = useProfileAppearance();
   const {
     followedUserIds,
@@ -333,7 +335,7 @@ export function ProfileSpace({
   const [profileEdit, dispatchProfileEdit] = useReducer(
     profileEditReducer,
     {
-      displayName: viewerProfile.account.displayName,
+      displayName: sharedDisplayName ?? viewerProfile.account.displayName,
       bio: viewerProfile.account.bio,
       visibleBadgeSlugs: viewerProfile.badges.map((badge) => badge.slug)
     },
@@ -345,6 +347,7 @@ export function ProfileSpace({
   const account = isOwner
     ? { ...viewerProfile.account, ...profileEdit.saved }
     : viewedProfile.account;
+  const ownerNameMode = getAccountNameMode(viewerProfile.account);
   const earnedBadges = viewedProfile.badges;
   const visibleBadgeSlugs = isOwner
     ? profileEdit.saved.visibleBadgeSlugs
@@ -477,6 +480,14 @@ export function ProfileSpace({
 
   function goToOwnProfile() {
     router.push("/profile");
+  }
+
+  function saveProfileEdit() {
+    if (!isOwner) {
+      return;
+    }
+
+    dispatchProfileEdit({ type: "save" });
   }
 
   function closeConnections() {
@@ -742,12 +753,14 @@ export function ProfileSpace({
     target?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [isCustomizing, musicPromptActive]);
 
-  // Keep the header in step with a saved profile edit (owner only).
+  // A saved Account settings name is the source of truth for the owner.
   useEffect(() => {
-    if (isOwner) {
-      setSharedDisplayName(profileEdit.saved.displayName);
+    if (!isOwner || !sharedDisplayName) {
+      return;
     }
-  }, [isOwner, profileEdit.saved.displayName, setSharedDisplayName]);
+
+    dispatchProfileEdit({ type: "sync-display-name", displayName: sharedDisplayName });
+  }, [isOwner, sharedDisplayName]);
 
   useEffect(() => {
     if (!activeBadgeSlug) {
@@ -826,12 +839,23 @@ export function ProfileSpace({
                 ) : null}
               </h1>
               <p className="light-text">@{account.username}</p>
+              {account.verified ? (
+                <p className="profile-identity-status">
+                  {account.verificationType === "creator" ? (
+                    <span>{followerTotal.toLocaleString("en-US")} followers</span>
+                  ) : account.verificationType === "founder" ? (
+                    <span>{getVerificationBadgeTitle("founder")}</span>
+                  ) : (
+                    <span>{getVerificationBadgeTitle("standard")}</span>
+                  )}
+                </p>
+              ) : null}
             </div>
             <div className="profile-actions">
               {isOwner ? (
                 <>
                   {editing ? (
-                    <button className="profile-action light-action" type="button" onClick={() => dispatchProfileEdit({ type: "save" })}>Save</button>
+                    <button className="profile-action light-action" type="button" onClick={saveProfileEdit}>Save</button>
                   ) : (
                     <button className="profile-action light-action" type="button" onClick={() => dispatchProfileEdit({ type: "open" })}>Edit profile</button>
                   )}
@@ -946,13 +970,28 @@ export function ProfileSpace({
             <div className="profile-section-heading"><h2>About</h2>{isOwner && editing ? <span className="tag">Editing</span> : null}</div>
             {isOwner && editing ? (
               <>
-                <label className="profile-edit-field">
-                  Display name
-                  <input
-                    value={profileEdit.draft.displayName}
-                    onChange={(event) => dispatchProfileEdit({ type: "change", field: "displayName", value: event.target.value })}
-                  />
-                </label>
+                <div className="profile-edit-name-locked">
+                  <span className="profile-edit-label">
+                    {ownerNameMode === "creator" ? "Creator name" : "Public name"}
+                  </span>
+                  <strong className="profile-edit-locked-name">
+                    {profileEdit.draft.displayName}
+                    {account.verified ? (
+                      <VerifiedSeal
+                        className="profile-verified-seal"
+                        variant={account.verificationType ?? "standard"}
+                        userId={account.id}
+                      />
+                    ) : null}
+                  </strong>
+                  <p>
+                    {ownerNameMode === "person"
+                      ? "Verified people use a first name with a full last name or last initial."
+                      : ownerNameMode === "creator"
+                        ? "Verified Creators can keep a pseudonym."
+                        : "You can use a pseudonym until your account is verified as a person."}
+                  </p>
+                </div>
                 <label className="profile-edit-field">
                   About
                   <textarea
@@ -962,7 +1001,7 @@ export function ProfileSpace({
                   />
                 </label>
                 <div className="profile-edit-actions">
-                  <button className="profile-action light-action" type="button" onClick={() => dispatchProfileEdit({ type: "save" })}>Save</button>
+                  <button className="profile-action light-action" type="button" onClick={saveProfileEdit}>Save</button>
                   <button className="profile-action subtle-action" type="button" onClick={() => dispatchProfileEdit({ type: "cancel" })}>Cancel</button>
                 </div>
               </>
@@ -971,7 +1010,7 @@ export function ProfileSpace({
             )}
             <div className="profile-meta-row">
               <span>{account.joinedLabel}</span>
-              <span>Public profile</span>
+              {!isOwner ? <span>Public profile</span> : null}
             </div>
           </section>
 

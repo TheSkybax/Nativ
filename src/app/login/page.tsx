@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { NativLogo } from "@/components/nativ-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { VerifiedSeal } from "@/components/verified-seal";
-import type { SignInErrors } from "@/lib/auth-session";
+import { DEMO_SIGN_IN_ACCOUNTS, type SignInErrors } from "@/lib/auth-session";
+import { getVerificationBadgeTitle } from "@/lib/verification";
 
 const loginPoints = [
   {
@@ -17,7 +19,7 @@ const loginPoints = [
   },
   {
     title: "Identity you can see",
-    body: "Verified seals show who has been trusted with a badge."
+    body: `Blue ${getVerificationBadgeTitle("standard")} badges confirm a real person. Green ${getVerificationBadgeTitle("creator")} badges mark creators who can keep a pseudonym.`
   },
   {
     title: "Prototype session",
@@ -28,6 +30,8 @@ const loginPoints = [
 export default function LoginPage() {
   const router = useRouter();
   const { user, ready, signIn, signOut } = useAuth();
+  const { displayName: profileDisplayName } = useProfileAppearance();
+  const accountDisplayName = user ? profileDisplayName ?? user.displayName : null;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -72,6 +76,25 @@ export default function LoginPage() {
     }
   }
 
+  function chooseDemoAccount(email: string) {
+    setCreating(false);
+    setEmail(email);
+    setPassword("demo");
+    setErrors({});
+    setAttempted(false);
+    emailRef.current?.focus();
+  }
+
+  const signedInNote = !user
+    ? ""
+    : user.verificationType === "creator"
+      ? `This account has a green ${getVerificationBadgeTitle("creator")} badge. Verified Creators have a large following and can keep a pseudonym.`
+      : user.verificationType === "founder"
+        ? `This account has the ${getVerificationBadgeTitle("founder")} badge and uses a real name. Verified-only posts and communities are open to you.`
+        : user.verified
+          ? `This account has a blue ${getVerificationBadgeTitle("standard")} badge. It uses a real first name with a last name or last initial.`
+          : "This account is unverified, so verified-only posts, communities, and audiences stay locked.";
+
   return (
     <div className="app-shell">
       <header className="topbar login-topbar">
@@ -94,7 +117,7 @@ export default function LoginPage() {
                 <div className="avatar">{user.avatar}</div>
                 <div>
                   <h3>
-                    {user.displayName}
+                    {accountDisplayName}
                     {user.verified ? (
                       <VerifiedSeal
                         className="profile-verified-seal"
@@ -110,13 +133,12 @@ export default function LoginPage() {
                 {user.verified ? "Verified account" : "Unverified account"}
               </span>
               <p className="muted login-session-note">
-                {user.verified
-                  ? "This account carries a founder seal, so verified-only posts and communities are open to you."
-                  : "This account is unverified, so verified-only posts, communities, and audiences stay locked. Sign in with the founder email to compare."}
+                {signedInNote}
               </p>
               <div className="login-session-actions">
                 <Link className="primary-action" href="/">Go to feed</Link>
                 <Link className="login-secondary-action" href="/profile">View profile</Link>
+                <Link className="login-secondary-action" href="/settings">Account settings</Link>
               </div>
               <button
                 className="text-button login-switch"
@@ -142,6 +164,27 @@ export default function LoginPage() {
                   ? "Enter any email and any password to create this demo account. The email you use decides whether the account is verified."
                   : "Enter any email and any password. The email you use decides whether this session is verified."}
               </p>
+
+              <div className="login-demo-accounts" aria-label="Demo accounts">
+                <p className="panel-label">Try a demo account</p>
+                <div className="login-demo-account-list">
+                  {DEMO_SIGN_IN_ACCOUNTS.map((account) => (
+                    <button
+                      key={account.email}
+                      className="login-demo-account"
+                      type="button"
+                      onClick={() => chooseDemoAccount(account.email)}
+                    >
+                      <span>
+                        <strong>{account.displayName}</strong>
+                        <small>{account.role}</small>
+                      </span>
+                      <span className="login-demo-email">{account.email}</span>
+                    </button>
+                  ))}
+                </div>
+                <p className="login-demo-note">Pick an account to fill in its email. Any password works.</p>
+              </div>
 
               <form className="login-form" method="post" onSubmit={handleSubmit} noValidate>
                 {attempted && (errors.email || errors.password) ? (

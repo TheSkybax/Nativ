@@ -479,6 +479,9 @@ export function FeedPostCard({
 }) {
   const { user: sessionUser } = useAuth();
   const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
+  const viewerDisplayName = sessionUser
+    ? profileDisplayName ?? sessionUser.displayName ?? "You"
+    : null;
   const { resolvePost, isDeleted, updatePost, deletePost, localPosts } = usePostMutations();
   const { getComments, addComment } = usePostComments();
   const currentPost = resolvePost(post);
@@ -650,7 +653,7 @@ export function FeedPostCard({
 
   function submitComment() {
     if (!comment.trim() || !sessionUser) return;
-    const commenterName = profileDisplayName ?? sessionUser.displayName ?? "You";
+    const commenterName = viewerDisplayName ?? sessionUser.displayName ?? "You";
     const nextComment: PostComment = {
       id: `comment-${Date.now()}-${comments.length}`,
       userId: sessionUser.id,
@@ -752,9 +755,11 @@ export function FeedPostCard({
                     href={`/profile?user=${item.userId}`}
                     style={item.userId === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}
                   >
-                    {item.displayName}
+                    {item.userId === viewerId && viewerDisplayName ? viewerDisplayName : item.displayName}
                   </Link>
-                  {item.verified ? <VerifiedSeal className="comment-verified-seal" variant={item.verificationType ?? "standard"} userId={item.userId} /> : null}
+                  {item.verified ? (
+                    <VerifiedSeal className="comment-verified-seal" variant={item.verificationType ?? "standard"} userId={item.userId} />
+                  ) : null}
                 </span>
                 <p>{item.text}</p>
               </div>
@@ -772,7 +777,9 @@ export function FeedPostCard({
           <p className="repost-label">
             <span className="repost-icon" aria-hidden="true">↻</span>{" "}
             <span style={currentPost.repostedBy.id === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}>
-              {currentPost.repostedBy.displayName}
+              {currentPost.repostedBy.id === viewerId && viewerDisplayName
+                ? viewerDisplayName
+                : currentPost.repostedBy.displayName}
             </span>
             {currentPost.repostedBy.id === viewerId && currentPost.repostedBy.verified ? (
               <VerifiedSeal className="post-verified-seal" variant={currentPost.repostedBy.verificationType ?? viewerVerificationType} userId={currentPost.repostedBy.id} />
@@ -898,11 +905,15 @@ export function FeedPostCard({
             ) : (
               <Link className="post-author-link" href={`/profile?user=${currentPost.authorId}`}>
                 <span style={currentPost.authorId === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}>
-                  {currentPost.author?.displayName ?? "Community member"}
+                  {currentPost.authorId === viewerId && viewerDisplayName
+                    ? viewerDisplayName
+                    : currentPost.author?.displayName ?? "Community member"}
                 </span>
               </Link>
             )}
-            {!currentPost.ad && currentPost.author?.verified ? <VerifiedSeal className="post-verified-seal" variant={currentPost.author.verificationType ?? "standard"} userId={currentPost.authorId} /> : null}
+            {!currentPost.ad && currentPost.author?.verified ? (
+              <VerifiedSeal className="post-verified-seal" variant={currentPost.author.verificationType ?? "standard"} userId={currentPost.authorId} />
+            ) : null}
           </h3>
           <div className="post-metadata">
             <p className="post-timestamp">{new Date(currentPost.createdAt).toLocaleString(undefined, {

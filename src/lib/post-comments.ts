@@ -15,10 +15,10 @@ export type PostComment = {
 const commentsByPost: Record<string, readonly PostComment[]> = {
   "post-1": [
     { id: "comment-1", userId: "user-2", displayName: "Dragonfire", avatar: "DF", text: "That's actually really interesting.", verified: false },
-    { id: "comment-2", userId: "user-3", displayName: "Horizon", avatar: "HO", text: "I was thinking the exact same thing.", verified: true, verificationType: "standard" }
+    { id: "comment-2", userId: "user-3", displayName: "Maya H.", avatar: "MH", text: "I was thinking the exact same thing.", verified: true, verificationType: "standard" }
   ],
   "post-2": [
-    { id: "comment-3", userId: "user-3", displayName: "Horizon", avatar: "HO", text: "That sounds like a great reset.", verified: true, verificationType: "standard" }
+    { id: "comment-3", userId: "user-3", displayName: "Maya H.", avatar: "MH", text: "That sounds like a great reset.", verified: true, verificationType: "standard" }
   ],
   "post-3": [
     { id: "comment-4", userId: "user-2", displayName: "Dragonfire", avatar: "DF", text: "Clear rules make such a difference.", verified: false },
@@ -28,7 +28,7 @@ const commentsByPost: Record<string, readonly PostComment[]> = {
   // thread guests can open and read without taking any action.
   "discovery-post-1": [
     { id: "comment-6", userId: "user-2", displayName: "Dragonfire", avatar: "DF", text: "The old market is such a good place to shoot.", verified: false },
-    { id: "comment-7", userId: "user-3", displayName: "Horizon", avatar: "HO", text: "Six frames is a good constraint. I want to see the set.", verified: true, verificationType: "standard" }
+    { id: "comment-7", userId: "user-3", displayName: "Maya H.", avatar: "MH", text: "Six frames is a good constraint. I want to see the set.", verified: true, verificationType: "standard" }
   ]
 };
 

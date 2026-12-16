@@ -56,7 +56,7 @@ describe("post reposts", () => {
     }
 
     const followersRepost = createRepostPost({ ...originalPost, visibility: "followers" }, actor, 1000);
-    const chained = createRepostPost(followersRepost, { id: "user-3", displayName: "Horizon", avatar: "HO" }, 2000);
+    const chained = createRepostPost(followersRepost, { id: "user-3", displayName: "Maya H.", avatar: "MH" }, 2000);
     expect(chained.visibility).toBe("followers");
     expect(getPostAudience(chained)).toBe("followers");
   });
@@ -105,7 +105,7 @@ describe("post reposts", () => {
   });
 
   it("allows reposting another user's repost", () => {
-    const horizon = { id: "user-3", displayName: "Horizon", avatar: "HO" };
+    const horizon = { id: "user-3", displayName: "Maya H.", avatar: "MH" };
     const horizonRepost = addRepostPost([], originalPost, horizon, 2000);
     const actorReshare = addRepostPost(horizonRepost, horizonRepost[0], actor, 3000);
 
@@ -118,7 +118,7 @@ describe("post reposts", () => {
   });
 
   it("blocks reposting another user's repost that wraps your own post", () => {
-    const horizon = { id: "user-3", displayName: "Horizon", avatar: "HO" };
+    const horizon = { id: "user-3", displayName: "Maya H.", avatar: "MH" };
     const ownPost = { ...originalPost, id: "post-own", authorId: actor.id };
     const horizonRepost = createRepostPost(ownPost, horizon, 2000);
 
@@ -138,7 +138,7 @@ describe("post reposts", () => {
     const otherViewer = addRepostPost(
       first,
       originalPost,
-      { id: "user-3", displayName: "Horizon", avatar: "HO" },
+      { id: "user-3", displayName: "Maya H.", avatar: "MH" },
       2000
     );
     const otherOriginal = addRepostPost(

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { getVerificationIssuedLabel } from "@/lib/verification";
+import { getVerificationBadgeTitle, getVerificationIssuedLabel } from "@/lib/verification";
 
 export type VerificationSealVariant = "founder" | "standard" | "creator";
 
@@ -13,19 +13,19 @@ const sealStyles: Record<VerificationSealVariant, {
   shadow: string;
 }> = {
   founder: {
-    title: "Founder Seal",
+    title: getVerificationBadgeTitle("founder"),
     highlight: "#fff1a8",
     midtone: "#e5b943",
     shadow: "#8c6118"
   },
   standard: {
-    title: "Verified",
+    title: getVerificationBadgeTitle("standard"),
     highlight: "#c6e7ff",
     midtone: "#4da5e8",
     shadow: "#205b9c"
   },
   creator: {
-    title: "Verified Creator",
+    title: getVerificationBadgeTitle("creator"),
     highlight: "#c9f4c8",
     midtone: "#55bd72",
     shadow: "#24713d"

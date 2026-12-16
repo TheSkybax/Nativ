@@ -39,6 +39,18 @@ describe("profile editing", () => {
     });
   });
 
+  it("keeps a saved account settings name in step with the profile", () => {
+    const state = createProfileEditState(savedProfile);
+    const synced = profileEditReducer(state, {
+      type: "sync-display-name",
+      displayName: "Calvin Mercer"
+    });
+
+    expect(synced.saved.displayName).toBe("Calvin Mercer");
+    expect(synced.draft.displayName).toBe("Calvin Mercer");
+    expect(synced.editing).toBe(false);
+  });
+
   it("discards draft changes when cancelled", () => {
     const editing = profileEditReducer(createProfileEditState(savedProfile), { type: "open" });
     const changed = profileEditReducer(editing, {

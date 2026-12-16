@@ -24,6 +24,25 @@ describe("demo session identities", () => {
     });
   });
 
+  it("signs in the verified person and Verified Creator demo accounts", () => {
+    expect(buildSession("maya@nativ.app")).toMatchObject({
+      id: "user-3",
+      username: "horizon",
+      displayName: "Maya H.",
+      avatar: "MH",
+      verified: true,
+      verificationType: "standard"
+    });
+    expect(buildSession("studio@nativ.app")).toMatchObject({
+      id: "user-5",
+      username: "studionorth",
+      displayName: "Studio North",
+      avatar: "SN",
+      verified: true,
+      verificationType: "creator"
+    });
+  });
+
   it("creates an unverified account for every other email", () => {
     const session = buildSession("sam.rivera@example.com");
 

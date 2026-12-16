@@ -9,6 +9,7 @@ import {
   createCommunityInvite,
   createDemoManagedCommunities,
   getCommunityInviteError,
+  getCommunityLeadershipIds,
   getCommunityPostingPolicyLabel,
   getCommunityVisibilityLabel,
   getCommunityViewerRole,
@@ -65,6 +66,24 @@ describe("community roles", () => {
 
   it("keeps signed-out visitors unprivileged", () => {
     expect(getCommunityViewerRole(community, null)).toBe("visitor");
+  });
+
+  it("lists the admin with the moderators in the leadership list", () => {
+    expect(getCommunityLeadershipIds(community)).toEqual([
+      "user-1",
+      "user-2",
+      "liker-maya",
+      "liker-theo"
+    ]);
+  });
+
+  it("does not list the admin twice if they also appear as a moderator", () => {
+    expect(
+      getCommunityLeadershipIds({
+        founderId: "user-1",
+        moderatorIds: ["user-2", "user-1"]
+      })
+    ).toEqual(["user-1", "user-2"]);
   });
 });
 

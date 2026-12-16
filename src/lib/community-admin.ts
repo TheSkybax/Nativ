@@ -298,6 +298,28 @@ export function getCommunityViewerRole(
   return community.moderatorIds.includes(viewerId) ? "moderator" : "member";
 }
 
+/**
+ * The people who run a community: the admin first, then the appointed
+ * moderators, with no duplicates.
+ */
+export function getCommunityLeadershipIds(
+  community: Pick<ManagedCommunity, "founderId" | "moderatorIds">
+): string[] {
+  const ids: string[] = [];
+
+  if (community.founderId) {
+    ids.push(community.founderId);
+  }
+
+  for (const userId of community.moderatorIds) {
+    if (userId && !ids.includes(userId)) {
+      ids.push(userId);
+    }
+  }
+
+  return ids;
+}
+
 export function applyCommunitySettings(
   community: ManagedCommunity,
   settings: { visibility?: CommunityVisibility; postingPolicy?: CommunityPostingPolicy }

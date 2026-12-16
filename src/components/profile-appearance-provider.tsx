@@ -1,17 +1,27 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { useAuth } from "@/components/auth-provider";
+import {
+  buildDefaultAccountNameSettings,
+  getPublicDisplayName,
+  normalizeAccountNameSettings,
+  readAccountNameSettings,
+  resolveAccountNameSettings,
+  writeAccountNameSettings,
+  type AccountNameSettings
+} from "@/lib/account-settings";
 import type { NameColor } from "@/lib/personalization";
 
 type ProfileAppearanceContextValue = {
   nameColor: NameColor;
   setNameColor: (nameColor: NameColor) => void;
-  // The owner's edited display name, shared with the app header so a profile
-  // edit is reflected there too. NULL means "use the viewer's name".
+  // The public name shown in the header and used for the viewer's activity.
   displayName: string | null;
-  setDisplayName: (displayName: string) => void;
+  // The verified-person, creator, or member name settings for this account.
+  accountNameSettings: AccountNameSettings | null;
+  saveAccountNameSettings: (settings: AccountNameSettings) => void;
 };
 
 type OwnedValue<T> = {
@@ -28,28 +38,72 @@ export function ProfileAppearanceProvider({ children }: { children: ReactNode })
     ownerId: null,
     value: "nativ"
   });
-  const [displayNameState, setDisplayNameState] = useState<OwnedValue<string | null>>({
+  const [storedSettingsState, setStoredSettingsState] = useState<OwnedValue<AccountNameSettings | null>>({
     ownerId: null,
     value: null
   });
+
+  // Account name choices are stored per account in this browser. Reload the
+  // saved choice whenever the signed-in account changes.
+  useEffect(() => {
+    if (!user) {
+      setStoredSettingsState({ ownerId: null, value: null });
+      return;
+    }
+
+    setStoredSettingsState({
+      ownerId: user.id,
+      value: readAccountNameSettings(user.id, user)
+    });
+  }, [user]);
 
   // Appearance edits belong to the account that made them. Deriving the value
   // from the current account keeps a previous session's name and color from
   // leaking into the next one or into the signed-out header.
   const nameColor = nameColorState.ownerId === ownerId ? nameColorState.value : "nativ";
-  const displayName = displayNameState.ownerId === ownerId ? displayNameState.value : null;
+  const savedSettings =
+    storedSettingsState.ownerId === ownerId ? storedSettingsState.value : null;
+  const defaultSettings = useMemo(
+    () => (user ? buildDefaultAccountNameSettings(user) : null),
+    [user]
+  );
+  const accountNameSettings = savedSettings ?? defaultSettings;
+  const displayName =
+    user && accountNameSettings
+      ? getPublicDisplayName(user, accountNameSettings)
+      : null;
 
   const setNameColor = useCallback((value: NameColor) => {
     setNameColorState({ ownerId, value });
   }, [ownerId]);
 
-  const setDisplayName = useCallback((value: string) => {
-    setDisplayNameState({ ownerId, value });
-  }, [ownerId]);
+  const saveAccountNameSettings = useCallback((settings: AccountNameSettings) => {
+    if (!ownerId || !user) {
+      return;
+    }
+
+    const normalized = normalizeAccountNameSettings(
+      resolveAccountNameSettings(user, settings)
+    );
+    writeAccountNameSettings(ownerId, normalized);
+    setStoredSettingsState({ ownerId, value: normalized });
+  }, [ownerId, user]);
 
   const contextValue = useMemo(
-    () => ({ nameColor, setNameColor, displayName, setDisplayName }),
-    [displayName, nameColor, setDisplayName, setNameColor]
+    () => ({
+      nameColor,
+      setNameColor,
+      displayName,
+      accountNameSettings,
+      saveAccountNameSettings
+    }),
+    [
+      accountNameSettings,
+      displayName,
+      nameColor,
+      saveAccountNameSettings,
+      setNameColor
+    ]
   );
 
   return (

@@ -1,5 +1,6 @@
 import type { VerificationSealVariant } from "@/components/verified-seal";
 import { demoUsers } from "./demo-data";
+import { demoProfiles } from "./demo-profiles";
 
 export type DemoPerson = {
   userId: string;
@@ -8,9 +9,15 @@ export type DemoPerson = {
   avatar: string;
   verified?: boolean;
   verificationType?: VerificationSealVariant;
+  /** Demo follower total; Verified Creators must have a large following. */
+  followers?: number;
   /** True only when this account has a profile page to open. */
   hasProfile?: boolean;
 };
+
+const profileFollowers = new Map(
+  demoProfiles.map((profile) => [profile.account.id, profile.account.followers])
+);
 
 const demoProfilePeople: DemoPerson[] = demoUsers.map((user) => ({
   userId: user.id,
@@ -20,6 +27,7 @@ const demoProfilePeople: DemoPerson[] = demoUsers.map((user) => ({
   verified: user.verified,
   verificationType:
     "verificationType" in user ? user.verificationType : undefined,
+  followers: profileFollowers.get(user.id),
   hasProfile: true
 }));
 
@@ -33,7 +41,7 @@ export const communityPeople: DemoPerson[] = [
   { userId: "liker-priya", displayName: "Priya Shah", username: "priyashah", avatar: "PS" },
   { userId: "liker-luca", displayName: "Luca Romano", username: "lucaromano", avatar: "LR" },
   { userId: "liker-noor", displayName: "Noor Haddad", username: "noorhaddad", avatar: "NH" },
-  { userId: "liker-elena", displayName: "Elena Vidal", username: "elenavidal", avatar: "EV", verified: true, verificationType: "creator" },
+  { userId: "liker-elena", displayName: "Elena Vidal", username: "elenavidal", avatar: "EV", verified: true, verificationType: "creator", followers: 2500 },
   { userId: "liker-marcus", displayName: "Marcus Reed", username: "marcusreed", avatar: "MR" },
   { userId: "liker-sana", displayName: "Sana Iqbal", username: "sanaiqbal", avatar: "SI" },
   { userId: "liker-ben", displayName: "Ben Okafor", username: "benokafor", avatar: "BO" },
@@ -46,7 +54,7 @@ export const communityPeople: DemoPerson[] = [
   { userId: "liker-sam", displayName: "Sam Patel", username: "sampatel", avatar: "SP" },
   { userId: "liker-hana", displayName: "Hana Sato", username: "hanasato", avatar: "HS" },
   { userId: "liker-leo", displayName: "Leo Martins", username: "leomartins", avatar: "LM" },
-  { userId: "liker-paper", displayName: "Paper Trail", username: "papertrail", avatar: "PT", verified: true, verificationType: "creator" },
+  { userId: "liker-paper", displayName: "Paper Trail", username: "papertrail", avatar: "PT", verified: true, verificationType: "creator", followers: 1800 },
   { userId: "liker-rumi", displayName: "Rumi Ali", username: "rumiali", avatar: "RA" }
 ];
 

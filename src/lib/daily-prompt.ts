@@ -84,7 +84,7 @@ export const promptResponsePreviews: PromptResponsePreview[] = [
   },
   {
     userId: "user-3",
-    displayName: "Horizon",
+    displayName: "Maya H.",
     text: "The sky looked completely different five minutes ago."
   },
   {

@@ -13,6 +13,7 @@ export type ProfileEditState = {
 export type ProfileEditAction =
   | { type: "open" }
   | { type: "change"; field: "displayName" | "bio"; value: string }
+  | { type: "sync-display-name"; displayName: string }
   | { type: "toggle-badge"; slug: string; visible: boolean }
   | { type: "reorder-badge"; slug: string; targetIndex: number }
   | { type: "restore-badge-order"; slugs: string[] }
@@ -46,6 +47,19 @@ export function profileEditReducer(state: ProfileEditState, action: ProfileEditA
         ...state,
         draft: { ...state.draft, [action.field]: action.value }
       };
+    case "sync-display-name": {
+      if (state.saved.displayName === action.displayName) {
+        return state;
+      }
+
+      return {
+        ...state,
+        saved: { ...state.saved, displayName: action.displayName },
+        draft: state.editing
+          ? state.draft
+          : { ...state.draft, displayName: action.displayName }
+      };
+    }
     case "toggle-badge":
       if (!state.editing || state.draft.visibleBadgeSlugs.includes(action.slug) === action.visible) {
         return state;

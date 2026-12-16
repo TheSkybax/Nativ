@@ -1,3 +1,16 @@
+import type { VerificationSealVariant } from "@/components/verified-seal";
+
+/** The title each verification badge shows in the app. */
+export const VERIFICATION_BADGE_TITLES: Record<VerificationSealVariant, string> = {
+  founder: "Founder",
+  standard: "Verified",
+  creator: "Verified Creator"
+};
+
+export function getVerificationBadgeTitle(variant: VerificationSealVariant = "standard") {
+  return VERIFICATION_BADGE_TITLES[variant];
+}
+
 /**
  * The date each verified demo account got its seal. The badge tooltip shows
  * this date, so a badge says what it is and when it was issued.

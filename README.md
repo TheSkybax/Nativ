@@ -22,7 +22,7 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 - Earned badges can be selected for display and reordered by dragging; accessible move controls are also available.
 - Profile customization previews name colors, header gradients, and profile panel colors.
 - The signed-in profile name color is shared across supported profile, post, and comment surfaces.
-- Verified seals support Founder (gold), standard verified (blue), and verified creator (green) variants.
+- Verified badges support Verified (blue), Verified Creator (green), and Founder (gold) variants.
 - Experimental gold root artwork grows from beneath the logo through the page background.
 
 ### Daily prompts and communities

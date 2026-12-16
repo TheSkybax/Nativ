@@ -11,6 +11,7 @@ import {
   communityAdminCapabilities,
   communityVisitorCapabilities,
   getCommunityInviteError,
+  getCommunityLeadershipIds,
   getCommunityPostingPolicyLabel,
   getCommunityVisibilityLabel,
   getCommunityViewerRole,
@@ -62,6 +63,13 @@ function formatCommunityDate(value: string) {
   return Number.isNaN(date.getTime()) ? "" : communityDateFormat.format(date);
 }
 
+function formatModeratorCountLabel(moderatorCount: number, hasAdmin: boolean) {
+  const moderatorLabel = `${moderatorCount} ${
+    moderatorCount === 1 ? "moderator" : "moderators"
+  }`;
+  return hasAdmin ? `1 admin and ${moderatorLabel}` : moderatorLabel;
+}
+
 function getInitials(name: string) {
   return (
     name
@@ -80,7 +88,10 @@ function resolveCommunityPerson(
 ) {
   const person = demoPeople.find((entry) => entry.userId === userId);
   if (person) {
-    return { name: person.displayName, avatar: person.avatar };
+    return {
+      name: viewer?.id === userId ? viewer.displayName : person.displayName,
+      avatar: person.avatar
+    };
   }
 
   if (viewer?.id === userId) {
@@ -101,7 +112,7 @@ function resolveDemoPerson(
 ): DemoPerson {
   const person = demoPeople.find((entry) => entry.userId === userId);
   if (person) {
-    return person;
+    return viewer?.id === userId ? { ...person, displayName: viewer.displayName } : person;
   }
 
   const resolved = resolveCommunityPerson(userId, viewer);
@@ -124,7 +135,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
   const { hasJoined, joinedIds } = useCommunityMembership();
   const { isDeleted } = usePostMutations();
   const { user } = useAuth();
-  const { nameColor } = useProfileAppearance();
+  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
   const [activeTab, setActiveTab] = useState<CommunityTab>("overview");
   const [peopleList, setPeopleList] = useState<PeopleListKind | null>(null);
   const peopleTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -144,7 +155,12 @@ export function CommunitySpace({ slug }: { slug: string }) {
   const canManageInvites = Boolean(
     community && isAdmin && community.visibility === "private"
   );
-  const viewer = user ? { id: user.id, displayName: user.displayName, avatar: user.avatar } : null;
+  const viewer = useMemo(
+    () => user
+      ? { id: user.id, displayName: profileDisplayName ?? user.displayName, avatar: user.avatar }
+      : null,
+    [user, profileDisplayName]
+  );
 
   const announcements = useMemo(
     () =>
@@ -202,27 +218,22 @@ export function CommunitySpace({ slug }: { slug: string }) {
       .sort((first, second) => first.displayName.localeCompare(second.displayName));
   }, [community]);
 
-  const moderatorPeople = useMemo(() => {
+  const leadershipPeople = useMemo(() => {
     if (!community) {
       return [];
     }
 
-    const listViewer = user
-      ? { id: user.id, displayName: user.displayName, avatar: user.avatar }
-      : null;
-    return community.moderatorIds.map((userId) =>
-      resolveDemoPerson(userId, listViewer)
+    return getCommunityLeadershipIds(community).map((userId) =>
+      resolveDemoPerson(userId, viewer)
     );
-  }, [community, user]);
+  }, [community, viewer]);
 
   const memberPeople = useMemo(() => {
     if (!community) {
       return [];
     }
 
-    const listViewer = user
-      ? { id: user.id, displayName: user.displayName, avatar: user.avatar }
-      : null;
+    const listViewer = viewer;
     const ids: string[] = [];
     const seen = new Set<string>();
     const add = (userId: string | null | undefined) => {
@@ -251,7 +262,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
     }
 
     return ids.map((userId) => resolveDemoPerson(userId, listViewer));
-  }, [community, joinedIds, user]);
+  }, [community, joinedIds, user, viewer]);
 
   function closePeopleList() {
     setPeopleList(null);
@@ -1047,17 +1058,20 @@ export function CommunitySpace({ slug }: { slug: string }) {
 
       {peopleList ? (
         <PeopleDialog
-          title={peopleList === "members" ? "Members" : "Moderators"}
+          title={peopleList === "members" ? "Members" : "Admin and moderators"}
           countLabel={
             peopleList === "members"
               ? `${community.members.toLocaleString("en-US")} ${
                   community.members === 1 ? "member" : "members"
                 }`
-              : `${moderators.length} ${
-                  moderators.length === 1 ? "moderator" : "moderators"
-                }`
+              : formatModeratorCountLabel(moderators.length, Boolean(community.founderId))
           }
-          people={peopleList === "members" ? memberPeople : moderatorPeople}
+          people={peopleList === "members" ? memberPeople : leadershipPeople}
+          roleById={
+            peopleList === "moderators" && community.founderId
+              ? { [community.founderId]: "Admin" }
+              : undefined
+          }
           viewerId={user?.id ?? null}
           viewerNameColor={profileNameColorStyles[nameColor]}
           emptyMessage={
@@ -1068,7 +1082,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
           note={
             peopleList === "members"
               ? "Showing the demo members for this space. The full list is not loaded in the preview."
-              : "Moderators help the admin run this space."
+              : "The admin started this space. Moderators are trusted people chosen by the admin."
           }
           onClose={closePeopleList}
         />

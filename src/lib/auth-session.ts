@@ -1,10 +1,34 @@
 import type { VerificationSealVariant } from "@/components/verified-seal";
+import { getVerificationBadgeTitle } from "./verification";
 
 // The prototype has no account backend: the browser keeps only the signed-in
 // email and derives the demo identity from it on every visit.
 export const SESSION_STORAGE_KEY = "nativ-demo-session";
 export const VERIFIED_DEMO_EMAIL = "skybax14@gmail.com";
+export const VERIFIED_PERSON_DEMO_EMAIL = "maya@nativ.app";
+export const VERIFIED_CREATOR_DEMO_EMAIL = "studio@nativ.app";
 export const VERIFIED_DEMO_USER_ID = "user-1";
+
+export const DEMO_SIGN_IN_ACCOUNTS = [
+  {
+    email: VERIFIED_DEMO_EMAIL,
+    displayName: "Calvin M.",
+    role: getVerificationBadgeTitle("founder"),
+    verificationType: "founder"
+  },
+  {
+    email: VERIFIED_PERSON_DEMO_EMAIL,
+    displayName: "Maya H.",
+    role: getVerificationBadgeTitle("standard"),
+    verificationType: "standard"
+  },
+  {
+    email: VERIFIED_CREATOR_DEMO_EMAIL,
+    displayName: "Studio North",
+    role: getVerificationBadgeTitle("creator"),
+    verificationType: "creator"
+  }
+] as const;
 
 export type AuthSession = {
   id: string;
@@ -15,6 +39,8 @@ export type AuthSession = {
   bio: string;
   verified: boolean;
   verificationType?: VerificationSealVariant;
+  /** Full last name for a verified person whose public name shows an initial. */
+  fullLastName?: string;
 };
 
 export type SignInCredentials = {
@@ -82,7 +108,35 @@ export function buildSession(email: string): AuthSession {
       avatar: "CM",
       bio: "Photographer, maker, and weekend walker.",
       verified: true,
-      verificationType: "founder"
+      verificationType: "founder",
+      fullLastName: "Mercer"
+    };
+  }
+
+  if (normalizedEmail === VERIFIED_PERSON_DEMO_EMAIL) {
+    return {
+      id: "user-3",
+      email: normalizedEmail,
+      username: "horizon",
+      displayName: "Maya H.",
+      avatar: "MH",
+      bio: "Community first, always.",
+      verified: true,
+      verificationType: "standard",
+      fullLastName: "Hassan"
+    };
+  }
+
+  if (normalizedEmail === VERIFIED_CREATOR_DEMO_EMAIL) {
+    return {
+      id: "user-5",
+      email: normalizedEmail,
+      username: "studionorth",
+      displayName: "Studio North",
+      avatar: "SN",
+      bio: "A small studio making useful, beautiful things.",
+      verified: true,
+      verificationType: "creator"
     };
   }
 

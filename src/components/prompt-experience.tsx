@@ -7,13 +7,14 @@ import { SignInPrompt } from "@/components/sign-in-prompt";
 import { useAuth } from "@/components/auth-provider";
 import { useFollow } from "@/components/follow-provider";
 import { VERIFIED_DEMO_USER_ID } from "@/lib/auth-session";
+import { demoPeople } from "@/lib/demo-people";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { promptResponsePreviews, type DailyPrompt } from "@/lib/daily-prompt";
 import { profileNameColorStyles } from "@/lib/personalization";
 import { VerifiedSeal } from "@/components/verified-seal";
 
 export function PromptExperience({ prompt }: { prompt: DailyPrompt }) {
-  const { nameColor } = useProfileAppearance();
+  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
   const { user } = useAuth();
   const { followedUserIds } = useFollow();
   const [photo, setPhoto] = useState<File | null>(null);
@@ -110,18 +111,30 @@ export function PromptExperience({ prompt }: { prompt: DailyPrompt }) {
             </span>
           </div>
           <div className="response-grid">
-            {promptResponsePreviews.map((response) => (
-              <article key={response.userId} className="response-card">
-                <div className="avatar">{response.displayName.slice(0, 2).toUpperCase()}</div>
-                <div>
-                  <strong style={response.userId === VERIFIED_DEMO_USER_ID ? { color: profileNameColorStyles[nameColor] } : undefined}>
-                    {response.displayName}
-                  </strong>
-                  {response.userId === VERIFIED_DEMO_USER_ID ? <VerifiedSeal className="comment-verified-seal" variant="founder" userId={response.userId} /> : null}
-                  <p>{response.text}</p>
-                </div>
-              </article>
-            ))}
+            {promptResponsePreviews.map((response) => {
+              const person = demoPeople.find((entry) => entry.userId === response.userId);
+              const responseName = user && response.userId === user.id && profileDisplayName
+                ? profileDisplayName
+                : response.displayName;
+              return (
+                <article key={response.userId} className="response-card">
+                  <div className="avatar">{responseName.slice(0, 2).toUpperCase()}</div>
+                  <div>
+                    <strong style={response.userId === VERIFIED_DEMO_USER_ID ? { color: profileNameColorStyles[nameColor] } : undefined}>
+                      {responseName}
+                    </strong>
+                    {person?.verified ? (
+                      <VerifiedSeal
+                        className="comment-verified-seal"
+                        variant={person.verificationType ?? "standard"}
+                        userId={person.userId}
+                      />
+                    ) : null}
+                    <p>{response.text}</p>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
       ) : (

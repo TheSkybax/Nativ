@@ -77,6 +77,7 @@ export function PeopleDialog({
   title,
   countLabel,
   people,
+  roleById,
   viewerId,
   viewerNameColor,
   emptyMessage,
@@ -86,6 +87,7 @@ export function PeopleDialog({
   title: string;
   countLabel: string;
   people: readonly DemoPerson[];
+  roleById?: Readonly<Record<string, string>>;
   viewerId: string | null;
   viewerNameColor: string;
   emptyMessage: string;
@@ -190,6 +192,7 @@ export function PeopleDialog({
             {people.map((person) => {
               const href = getDemoPersonProfileHref(person, viewerId);
               const isViewer = person.userId === viewerId;
+              const role = roleById?.[person.userId];
 
               return (
                 <li
@@ -208,6 +211,7 @@ export function PeopleDialog({
                       href={href}
                       style={isViewer ? { color: viewerNameColor } : undefined}
                     />
+                    {role ? <span className="likes-dialog-role">{role}</span> : null}
                   </span>
                 </li>
               );

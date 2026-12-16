@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent, ReactNode } from "react";
 import { demoCommunities } from "@/lib/communities";
+import { demoPeople } from "@/lib/demo-people";
 import { getCurrentDailyPrompt, promptResponsePreviews } from "@/lib/daily-prompt";
 import {
   contentFilterOptions,
@@ -98,6 +99,16 @@ export function AppShell({
                   />
                 ) : null}
               </Link>
+              <Link
+                className="account-settings-link"
+                href="/settings"
+                aria-label="Account settings"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              </Link>
               <button className="sign-out-button" type="button" onClick={signOut}>Sign out</button>
             </div>
           ) : (
@@ -113,7 +124,7 @@ export function AppShell({
 }
 
 const peopleToFollow = [
-  { id: "user-3", name: "Horizon" },
+  { id: "user-3", name: "Maya H." },
   { id: "user-5", name: "Studio North" },
   { id: "user-4", name: "Field Notes" }
 ] as const;
@@ -188,7 +199,7 @@ export function SocialShell({
   const { user: viewer } = useAuth();
   const router = useRouter();
   const { followedUserIds, isFollowing, toggleFollow } = useFollow();
-  const { nameColor } = useProfileAppearance();
+  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
   const isDiscovery = mode === "discovery";
   const [audience, setAudience] = useState<"all" | "people" | "communities">("all");
   const [contentFilter, setContentFilter] = useState<ContentFilterSelection>("all");
@@ -517,6 +528,7 @@ export function SocialShell({
     const poll = pollDraftReady ? buildPostPoll(composerPollOptions, composerPollMultiple) : null;
     if (!text && !hasImages && !poll) return;
 
+    const viewerDisplayName = profileDisplayName ?? viewer.displayName;
     const tags = parsePostTags([...composerTags, composerTagInput].join(","));
     addPost({
       id: `local-${Date.now()}`,
@@ -531,12 +543,12 @@ export function SocialShell({
         ? composerImages.map((image, index) => ({
             url: image.url,
             alt: composerImages.length === 1
-              ? `Image shared by ${viewer.displayName}`
-              : `Image ${index + 1} of ${composerImages.length} shared by ${viewer.displayName}`
+              ? `Image shared by ${viewerDisplayName}`
+              : `Image ${index + 1} of ${composerImages.length} shared by ${viewerDisplayName}`
           }))
         : undefined,
       author: {
-        displayName: viewer.displayName,
+        displayName: viewerDisplayName,
         username: viewer.username,
         verified: viewer.verified,
         verificationType: viewer.verificationType,
@@ -1055,21 +1067,30 @@ export function SocialShell({
                   <p className="muted">Sign in to see responses from people you follow.</p>
                 )}
                 <div className="prompt-response-list">
-                  {promptResponses.map((response) => (
-                    <p key={response.userId}>
-                      <strong style={response.userId === viewer?.id ? { color: profileNameColorStyles[nameColor] } : undefined}>
-                        {response.displayName}
-                      </strong>
-                      {response.userId === viewer?.id && viewer?.verified ? (
-                        <VerifiedSeal
-                          className="comment-verified-seal"
-                          variant={viewer.verificationType ?? "standard"}
-                          userId={viewer.id}
-                        />
-                      ) : null}
-                      : &quot;{response.text}&quot;
-                    </p>
-                  ))}
+                  {promptResponses.map((response) => {
+                    const person = demoPeople.find((entry) => entry.userId === response.userId);
+                    const isViewer = response.userId === viewer?.id;
+                    const verified = person?.verified ?? (isViewer && Boolean(viewer?.verified));
+                    const variant = person?.verificationType ?? (isViewer ? viewer?.verificationType : undefined) ?? "standard";
+                    const responseName = isViewer && profileDisplayName
+                      ? profileDisplayName
+                      : response.displayName;
+                    return (
+                      <p key={response.userId}>
+                        <strong style={isViewer ? { color: profileNameColorStyles[nameColor] } : undefined}>
+                          {responseName}
+                        </strong>
+                        {verified ? (
+                          <VerifiedSeal
+                            className="comment-verified-seal"
+                            variant={variant}
+                            userId={person?.userId ?? response.userId}
+                          />
+                        ) : null}
+                        : &quot;{response.text}&quot;
+                      </p>
+                    );
+                  })}
                 </div>
                 <Link className="text-button" href="/daily-prompts">Answer today&apos;s prompt →</Link>
               </section>

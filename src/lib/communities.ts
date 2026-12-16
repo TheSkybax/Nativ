@@ -162,6 +162,6 @@ export const demoCommunityPosts = [
     createdAt: "2026-08-16T08:30:00Z",
     title: "Prototype drop: a calm-note-taking workflow",
     body: "Tiny personal systems are often more useful than huge productivity suites.",
-    author: "Horizon"
+    author: "Maya H."
   }
 ];
