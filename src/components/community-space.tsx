@@ -29,6 +29,8 @@ import { CommunityJoinButton } from "./community-join-button";
 import { useCommunityMembership } from "./community-membership-provider";
 import { useCommunityStore } from "./community-store-provider";
 import { FeedPostCard, type FeedPost } from "./feed-post-card";
+import { LinkedText } from "./linked-text";
+import { PersonLink } from "./person-link";
 import { PeopleDialog } from "./people-dialog";
 import { usePostMutations } from "./post-mutations-provider";
 import { useProfileAppearance } from "./profile-appearance-provider";
@@ -399,9 +401,11 @@ export function CommunitySpace({ slug }: { slug: string }) {
             ) : null}
           </div>
           <p className="community-description">
-            {canViewPrivateContent
-              ? community.description
-              : "This private community is invite-only. Ask the admin for an invite."}
+            {canViewPrivateContent ? (
+              <LinkedText text={community.description} />
+            ) : (
+              "This private community is invite-only. Ask the admin for an invite."
+            )}
           </p>
         </div>
         <div className="community-hero-side">
@@ -418,7 +422,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
                 ))}
               </div>
               <p className="community-started-line">
-                Started by {founder.name} · {formatCommunityDate(community.createdAt)}
+                Started by <PersonLink userId={community.founderId}>{founder.name}</PersonLink> · {formatCommunityDate(community.createdAt)}
               </p>
             </div>
           ) : null}
@@ -531,7 +535,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
                 </div>
                 {latestAnnouncement ? (
                   <div className="community-announcement is-preview">
-                    <p>{latestAnnouncement.body}</p>
+                    <p><LinkedText text={latestAnnouncement.body} /></p>
                     <p className="community-announcement-meta">
                       <span>{formatCommunityDate(latestAnnouncement.createdAt)}</span>
                     </p>
@@ -559,7 +563,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
               {community.rules.length ? (
                 <ol className="community-rule-preview">
                   {community.rules.slice(0, 3).map((rule) => (
-                    <li key={rule.id}>{rule.text}</li>
+                    <li key={rule.id}><LinkedText text={rule.text} /></li>
                   ))}
                 </ol>
               ) : (
@@ -624,7 +628,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
                   <span className="community-rule-number" aria-hidden="true">
                     {index + 1}
                   </span>
-                  <p>{rule.text}</p>
+                  <p><LinkedText text={rule.text} /></p>
                   {isAdmin ? (
                     <button
                       className="community-remove-button"
@@ -719,7 +723,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
             <ul className="community-announcement-list">
               {announcements.map((announcement) => (
                 <li className="community-announcement" key={announcement.id}>
-                  <p>{announcement.body}</p>
+                  <p><LinkedText text={announcement.body} /></p>
                   <div className="community-announcement-meta">
                     <span>Posted {formatCommunityDate(announcement.createdAt)}</span>
                     {isAdmin ? (
@@ -757,7 +761,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
                   </span>
                   <span className="community-person-copy">
                     <span className="community-person-name">
-                      {founder.name}
+                      <PersonLink userId={community.founderId}>{founder.name}</PersonLink>
                       {founderIsViewer ? <span className="community-person-you">You</span> : null}
                     </span>
                     <small>Admin · started this community</small>
@@ -770,7 +774,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
                       {moderator.avatar}
                     </span>
                     <span className="community-person-copy">
-                      <span className="community-person-name">{moderator.name}</span>
+                      <span className="community-person-name"><PersonLink userId={moderator.userId}>{moderator.name}</PersonLink></span>
                       <small>Moderator · trusted by the admin</small>
                     </span>
                     {isAdmin ? (
@@ -881,7 +885,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
                           {person.avatar}
                         </span>
                         <span className="community-person-copy">
-                          <span className="community-person-name">{person.name}</span>
+                          <span className="community-person-name"><PersonLink userId={person.userId}>{person.name}</PersonLink></span>
                           <small>
                             {person.email} ·{" "}
                             {joined ? "Joined this community" : "Invite pending"}
@@ -1033,9 +1037,11 @@ export function CommunitySpace({ slug }: { slug: string }) {
                 )}
               </ul>
               <p className="community-save-note">
-                {isAdmin
-                  ? "Every change applies at once for this browser."
-                  : `The admin is ${founder.name}.`}
+                {isAdmin ? (
+                  "Every change applies at once for this browser."
+                ) : (
+                  <>The admin is <PersonLink userId={community.founderId}>{founder.name}</PersonLink>.</>
+                )}
               </p>
             </div>
           </section>

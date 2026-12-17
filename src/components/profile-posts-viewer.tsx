@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { FeedPostCard } from "@/components/feed-post-card";
+import { PersonLink } from "@/components/person-link";
 import { useFollow } from "@/components/follow-provider";
 import { usePostMutations } from "@/components/post-mutations-provider";
+import { getProfileHref } from "@/lib/profile-href";
 import { hasDeletedPostInChain } from "@/lib/post-reposts";
 import {
   resolveProfileQuery,
@@ -32,7 +34,7 @@ export function ProfilePostsViewer({
         <p className="eyebrow">Profile posts</p>
         <h1>Profile not found</h1>
         <p className="muted">
-          That profile link doesn&apos;t match a demo account. Check the address
+          That profile link doesn&apos;t match a known account. Check the address
           or head back to your own profile.
         </p>
         <Link className="primary-action" href="/profile">
@@ -64,12 +66,12 @@ export function ProfilePostsViewer({
       <section className="panel profile-posts-page-header">
         <Link
           className="back-link"
-          href={`/profile?user=${encodeURIComponent(profile.account.id)}`}
+          href={getProfileHref(profile.account.id)}
         >
           ← Back to profile
         </Link>
         <p className="eyebrow">Profile posts</p>
-        <h1>Posts by {profile.account.displayName}</h1>
+        <h1>Posts by <PersonLink userId={profile.account.id}>{profile.account.displayName}</PersonLink></h1>
         <p className="muted">
           {totalPosts.toLocaleString("en-US")} Posts
           {totalPosts !== visiblePosts.length ? (

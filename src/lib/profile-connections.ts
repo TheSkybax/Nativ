@@ -32,8 +32,8 @@ function rotate<T>(items: readonly T[], offset: number) {
 
 /**
  * Demo connection lists are samples from the known demo people. Counts are
- * capped at the profile totals; demo profiles stay at the top, and only those
- * rows get profile links.
+ * capped at the profile totals; seeded demo profiles stay at the top, and
+ * every row links to a profile.
  */
 export function getProfileConnections(profile: ConnectionProfile): ProfileConnections {
   const candidates = demoPeople.filter((person) => person.userId !== profile.id);
@@ -42,7 +42,7 @@ export function getProfileConnections(profile: ConnectionProfile): ProfileConnec
   const community = candidates.filter((person) => !person.hasProfile);
   const verifiedCommunity = community.filter((person) => person.verified);
   const unverifiedCommunity = community.filter((person) => !person.verified);
-  // Keep the clickable demo profiles at the top of both lists. The following
+  // Keep the seeded demo profiles at the top of both lists. The following
   // list rotates only the community names; the follower sample puts known
   // verified people before unverified people.
   const following = [...profilePeople, ...rotate(community, 3 + (hash % 11))];

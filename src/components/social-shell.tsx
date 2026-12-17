@@ -5,8 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent, ReactNode } from "react";
 import { demoCommunities } from "@/lib/communities";
-import { demoPeople } from "@/lib/demo-people";
-import { getCurrentDailyPrompt, promptResponsePreviews } from "@/lib/daily-prompt";
+import {
+  formatDailyPictureTime,
+  formatMinutesAfterNotification,
+  getFollowedDailyPictures,
+  todayResponses,
+  yesterdayPictures
+} from "@/lib/daily-picture";
 import {
   contentFilterOptions,
   isContentFilterActive,
@@ -33,6 +38,7 @@ import {
   type RecentSearchEntry
 } from "@/lib/recent-searches";
 import { hasDeletedPostInChain } from "@/lib/post-reposts";
+import { getProfileHref } from "@/lib/profile-href";
 import { getExploreTopics, getTrendingTags } from "@/lib/trending";
 import { canViewPostForViewer, isInViewerFollowingFeed } from "@/lib/social-rules";
 import { useAuth } from "./auth-provider";
@@ -40,8 +46,11 @@ import { AdvertisingProvider, SidebarAd, TopBannerAd } from "./banner-ad";
 import { DiscoveryFeed } from "./discovery-feed";
 import { EmotePicker } from "./emote-picker";
 import { FeedSearch } from "./feed-search";
+import { useDailyPicture } from "./daily-picture-provider";
 import { useFollow } from "./follow-provider";
 import { FeedPostCard, type FeedPost } from "./feed-post-card";
+import { LinkedText } from "./linked-text";
+import { PersonLink } from "./person-link";
 import { useProfileAppearance } from "./profile-appearance-provider";
 import { usePostMutations } from "./post-mutations-provider";
 import { useRootBackdrop } from "./use-root-backdrop";
@@ -79,7 +88,7 @@ export function AppShell({
           <Link href="/">Following</Link>
           <Link href="/discovery">Discovery</Link>
           <Link href="/communities">Communities</Link>
-          <Link href="/daily-prompts">Prompts</Link>
+          <Link href="/daily-picture">Daily Picture</Link>
         </nav>
 
         <div className="header-user-controls">
@@ -199,7 +208,8 @@ export function SocialShell({
   const { user: viewer } = useAuth();
   const router = useRouter();
   const { followedUserIds, isFollowing, toggleFollow } = useFollow();
-  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
+  const { displayName: profileDisplayName } = useProfileAppearance();
+  const dailyPicture = useDailyPicture();
   const isDiscovery = mode === "discovery";
   const [audience, setAudience] = useState<"all" | "people" | "communities">("all");
   const [contentFilter, setContentFilter] = useState<ContentFilterSelection>("all");
@@ -225,12 +235,22 @@ export function SocialShell({
   useRootBackdrop(headingRef);
   const postMutations = usePostMutations();
   const { localPosts, addPost, repostPost } = postMutations;
-  const prompt = getCurrentDailyPrompt();
   // The follow graph is session-scoped demo state: seeded per account, then
   // changed by the Follow buttons and reset on sign-out.
   const activeFollowedUserIds = followedUserIds;
-  const followedResponses = promptResponsePreviews.filter((response) => activeFollowedUserIds.has(response.userId));
-  const [promptResponses, setPromptResponses] = useState(followedResponses.slice(0, 3));
+  const followedYesterdayPictures = getFollowedDailyPictures(
+    yesterdayPictures,
+    activeFollowedUserIds,
+    viewer?.id
+  );
+  const followedTodayResponses = getFollowedDailyPictures(
+    todayResponses,
+    activeFollowedUserIds,
+    viewer?.id
+  );
+  const followedDailyPreview = dailyPicture.isOpen
+    ? followedTodayResponses
+    : followedYesterdayPictures;
   const hasContentFilter = contentFilter !== "all";
   const hasSearchQuery = Boolean(searchQuery.trim());
   const activeFilterCount =
@@ -238,10 +258,6 @@ export function SocialShell({
   const pollDraftFilled = composerPollOpen && composerPollOptions.some((option) => option.trim());
   const pollDraftError = composerPollOpen ? getPollDraftError(composerPollOptions) : "";
   const pollDraftReady = pollDraftFilled && !pollDraftError;
-
-  useEffect(() => {
-    setPromptResponses([...followedResponses].sort(() => Math.random() - 0.5).slice(0, 3));
-  }, [activeFollowedUserIds, viewer?.id]);
 
   useEffect(() => {
     try {
@@ -1010,7 +1026,7 @@ export function SocialShell({
                     const following = isFollowing(person.id);
                     return (
                       <div key={person.id}>
-                        <Link className="rail-person-name" href={`/profile?user=${person.id}`}><strong>{person.name}</strong></Link>
+                        <Link className="rail-person-name" href={getProfileHref(person.id)}><strong>{person.name}</strong></Link>
                         <button
                           className={following ? "is-following" : ""}
                           type="button"
@@ -1054,45 +1070,79 @@ export function SocialShell({
             </>
           ) : (
             <>
-              <section className="panel prompt-teaser">
-                <p className="panel-label">Today&apos;s prompt</p>
-                <Link className="prompt-teaser-link" href="/daily-prompts"><h3>{prompt.question}</h3></Link>
-                {viewer ? (
-                  <p className="muted">
-                    {followedResponses.length === 0
-                      ? "Follow people to see their answers here."
-                      : `${followedResponses.length} people you follow have answered.`}
-                  </p>
-                ) : (
-                  <p className="muted">Sign in to see responses from people you follow.</p>
-                )}
-                <div className="prompt-response-list">
-                  {promptResponses.map((response) => {
-                    const person = demoPeople.find((entry) => entry.userId === response.userId);
-                    const isViewer = response.userId === viewer?.id;
-                    const verified = person?.verified ?? (isViewer && Boolean(viewer?.verified));
-                    const variant = person?.verificationType ?? (isViewer ? viewer?.verificationType : undefined) ?? "standard";
-                    const responseName = isViewer && profileDisplayName
-                      ? profileDisplayName
-                      : response.displayName;
-                    return (
-                      <p key={response.userId}>
-                        <strong style={isViewer ? { color: profileNameColorStyles[nameColor] } : undefined}>
-                          {responseName}
-                        </strong>
-                        {verified ? (
-                          <VerifiedSeal
-                            className="comment-verified-seal"
-                            variant={variant}
-                            userId={person?.userId ?? response.userId}
-                          />
+              <section className="panel daily-picture-teaser">
+                <p className="panel-label">Daily Picture</p>
+                {dailyPicture.ready ? (
+                  <>
+                    <Link className="daily-picture-teaser-link" href="/daily-picture">
+                      <h3>
+                        {dailyPicture.isOpen
+                          ? dailyPicture.todayPost
+                            ? "Today's picture is in."
+                            : "It's time for today's picture."
+                          : `Today's picture opens at ${formatDailyPictureTime(dailyPicture.opensAt)}.`}
+                      </h3>
+                    </Link>
+                    <p className="muted">
+                      {dailyPicture.isOpen
+                        ? dailyPicture.todayPost
+                          ? followedTodayResponses.length
+                            ? "See how people you follow responded."
+                            : "A new time is picked tomorrow."
+                          : viewer
+                            ? "Take a picture from wherever you are."
+                            : "Sign in to take today's picture."
+                        : followedYesterdayPictures.length
+                          ? `${followedYesterdayPictures.length} ${followedYesterdayPictures.length === 1 ? "person you follow shared" : "people you follow shared"} yesterday.`
+                          : "See yesterday's pictures while you wait."}
+                    </p>
+                    {followedDailyPreview.length ? (
+                      <>
+                        <ul
+                          className="daily-picture-teaser-list"
+                          aria-label={
+                            dailyPicture.isOpen
+                              ? "Captions from people you follow today"
+                              : "Captions from people you follow yesterday"
+                          }
+                        >
+                          {followedDailyPreview.slice(0, 2).map((picture) => (
+                            <li key={picture.id}>
+                              <strong><PersonLink userId={picture.userId}>{picture.displayName}</PersonLink></strong>
+                              <span><LinkedText text={picture.caption} /></span>
+                              <small className="daily-picture-teaser-time">
+                                Posted {formatMinutesAfterNotification(picture.minutesAfterNotification)} after the notification.
+                              </small>
+                            </li>
+                          ))}
+                        </ul>
+                        {followedDailyPreview.length > 2 ? (
+                          <p className="daily-picture-teaser-more">
+                            +{followedDailyPreview.length - 2} more
+                          </p>
                         ) : null}
-                        : &quot;{response.text}&quot;
+                        {dailyPicture.isOpen && !dailyPicture.todayPost ? (
+                          <p className="daily-picture-teaser-hint">
+                            Their photos stay hidden until you post yours.
+                          </p>
+                        ) : null}
+                      </>
+                    ) : dailyPicture.isOpen && viewer ? (
+                      <p className="daily-picture-teaser-hint">
+                        Follow people to see their captions here.
                       </p>
-                    );
-                  })}
-                </div>
-                <Link className="text-button" href="/daily-prompts">Answer today&apos;s prompt →</Link>
+                    ) : null}
+                  </>
+                ) : (
+                  <p className="muted">Finding today&apos;s time...</p>
+                )}
+                <Link className="text-button daily-picture-teaser-action" href="/daily-picture">
+                  {dailyPicture.ready && dailyPicture.isOpen
+                    ? dailyPicture.todayPost
+                      ? "See today's pictures →"
+                      : "Take today's picture →"
+                    : "See yesterday's pictures →"}
+                </Link>
               </section>
               <SidebarAd placement="following-right" />
             </>

@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth-provider";
 import { SignInPrompt } from "@/components/sign-in-prompt";
 import { VerifiedSeal } from "@/components/verified-seal";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
+import { PersonLink } from "@/components/person-link";
 import {
   getAccountNameMode,
   getLastNameInitial,
@@ -132,7 +133,7 @@ function AccountSettings() {
         <div className="account-settings-identity">
           <div className="avatar">{user.avatar}</div>
           <div>
-            <strong>{previewName}</strong>
+            <strong><PersonLink userId={user.id}>{previewName}</PersonLink></strong>
             {mode !== "member" ? (
               <VerifiedSeal
                 className="profile-verified-seal"
@@ -241,7 +242,7 @@ function AccountSettings() {
               <dl className="account-settings-locked-name">
                 <div>
                   <dt>Creator name</dt>
-                  <dd>{draft.displayName}</dd>
+                  <dd><PersonLink userId={user.id}>{draft.displayName}</PersonLink></dd>
                 </div>
               </dl>
               <p className="account-settings-hint">
@@ -292,7 +293,7 @@ function AccountSettings() {
           <div className="account-settings-preview" aria-live="polite">
             <span>Public name preview</span>
             <strong>
-              {previewName}
+              <PersonLink userId={user.id}>{previewName}</PersonLink>
               {mode !== "member" ? (
                 <VerifiedSeal
                   className="profile-verified-seal"

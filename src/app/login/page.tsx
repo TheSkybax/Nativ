@@ -7,6 +7,7 @@ import type { FormEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { NativLogo } from "@/components/nativ-logo";
+import { PersonLink } from "@/components/person-link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { VerifiedSeal } from "@/components/verified-seal";
 import { DEMO_SIGN_IN_ACCOUNTS, type SignInErrors } from "@/lib/auth-session";
@@ -117,7 +118,7 @@ export default function LoginPage() {
                 <div className="avatar">{user.avatar}</div>
                 <div>
                   <h3>
-                    {accountDisplayName}
+                    <PersonLink userId={user.id}>{accountDisplayName}</PersonLink>
                     {user.verified ? (
                       <VerifiedSeal
                         className="profile-verified-seal"

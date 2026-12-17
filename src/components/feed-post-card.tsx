@@ -32,8 +32,11 @@ import {
 import { submitOnEnter } from "@/lib/enter-submit";
 import { canRepostPost, getPostAudience, hasDeletedPostInChain, hasRepostByViewer } from "@/lib/post-reposts";
 import type { PostComment } from "@/lib/post-comments";
+import { getProfileHref } from "@/lib/profile-href";
 import { isHiddenFromUnverifiedViewer } from "@/lib/social-rules";
 import { EmotePicker } from "./emote-picker";
+import { LinkedText } from "./linked-text";
+import { PersonLink } from "./person-link";
 import { useFollow } from "./follow-provider";
 import { PostImageViewer } from "./post-image-viewer";
 import { PostLikeControl } from "./post-likes";
@@ -123,6 +126,7 @@ function PostImageGrid({ images }: { images: readonly PostImage[] }) {
 }
 
 type PollVoterTooltip = {
+  userId: string;
   name: string;
   left: number;
   top: number;
@@ -143,6 +147,7 @@ function PostPollBlock({
   const { followedUserIds } = useFollow();
   const [visibleCount, setVisibleCount] = useState(pollOptionPageSize);
   const [voterTooltip, setVoterTooltip] = useState<PollVoterTooltip | null>(null);
+  const voterTooltipHideTimeout = useRef<number | null>(null);
   const totalVotes = votes.reduce((total, count) => total + count, 0);
   const allVisible = visibleCount >= poll.options.length;
   const canShowMore = poll.options.length > pollOptionPageSize;
@@ -156,12 +161,32 @@ function PostPollBlock({
     : `${totalVotes} ${totalVotes === 1 ? "vote" : "votes"}`;
   const showResults = totalVotes > 0;
 
+  function clearVoterTooltipHideTimeout() {
+    if (voterTooltipHideTimeout.current !== null) {
+      window.clearTimeout(voterTooltipHideTimeout.current);
+      voterTooltipHideTimeout.current = null;
+    }
+  }
+
+  function hideVoterTooltip() {
+    clearVoterTooltipHideTimeout();
+    setVoterTooltip(null);
+  }
+
+  function scheduleVoterTooltipHide() {
+    clearVoterTooltipHideTimeout();
+    voterTooltipHideTimeout.current = window.setTimeout(() => {
+      voterTooltipHideTimeout.current = null;
+      setVoterTooltip(null);
+    }, 220);
+  }
+
   useEffect(() => {
     if (!voterTooltip) {
       return;
     }
 
-    const hide = () => setVoterTooltip(null);
+    const hide = () => hideVoterTooltip();
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         hide();
@@ -172,13 +197,17 @@ function PostPollBlock({
     window.addEventListener("resize", hide);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
+      clearVoterTooltipHideTimeout();
       window.removeEventListener("scroll", hide, true);
       window.removeEventListener("resize", hide);
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [voterTooltip]);
 
-  function showVoterTooltip(element: HTMLElement, name: string) {
+  function showVoterTooltip(
+    element: HTMLElement,
+    voter: { userId: string; displayName: string }
+  ) {
     const rect = element.getBoundingClientRect();
     if (!rect.width || !rect.height) {
       return;
@@ -195,7 +224,8 @@ function PostPollBlock({
     );
 
     setVoterTooltip({
-      name,
+      userId: voter.userId,
+      name: voter.displayName,
       left,
       top: placement === "above" ? rect.top - 6 : rect.bottom + 6,
       placement
@@ -257,11 +287,12 @@ function PostPollBlock({
                         className="post-poll-voter"
                         onPointerEnter={(event) => {
                           if (event.pointerType !== "touch") {
-                            showVoterTooltip(event.currentTarget, voter.displayName);
+                            clearVoterTooltipHideTimeout();
+                            showVoterTooltip(event.currentTarget, voter);
                           }
                         }}
-                        onPointerLeave={() => setVoterTooltip(null)}
-                        onPointerCancel={() => setVoterTooltip(null)}
+                        onPointerLeave={scheduleVoterTooltipHide}
+                        onPointerCancel={hideVoterTooltip}
                       >
                         {voter.avatar}
                       </span>
@@ -310,9 +341,10 @@ function PostPollBlock({
               className="post-poll-voter-tooltip"
               data-placement={voterTooltip.placement}
               style={{ left: voterTooltip.left, top: voterTooltip.top }}
-              aria-hidden="true"
+              onPointerEnter={clearVoterTooltipHideTimeout}
+              onPointerLeave={scheduleVoterTooltipHide}
             >
-              {voterTooltip.name}
+              <PersonLink userId={voterTooltip.userId}>{voterTooltip.name}</PersonLink>
             </span>,
             document.body
           )
@@ -745,14 +777,14 @@ export function FeedPostCard({
         <div className="comment-list">
           {comments.map((item) => (
             <div key={item.id} className="comment-item">
-              <Link href={`/profile?user=${item.userId}`} className="avatar-link" aria-label={`View ${item.displayName}'s profile`}>
+              <Link href={getProfileHref(item.userId)} className="avatar-link" aria-label={`View ${item.displayName}'s profile`}>
                 <div className="mini-avatar">{item.avatar}</div>
               </Link>
               <div>
                 <span className="comment-author-line">
                   <Link
                     className="comment-author"
-                    href={`/profile?user=${item.userId}`}
+                    href={getProfileHref(item.userId)}
                     style={item.userId === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}
                   >
                     {item.userId === viewerId && viewerDisplayName ? viewerDisplayName : item.displayName}
@@ -761,7 +793,7 @@ export function FeedPostCard({
                     <VerifiedSeal className="comment-verified-seal" variant={item.verificationType ?? "standard"} userId={item.userId} />
                   ) : null}
                 </span>
-                <p>{item.text}</p>
+                <p><LinkedText text={item.text} /></p>
               </div>
             </div>
           ))}
@@ -776,11 +808,14 @@ export function FeedPostCard({
         <div className="post-topline">
           <p className="repost-label">
             <span className="repost-icon" aria-hidden="true">↻</span>{" "}
-            <span style={currentPost.repostedBy.id === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}>
+            <PersonLink
+              userId={currentPost.repostedBy.id}
+              style={currentPost.repostedBy.id === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}
+            >
               {currentPost.repostedBy.id === viewerId && viewerDisplayName
                 ? viewerDisplayName
                 : currentPost.repostedBy.displayName}
-            </span>
+            </PersonLink>
             {currentPost.repostedBy.id === viewerId && currentPost.repostedBy.verified ? (
               <VerifiedSeal className="post-verified-seal" variant={currentPost.repostedBy.verificationType ?? viewerVerificationType} userId={currentPost.repostedBy.id} />
             ) : null}
@@ -849,7 +884,7 @@ export function FeedPostCard({
             </div>
           </div>
         ) : currentPost.text ? (
-          <p className="post-body">{currentPost.text}</p>
+          <p className="post-body"><LinkedText text={currentPost.text} /></p>
         ) : null}
         {!editing && currentPost.poll ? (
           <PostPollBlock
@@ -886,7 +921,7 @@ export function FeedPostCard({
             <div className="avatar">{currentPost.ad.avatar}</div>
           </a>
         ) : (
-          <Link href={`/profile?user=${currentPost.authorId}`} className="avatar-link" aria-label={`View ${currentPost.author?.displayName ?? "user"}'s profile`}>
+          <Link href={getProfileHref(currentPost.authorId)} className="avatar-link" aria-label={`View ${currentPost.author?.displayName ?? "user"}'s profile`}>
             <div className="avatar">{currentPost.author?.avatar ?? "NA"}</div>
           </Link>
         )}
@@ -903,7 +938,7 @@ export function FeedPostCard({
                 {currentPost.ad.brandName}
               </a>
             ) : (
-              <Link className="post-author-link" href={`/profile?user=${currentPost.authorId}`}>
+              <Link className="post-author-link" href={getProfileHref(currentPost.authorId)}>
                 <span style={currentPost.authorId === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}>
                   {currentPost.authorId === viewerId && viewerDisplayName
                     ? viewerDisplayName
@@ -1033,7 +1068,7 @@ export function FeedPostCard({
         </div>
       ) : (
         <>
-          {currentPost.text ? <p className="post-body">{currentPost.text}</p> : null}
+          {currentPost.text ? <p className="post-body"><LinkedText text={currentPost.text} /></p> : null}
           {postImages.length ? <PostImageGrid images={postImages} /> : null}
           {currentPost.poll ? (
             <PostPollBlock

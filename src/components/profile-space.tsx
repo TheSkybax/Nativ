@@ -5,6 +5,8 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } fro
 import type { CSSProperties, PointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import { BadgeIcon } from "@/components/badge-icon";
+import { DailyPicturePhotoView } from "@/components/daily-picture-photo";
+import { useDailyPicture } from "@/components/daily-picture-provider";
 import { useFollow } from "@/components/follow-provider";
 import { PeopleDialog } from "@/components/people-dialog";
 import { ProfileMusicChoices } from "@/components/profile-music-choices";
@@ -12,6 +14,8 @@ import { ProfileMusicPlayer } from "@/components/profile-music-player";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { VerifiedSeal } from "@/components/verified-seal";
 import { FeedPostCard } from "@/components/feed-post-card";
+import { LinkedText } from "@/components/linked-text";
+import { PersonLink } from "@/components/person-link";
 import { usePostMutations } from "@/components/post-mutations-provider";
 import {
   getBadge,
@@ -42,6 +46,11 @@ import { getAccountNameMode } from "@/lib/account-settings";
 import { getVerificationBadgeTitle } from "@/lib/verification";
 import { createProfileEditState, profileEditReducer } from "@/lib/profile-edit";
 import { getProfileConnections } from "@/lib/profile-connections";
+import {
+  formatMinutesAfterNotification,
+  getProfileDailyPhoto,
+  todayResponses
+} from "@/lib/daily-picture";
 import { hasDeletedPostInChain, isRepostByViewer } from "@/lib/post-reposts";
 import type { ProfileAccount, ProfileBadge, ProfileRecord } from "@/lib/demo-profiles";
 import { canViewPostForViewer } from "@/lib/social-rules";
@@ -283,6 +292,7 @@ export function ProfileSpace({
     followingCount,
     followerCount
   } = useFollow();
+  const daily = useDailyPicture();
   const viewerProfile =
     profiles.find((profile) => profile.account.id === viewer.id) ?? profiles[0];
   const viewedAccountId = initialViewedAccountId ?? viewer.id;
@@ -306,6 +316,7 @@ export function ProfileSpace({
   const [developerPreviewCustomization, setDeveloperPreviewCustomization] = useState<Partial<ProfileCustomization>>({});
   const [profilePostFilter, setProfilePostFilter] = useState<ProfilePostFilter>("all");
   const [visibleProfilePostCount, setVisibleProfilePostCount] = useState(PROFILE_POSTS_PAGE_SIZE);
+  const [ownDailyPhotoUrl, setOwnDailyPhotoUrl] = useState<string | null>(null);
   const customizationPanelRef = useRef<HTMLElement | null>(null);
   const followingStatRef = useRef<HTMLButtonElement | null>(null);
   const followersStatRef = useRef<HTMLButtonElement | null>(null);
@@ -347,6 +358,17 @@ export function ProfileSpace({
   const account = isOwner
     ? { ...viewerProfile.account, ...profileEdit.saved }
     : viewedProfile.account;
+  const profileDailyPhoto = getProfileDailyPhoto({
+    isOpen: daily.isOpen,
+    isOwner,
+    viewerHasShared: daily.todayPost !== null,
+    followsViewedProfile,
+    ownPost: daily.todayPost,
+    ownImageUrl: ownDailyPhotoUrl,
+    ownDisplayName: account.displayName,
+    opensAt: daily.opensAt,
+    response: todayResponses.find((picture) => picture.userId === viewedProfile.account.id) ?? null
+  });
   const ownerNameMode = getAccountNameMode(viewerProfile.account);
   const earnedBadges = viewedProfile.badges;
   const visibleBadgeSlugs = isOwner
@@ -477,6 +499,17 @@ export function ProfileSpace({
       mood: readProfileMusicPreference(profileId)
     });
   }, [viewedProfile.account.id]);
+
+  useEffect(() => {
+    if (!isOwner || !daily.todayPost) {
+      setOwnDailyPhotoUrl(null);
+      return;
+    }
+
+    const url = URL.createObjectURL(daily.todayPost.file);
+    setOwnDailyPhotoUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [daily.todayPost, isOwner]);
 
   function goToOwnProfile() {
     router.push("/profile");
@@ -813,7 +846,7 @@ export function ProfileSpace({
       ) : null}
       {!isOwner ? (
         <div className="profile-view-switcher" aria-label="Profile navigation">
-          <span>Viewing @{account.username}</span>
+          <span>Viewing <PersonLink userId={account.id}>@{account.username}</PersonLink></span>
           <button type="button" onClick={goToOwnProfile}>Back to my profile</button>
         </div>
       ) : null}
@@ -833,7 +866,7 @@ export function ProfileSpace({
             <div className="profile-heading-copy">
               <p className="eyebrow">{isOwner ? "My profile" : "Public profile"}</p>
               <h1 style={{ color: nameColor }}>
-                <span className="profile-display-name">{account.displayName}</span>
+                <PersonLink userId={account.id} className="profile-display-name">{account.displayName}</PersonLink>
                 {account.verified ? (
                   <VerifiedSeal className="profile-verified-seal" variant={account.verificationType ?? "standard"} userId={account.id} />
                 ) : null}
@@ -1006,7 +1039,7 @@ export function ProfileSpace({
                 </div>
               </>
             ) : (
-              <p className="profile-bio">{account.bio}</p>
+              <p className="profile-bio"><LinkedText text={account.bio} /></p>
             )}
             <div className="profile-meta-row">
               <span>{account.joinedLabel}</span>
@@ -1156,6 +1189,50 @@ export function ProfileSpace({
             ) : null}
           </section>
         </div>
+
+        {profileDailyPhoto ? (
+          <section
+            className="profile-daily-photo panel dark-panel"
+            data-profile-color={displayCustomization.profileCardsColor}
+            aria-labelledby="profile-daily-photo-heading"
+          >
+            <div className="profile-section-heading">
+              <div>
+                <p className="eyebrow">Today</p>
+                <h2 id="profile-daily-photo-heading">Daily Picture</h2>
+              </div>
+            </div>
+            <div className={`profile-daily-photo-body${profileDailyPhoto.imageUrl ? "" : " is-copy-only"}`}>
+              {profileDailyPhoto.imageUrl ? (
+                <DailyPicturePhotoView
+                  key={profileDailyPhoto.imageUrl}
+                  src={profileDailyPhoto.imageUrl}
+                  alt={profileDailyPhoto.alt}
+                  className="profile-daily-photo-image"
+                  buttonClassName="profile-daily-photo-button"
+                />
+              ) : null}
+              <div className="profile-daily-photo-copy">
+                {profileDailyPhoto.caption ? (
+                  <p className="profile-daily-photo-caption">
+                    <LinkedText text={profileDailyPhoto.caption} />
+                  </p>
+                ) : (
+                  <p className="profile-daily-photo-caption muted">No caption.</p>
+                )}
+                <p className="profile-daily-photo-timing">
+                  Posted {formatMinutesAfterNotification(profileDailyPhoto.minutesAfterNotification)} after the notification.
+                </p>
+                {profileDailyPhoto.isPhotoHidden ? (
+                  <p className="profile-daily-photo-hidden">
+                    This photo stays hidden until you post yours.{" "}
+                    <Link href="/daily-picture">Take today&apos;s picture</Link>
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          </section>
+        ) : null}
 
         <section className="profile-posts" aria-labelledby="profile-posts-heading">
             <div className="profile-section-heading">
@@ -1311,7 +1388,7 @@ export function ProfileSpace({
                     onSelect={(profilePanelColor, status) => chooseCosmetic("profilePanelColor", profilePanelColor, status)}
                   />
                   <ColorChoiceGroup
-                    label="About and Badges panels"
+                    label="About, Badges, and Daily Picture panels"
                     options={profileCardsColorOptions}
                     selected={displayCustomization.profileCardsColor}
                     eligibility={cosmeticEligibility}

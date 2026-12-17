@@ -1,6 +1,6 @@
 # Nativ
 
-Nativ is a social platform prototype exploring a calmer, more intentional approach to online connection. Its current product scope includes social feeds, interest-based discovery, profile identity and customization, daily photo prompts, and community discovery. The interface emphasizes privacy choices, thoughtful participation, verified identity, accessibility, and a distinctive visual identity.
+Nativ is a social platform prototype exploring a calmer, more intentional approach to online connection. Its current product scope includes social feeds, interest-based discovery, profile identity and customization, a daily picture, and community discovery. The interface emphasizes privacy choices, thoughtful participation, verified identity, accessibility, and a distinctive visual identity.
 
 ## Current features
 
@@ -11,7 +11,7 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 - Post interactions including likes, comments, and reposts.
 - Authors can edit or delete their posts, change the audience, and choose tags suggested from post text.
 - Audience options include everyone, verified-only, followers, verified followers, and only me.
-- Feed posts identify authors and support links to their profiles.
+- Feed posts identify authors and support links to their profiles. Known people's names and @handles in post text, comments, captions, bios, and community updates also open their profiles.
 - Sponsored posts are ads, not accounts: the brand name and avatar open the advertiser's site in a new tab, and an in-post link goes to the advertised product.
 
 ### Profiles and identity
@@ -25,15 +25,15 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 - Verified badges support Verified (blue), Verified Creator (green), and Founder (gold) variants.
 - Experimental gold root artwork grows from beneath the logo through the page background.
 
-### Daily prompts and communities
+### Daily Picture and communities
 
-- Daily prompt page with an optional photo response, local image preview, caption, and demo response previews.
+- Daily Picture page with one random notification time per day, yesterday's pictures until that time opens today's picture, a camera-first photo share with an optional caption, and responses from people you follow whose photos stay hidden until you share yours. Each Daily Picture post shows how long after the notification it was shared. On a phone, **Take today's picture** opens the camera. On a computer, it offers the camera or a screenshot capture where you pick a screen or window and drag a box over the part to keep. Click a Daily Picture to view it larger. Profiles show a Daily Picture section for people who posted today; photos from people you follow stay hidden until you share yours.
 - Community directory with search, topic categories, joined and discover sections, and sample community pages.
 - Community creation page is currently a draft UI; it does not create or persist a community.
 
 ### Shared experience
 
-- Responsive navigation across Following, Discovery, Communities, and Prompts.
+- Responsive navigation across Following, Discovery, Communities, and Daily Picture.
 - Light and dark themes.
 - Shared visual styling, including the Nativ logo and background artwork.
 - Reusable advertising placements, with support for an ad-free shell configuration.
@@ -49,36 +49,37 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 | `/communities` | Searchable community directory |
 | `/communities/new` | Community creation draft |
 | `/communities/[slug]` | Sample community detail page |
-| `/daily-prompts` | Daily photo prompt experience |
+| `/daily-picture` | Daily Picture gallery and photo capture |
 
 ## API routes
 
-The app includes prototype route handlers for registration and login, feed data, profile data, daily prompts, and the community directory:
+The app includes prototype route handlers for registration and login, feed data, profile data, the daily picture, and the community directory:
 
 - `POST /api/auth/register`
 - `POST /api/auth/login`
 - `GET /api/feed`
 - `GET /api/profile`
-- `GET /api/daily-prompts`
+- `GET /api/daily-picture`
 - `GET /api/communities`
 
 These handlers are not a complete production backend. Most return demo data. The authentication helper stores users in a process-local in-memory map and hashes passwords, but there is no database, session/token system, or durable account storage.
 
-The UI login is separate from those handlers and works on the static export. `/login` keeps a demo session in `localStorage` (the email only, never the password) and derives the account from it. The founder email in `src/lib/auth-session.ts` signs in verified; every other email creates an unverified account. Posting, commenting, reposting, Daily Prompt responses, and community creation require a session; the feed, discovery, communities, and prompts stay readable while signed out. The demo follow graph starts from the founder's seeded follows. Every signed-in account can follow or unfollow people, which affects followers-only content while that account is signed in; the changes persist for the browser tab and reset when the account signs out. The two `POST` API handlers remain `next dev` only.
+The UI login is separate from those handlers and works on the static export. `/login` keeps a demo session in `localStorage` (the email only, never the password) and derives the account from it. The founder email in `src/lib/auth-session.ts` signs in verified; every other email creates an unverified account. Posting, commenting, reposting, Daily Picture photos, and community creation require a session; the feed, discovery, communities, and the Daily Picture page stay readable while signed out. The demo follow graph starts from the founder's seeded follows. Every signed-in account can follow or unfollow people, which affects followers-only content while that account is signed in; the changes persist for the browser tab and reset when the account signs out. The two `POST` API handlers remain `next dev` only.
 
 ## Prototype boundaries
 
-- Demo accounts, feed content, community membership, prompt responses, and badge assignments are used throughout the app.
-- Interactive post and profile changes are client-side prototype state; they reset on refresh and are not synchronized across users. Follows and community joins persist per account in this browser tab, and follows reset on sign-out.
+- Demo accounts, feed content, community membership, yesterday's Daily Picture photos, today's demo Daily Picture responses, and badge assignments are used throughout the app.
+- Interactive post and profile changes are client-side prototype state; they reset on refresh and are not synchronized across users. A Daily Picture post belongs to one account and day, stays while you move between pages, and resets on refresh. Follows and community joins persist per account in this browser tab, and follows reset on sign-out.
 - The API login and registration endpoints are not connected to a durable identity system. The `/login` page is a client-side prototype session, so the stored email is not a security boundary and should not be treated as authentication.
-- Community creation, moderation, access requests, event tracking, notification delivery, and production recommendation infrastructure are not implemented.
+- Community creation, moderation, access requests, event tracking, background push notifications, and production recommendation infrastructure are not implemented. Daily Picture reminders appear in the app while it is open; they do not arrive when the app is closed.
+- Computer camera previews and screenshot clips use the browser's camera and screen-sharing permissions. The browser asks for permission, and screen sharing stops as soon as the clip is taken. A phone opens its camera through the browser's camera input.
 - Profile badges and cosmetics have modeled eligibility rules, but several awards rely on explicit demo assignments because the required account, billing, participation, or event data is not connected.
 - The Early Member cutoff (`2026-01-01`) and Founding Member limit (first 1,000 members) are placeholders. Early Supporter is defined as one of the first 100 subscribers, but subscription order is not tracked.
 - Cosmetics are not purchasable. Event eligibility and free-promotion grants are represented in the catalog model but have no connected grant workflow.
 
 ### Badge and cosmetic demo rules
 
-The badge catalog covers membership, posting, conversations, community participation, Daily Prompt participation, founder, and subscription milestones. Demo thresholds include 50 and 250 posted comments for conversation badges; 25 and 100 qualifying community discussion participations; 7 and 30 prompt responses; and 30 and 365 eligible subscription days. These values demonstrate the model and are not production requirements. Comment aggregates should count posted comments rather than edits when event tracking is added.
+The badge catalog covers membership, posting, conversations, community participation, Daily Picture participation, founder, and subscription milestones. Demo thresholds include 50 and 250 posted comments for conversation badges; 25 and 100 qualifying community discussion participations; 7 and 30 Daily Picture shares; and 30 and 365 eligible subscription days. These values demonstrate the model and are not production requirements. Comment aggregates should count posted comments rather than edits when event tracking is added.
 
 Normal profile customization hides locked and unreleased cosmetics. To inspect the catalog during development, set `NATIV_PROFILE_COSMETICS_PREVIEW=1` before starting the app:
 

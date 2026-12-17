@@ -1,10 +1,12 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { useCommunityStore } from "@/components/community-store-provider";
 import { ProfileViewer } from "@/components/profile-viewer";
 import { SignInPrompt } from "@/components/sign-in-prompt";
-import { createDerivedProfile, type ProfileRecord } from "@/lib/demo-profiles";
+import { getSessionProfiles } from "@/lib/known-people";
+import type { ProfileRecord } from "@/lib/demo-profiles";
 
 const subscribeToNothing = () => () => {};
 const getHydratedSnapshot = () => true;
@@ -12,8 +14,7 @@ const getServerHydratedSnapshot = () => false;
 
 /**
  * The profile route is prerendered with the demo profile fixtures. The session
- * decides which profile is the viewer's own; every seeded demo account stays
- * viewable, and an email-only account gets a fresh profile of its own.
+ * adds community names, invited people, and the viewer's own derived profile.
  */
 export function ProfileSession({
   profiles,
@@ -23,6 +24,7 @@ export function ProfileSession({
   developerCosmeticsPreview: boolean;
 }) {
   const { user, ready } = useAuth();
+  const { communities } = useCommunityStore();
   // The static export always prerenders the signed-out gate. Hold that gate
   // through hydration so a stored session cannot swap the tree mid-hydration.
   const hydrated = useSyncExternalStore(
@@ -30,8 +32,12 @@ export function ProfileSession({
     getHydratedSnapshot,
     getServerHydratedSnapshot
   );
+  const session = useMemo(
+    () => (user ? getSessionProfiles(profiles, communities, user) : null),
+    [communities, profiles, user]
+  );
 
-  if (!hydrated || !ready || !user) {
+  if (!hydrated || !ready || !user || !session) {
     return (
       <div className="profile-gate">
         <SignInPrompt
@@ -43,18 +49,11 @@ export function ProfileSession({
     );
   }
 
-  const demoViewer = profiles.find((profile) => profile.account.id === user.id);
-  const viewerProfile = demoViewer ?? createDerivedProfile(user);
-  // Demo profiles come first so a demo username can never be shadowed by a
-  // derived account with the same username; the viewer's own profile is still
-  // reachable through its unique id and its account is passed separately.
-  const viewerProfiles = demoViewer ? profiles : [...profiles, viewerProfile];
-
   return (
     <ProfileViewer
       key={user.id}
-      profiles={viewerProfiles}
-      viewer={viewerProfile.account}
+      profiles={session.profiles}
+      viewer={session.viewerProfile.account}
       developerCosmeticsPreview={developerCosmeticsPreview}
     />
   );

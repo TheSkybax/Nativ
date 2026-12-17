@@ -1,6 +1,7 @@
 import type { VerificationSealVariant } from "@/components/verified-seal";
 import { demoUsers } from "./demo-data";
 import { demoProfiles } from "./demo-profiles";
+import { getProfileHref } from "./profile-href";
 
 export type DemoPerson = {
   userId: string;
@@ -11,7 +12,7 @@ export type DemoPerson = {
   verificationType?: VerificationSealVariant;
   /** Demo follower total; Verified Creators must have a large following. */
   followers?: number;
-  /** True only when this account has a profile page to open. */
+  /** True for seeded demo accounts with profile fixtures and post history. */
   hasProfile?: boolean;
 };
 
@@ -32,8 +33,8 @@ const demoProfilePeople: DemoPerson[] = demoUsers.map((user) => ({
 }));
 
 /**
- * Community names that appear in likes and connection lists. They do not have
- * profile pages, so their names stay plain text.
+ * Community names that appear in likes and connection lists. Each one still
+ * has a lightweight profile, so their names link to a real profile view.
  */
 export const communityPeople: DemoPerson[] = [
   { userId: "liker-maya", displayName: "Maya Chen", username: "mayachen", avatar: "MC" },
@@ -61,16 +62,9 @@ export const communityPeople: DemoPerson[] = [
 export const demoPeople: DemoPerson[] = [...demoProfilePeople, ...communityPeople];
 
 /**
- * Only demo accounts with a profile page get a link. The signed-in viewer also
- * has a profile, including an email-only account that gets a derived one.
+ * Every known person links to a profile: seeded demo accounts, community
+ * names, invited people, and the signed-in viewer.
  */
-export function getDemoPersonProfileHref(
-  person: Pick<DemoPerson, "userId" | "hasProfile">,
-  viewerId: string | null
-) {
-  if (!person.hasProfile && person.userId !== viewerId) {
-    return null;
-  }
-
-  return `/profile?user=${encodeURIComponent(person.userId)}`;
+export function getDemoPersonProfileHref(person: Pick<DemoPerson, "userId">) {
+  return getProfileHref(person.userId);
 }

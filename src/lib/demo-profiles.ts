@@ -1,6 +1,7 @@
 import type { FeedPost } from "@/components/feed-post-card";
 import type { VerificationSealVariant } from "@/components/verified-seal";
 import type { AuthSession } from "./auth-session";
+import type { DemoPerson } from "./demo-people";
 import {
   demoBadgeAsOf,
   demoBadgeAssignments,
@@ -206,6 +207,37 @@ export const demoProfiles: ProfileRecord[] = demoUsers.flatMap((user) => {
     accountAgeDays: getAccountAgeDays(user.createdAt, new Date(demoBadgeAsOf))
   }];
 });
+
+/**
+ * Community names have no post history fixtures, but they still get a simple
+ * profile page so any link carrying their name has a destination.
+ */
+export function createKnownPersonProfile(person: DemoPerson): ProfileRecord {
+  const createdAt = "2025-02-12T00:00:00.000Z";
+
+  return {
+    account: {
+      id: person.userId,
+      username: person.username,
+      displayName: person.displayName,
+      verified: Boolean(person.verified),
+      verificationType: person.verified ? person.verificationType : undefined,
+      bio: "Nativ community member.",
+      avatar: person.avatar,
+      createdAt,
+      joinedLabel: joinedLabel(createdAt),
+      followers: person.followers ?? 0,
+      verifiedFollowers: 0,
+      following: 0,
+      posts: 0
+    },
+    customization: buildProfileCustomization({ musicMood: "none" }),
+    badges: [],
+    visibleBadgeSlugs: [],
+    posts: [],
+    accountAgeDays: getAccountAgeDays(createdAt, new Date(demoBadgeAsOf))
+  };
+}
 
 /**
  * A signed-in account that is not one of the seeded demo people still gets its

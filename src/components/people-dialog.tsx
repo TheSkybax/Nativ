@@ -190,7 +190,7 @@ export function PeopleDialog({
         {people.length ? (
           <ul className="likes-dialog-list" tabIndex={0} aria-label={title}>
             {people.map((person) => {
-              const href = getDemoPersonProfileHref(person, viewerId);
+              const href = getDemoPersonProfileHref(person);
               const isViewer = person.userId === viewerId;
               const role = roleById?.[person.userId];
 

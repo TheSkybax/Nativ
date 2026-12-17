@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { AuthProvider } from "@/components/auth-provider";
 import { CommunityMembershipProvider } from "@/components/community-membership-provider";
 import { CommunityStoreProvider } from "@/components/community-store-provider";
+import { DailyPictureProvider } from "@/components/daily-picture-provider";
+import { DailyPictureReminder } from "@/components/daily-picture-reminder";
 import { FollowProvider } from "@/components/follow-provider";
 import { PostCommentsProvider } from "@/components/post-comments-provider";
 import { PostLikesProvider } from "@/components/post-likes-provider";
@@ -29,19 +31,22 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           }}
         />
         <AuthProvider>
-          <FollowProvider>
-            <CommunityStoreProvider>
-              <CommunityMembershipProvider>
-                <ProfileAppearanceProvider>
-                  <PostLikesProvider>
-                    <PostCommentsProvider>
-                      <PostMutationsProvider>{children}</PostMutationsProvider>
-                    </PostCommentsProvider>
-                  </PostLikesProvider>
-                </ProfileAppearanceProvider>
-              </CommunityMembershipProvider>
-            </CommunityStoreProvider>
-          </FollowProvider>
+          <DailyPictureProvider>
+            <FollowProvider>
+              <CommunityStoreProvider>
+                <CommunityMembershipProvider>
+                  <ProfileAppearanceProvider>
+                    <PostLikesProvider>
+                      <PostCommentsProvider>
+                        <PostMutationsProvider>{children}</PostMutationsProvider>
+                      </PostCommentsProvider>
+                    </PostLikesProvider>
+                  </ProfileAppearanceProvider>
+                </CommunityMembershipProvider>
+              </CommunityStoreProvider>
+            </FollowProvider>
+            <DailyPictureReminder />
+          </DailyPictureProvider>
         </AuthProvider>
         <RootBackground />
       </body>

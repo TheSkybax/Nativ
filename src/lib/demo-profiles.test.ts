@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { demoPostCounts, demoSponsoredPost, demoUsers } from "./demo-data";
 import { buildSession } from "./auth-session";
+import { communityPeople } from "./demo-people";
 import {
   createDerivedProfile,
+  createKnownPersonProfile,
   demoProfiles,
   resolveProfileQuery
 } from "./demo-profiles";
@@ -91,6 +93,29 @@ describe("demo profiles", () => {
 
     expect(resolveProfileQuery(sessionProfiles, "fieldnotes")?.account.id).toBe("user-4");
     expect(resolveProfileQuery(sessionProfiles, derived.account.id)?.account.id).toBe(derived.account.id);
+  });
+
+  it("builds a viewable profile for a community name", () => {
+    const person = communityPeople[0];
+    const profile = createKnownPersonProfile(person);
+
+    expect(profile.account).toMatchObject({
+      id: person.userId,
+      username: person.username,
+      displayName: person.displayName,
+      avatar: person.avatar,
+      verified: false,
+      followers: 0,
+      posts: 0
+    });
+    expect(profile.posts).toEqual([]);
+    expect(profile.badges).toEqual([]);
+    expect(resolveProfileQuery([profile], person.userId)?.account.id).toBe(
+      person.userId
+    );
+    expect(resolveProfileQuery([profile], person.username)?.account.id).toBe(
+      person.userId
+    );
   });
 
   it("derives an empty unverified profile for an email-only account", () => {

@@ -1,28 +1,35 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { useCommunityStore } from "@/components/community-store-provider";
 import { ProfilePostsViewer } from "@/components/profile-posts-viewer";
 import { SignInPrompt } from "@/components/sign-in-prompt";
-import { createDerivedProfile, type ProfileRecord } from "@/lib/demo-profiles";
+import { getSessionProfiles } from "@/lib/known-people";
+import type { ProfileRecord } from "@/lib/demo-profiles";
 
 const subscribeToNothing = () => () => {};
 const getHydratedSnapshot = () => true;
 const getServerHydratedSnapshot = () => false;
 
 /**
- * The posts route is prerendered with the demo fixtures. The session adds the
- * viewer's derived profile when the viewer is not one of the seeded accounts.
+ * The posts route uses the same known-people catalog as the profile route:
+ * seeded profiles, community names, invited people, and the viewer.
  */
 export function ProfilePostsSession({ profiles }: { profiles: ProfileRecord[] }) {
   const { user, ready } = useAuth();
+  const { communities } = useCommunityStore();
   const hydrated = useSyncExternalStore(
     subscribeToNothing,
     getHydratedSnapshot,
     getServerHydratedSnapshot
   );
+  const session = useMemo(
+    () => (user ? getSessionProfiles(profiles, communities, user) : null),
+    [communities, profiles, user]
+  );
 
-  if (!hydrated || !ready || !user) {
+  if (!hydrated || !ready || !user || !session) {
     return (
       <div className="profile-gate">
         <SignInPrompt
@@ -34,15 +41,11 @@ export function ProfilePostsSession({ profiles }: { profiles: ProfileRecord[] })
     );
   }
 
-  const demoViewer = profiles.find((profile) => profile.account.id === user.id);
-  const viewerProfile = demoViewer ?? createDerivedProfile(user);
-  const viewerProfiles = demoViewer ? profiles : [...profiles, viewerProfile];
-
   return (
     <ProfilePostsViewer
       key={user.id}
-      profiles={viewerProfiles}
-      viewer={viewerProfile.account}
+      profiles={session.profiles}
+      viewer={session.viewerProfile.account}
     />
   );
 }

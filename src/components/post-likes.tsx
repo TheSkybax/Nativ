@@ -230,7 +230,7 @@ export function PostLikeControl({ postId }: { postId: string }) {
         {previewLikers.length ? (
           <ul className="like-hover-list">
             {previewLikers.map((liker) => {
-              const href = getDemoPersonProfileHref(liker, viewerId);
+              const href = getDemoPersonProfileHref(liker);
               const isViewer = liker.userId === viewerId;
 
               return (
