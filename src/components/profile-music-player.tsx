@@ -7,6 +7,12 @@ import {
   readProfileMusicPlayback,
   writeProfileMusicPlayback
 } from "@/lib/profile-music-storage";
+import {
+  createProfileMusicGainGraph,
+  resumeProfileMusicContext,
+  supportsNativeMediaVolume,
+  type ProfileMusicGainGraph
+} from "@/lib/profile-music-volume";
 
 type PlaybackState = "loading" | "playing" | "paused" | "blocked" | "unavailable";
 
@@ -37,6 +43,53 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
   const volumeRef = useRef(volume);
   const volumeKnobRef = useRef<HTMLDivElement | null>(null);
   const volumePointerRef = useRef<number | null>(null);
+  const nativeVolumeRef = useRef<boolean | null>(null);
+  const gainGraphRef = useRef<ProfileMusicGainGraph | null>(null);
+
+  function usesNativeVolume(audio: HTMLAudioElement) {
+    if (nativeVolumeRef.current === null) {
+      nativeVolumeRef.current = supportsNativeMediaVolume(audio);
+    }
+    return nativeVolumeRef.current === true;
+  }
+
+  function applyVolume(audio: HTMLAudioElement, nextVolume: number) {
+    if (usesNativeVolume(audio)) {
+      audio.volume = nextVolume;
+      return;
+    }
+
+    const graph = gainGraphRef.current;
+    if (graph) {
+      graph.gain.gain.value = nextVolume;
+    }
+  }
+
+  function ensureGainGraph() {
+    const audio = audioRef.current;
+    if (!audio || usesNativeVolume(audio)) {
+      return;
+    }
+
+    const existing = gainGraphRef.current;
+    if (existing) {
+      resumeProfileMusicContext(existing.context);
+      return;
+    }
+
+    const graph = createProfileMusicGainGraph(audio, volumeRef.current);
+    if (!graph) {
+      return;
+    }
+
+    try {
+      audio.volume = 1;
+    } catch {
+      // iPhones ignore the native property; the gain node controls playback.
+    }
+    gainGraphRef.current = graph;
+    resumeProfileMusicContext(graph.context);
+  }
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -49,7 +102,7 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
     setCurrentTime(0);
     setDuration(0);
     setPlaybackState("loading");
-    audio.volume = volumeRef.current;
+    applyVolume(audio, volumeRef.current);
 
     const syncTime = () => setCurrentTime(audio.currentTime);
     const syncDuration = () => {
@@ -99,6 +152,13 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
       return cleanup;
     }
 
+    // Without native volume, wait for a gesture that can also create and
+    // resume the gain graph, so music never starts at full volume first.
+    if (!usesNativeVolume(audio)) {
+      setPlaybackState("blocked");
+      return cleanup;
+    }
+
     const playAttempt = audio.play();
     playAttempt.then(markPlaying).catch(() => {
       if (attemptRef.current === attempt) {
@@ -113,7 +173,7 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
     volumeRef.current = volume;
     const audio = audioRef.current;
     if (audio) {
-      audio.volume = volume;
+      applyVolume(audio, volume);
     }
 
     // A drag changes the volume many times. Save the settled value instead of
@@ -128,6 +188,17 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
     () => () => {
       // A quick trip to another profile must still keep the last volume.
       writeProfileMusicPlayback({ volume: volumeRef.current });
+      const graph = gainGraphRef.current;
+      gainGraphRef.current = null;
+      if (graph) {
+        try {
+          graph.source.disconnect();
+          graph.gain.disconnect();
+        } catch {
+          // The audio graph may already be tearing down.
+        }
+        void graph.context.close().catch(() => {});
+      }
     },
     []
   );
@@ -155,6 +226,7 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
       return;
     }
 
+    ensureGainGraph();
     const request = ++playRequestRef.current;
     setPlaybackState("loading");
     try {
@@ -212,6 +284,7 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
       return;
     }
 
+    ensureGainGraph();
     event.currentTarget.focus();
     volumePointerRef.current = event.pointerId;
     try {
@@ -260,6 +333,7 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
     }
 
     event.preventDefault();
+    ensureGainGraph();
     changeVolume(nextVolume);
   }
 
