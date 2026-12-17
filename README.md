@@ -88,7 +88,7 @@ $env:NATIV_PROFILE_COSMETICS_PREVIEW = "1"
 npm run dev
 ```
 
-The preview is enabled only in development. In the profile's **Customize** panel, select **Show locked options and badges** to reveal the catalog. Locked or unreleased colors can be applied temporarily; hiding the catalog or leaving customization clears those previews. The preview flag is server-checked and does not grant production rewards.
+The preview is enabled only in development. In the profile's **Customize** pop-up, select **Show locked options and badges** to reveal the catalog. Locked or unreleased colors can be applied temporarily; hiding the catalog or leaving customization clears those previews. The preview flag is server-checked and does not grant production rewards.
 
 ## Technology
 

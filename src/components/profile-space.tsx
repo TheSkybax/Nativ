@@ -9,7 +9,7 @@ import { DailyPicturePhotoView } from "@/components/daily-picture-photo";
 import { useDailyPicture } from "@/components/daily-picture-provider";
 import { useFollow } from "@/components/follow-provider";
 import { PeopleDialog } from "@/components/people-dialog";
-import { ProfileMusicChoices } from "@/components/profile-music-choices";
+import { ProfileCustomizationDialog } from "@/components/profile-customization-dialog";
 import { ProfileMusicPlayer } from "@/components/profile-music-player";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { VerifiedSeal } from "@/components/verified-seal";
@@ -19,22 +19,13 @@ import { PersonLink } from "@/components/person-link";
 import { usePostMutations } from "@/components/post-mutations-provider";
 import {
   getBadge,
-  getLockedProfileBadges,
-  getProfileCosmeticStatus,
-  getVisibleProfileCosmeticOptions,
   type BackgroundName,
   type ProfileCosmeticEligibility,
   type ProfileCosmeticStatus,
-  type ProfileCosmeticUnlock,
   type ProfilePanelColor,
-  profileCardsColorOptions,
-  profileHeaderBackgroundOptions,
-  profileNameColorOptions,
-  profilePanelColorOptions,
   profileNameColorStyles,
   type BadgeSlug,
   type MusicMood,
-  type ProfileColorOption,
   type ProfileCustomization
 } from "@/lib/personalization";
 import { getProfileMusicTrack } from "@/lib/profile-music";
@@ -43,7 +34,6 @@ import {
   writeProfileMusicPreference
 } from "@/lib/profile-music-storage";
 import { getAccountNameMode } from "@/lib/account-settings";
-import { getVerificationBadgeTitle } from "@/lib/verification";
 import { createProfileEditState, profileEditReducer } from "@/lib/profile-edit";
 import { getProfileConnections } from "@/lib/profile-connections";
 import {
@@ -168,106 +158,6 @@ const backgroundStyles: Record<BackgroundName, string> = {
   "gradient-event-preview": "linear-gradient(135deg, #183f4c 0%, #397365 100%)"
 };
 
-function ColorChoiceGroup<T extends string>({
-  label,
-  options,
-  selected,
-  eligibility,
-  developerPreview,
-  onSelect
-}: {
-  label: string;
-  options: readonly ProfileColorOption<T>[];
-  selected: T;
-  eligibility: ProfileCosmeticEligibility;
-  developerPreview: boolean;
-  onSelect: (value: T, status: ProfileCosmeticStatus) => void;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const visibleOptions = getVisibleProfileCosmeticOptions(options, eligibility, developerPreview);
-  const selectedOption = visibleOptions.find((option) => option.value === selected);
-  const sectionId = `customization-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-
-  function getUnlockDescription(unlock: ProfileCosmeticUnlock | undefined) {
-    if (!unlock) {
-      return "";
-    }
-
-    switch (unlock.method) {
-      case "earned-badge":
-        return `Requires ${getBadge(unlock.badgeSlug).label}`;
-      case "event-eligibility":
-        return "Requires event eligibility";
-      case "free-promotion":
-        return "Requires an explicit free promotion grant";
-      case "account-age":
-        return `Requires an account age of ${unlock.days} days`;
-    }
-  }
-
-  return (
-    <fieldset className="customization-color-group">
-      <legend>
-        <button
-          className="customization-color-group-toggle"
-          type="button"
-          aria-expanded={expanded}
-          aria-controls={`${sectionId}-options`}
-          onClick={() => setExpanded(!expanded)}
-        >
-          <span>{label}</span>
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d={expanded ? "m3 10 5-5 5 5" : "m3 6 5 5 5-5"} />
-          </svg>
-        </button>
-      </legend>
-      {!expanded && selectedOption ? (
-        <div className="customization-color-group-selection">
-          <span className="customization-color-swatch" style={{ background: selectedOption.swatch }} aria-hidden="true" />
-          <span>{selectedOption.label}</span>
-          {developerPreview ? (
-            <small className={`customization-option-status status-${getProfileCosmeticStatus(selectedOption, eligibility)}`}>
-              {getProfileCosmeticStatus(selectedOption, eligibility)}
-            </small>
-          ) : null}
-        </div>
-      ) : null}
-      <div id={`${sectionId}-options`} className="customization-color-options" hidden={!expanded}>
-        {visibleOptions.map((option) => {
-          const status = getProfileCosmeticStatus(option, eligibility);
-          const unlocked = status === "available";
-          const statusLabel = status === "unreleased" ? "Unreleased" : status === "locked" ? "Locked" : "Available";
-          const unlockDescription = getUnlockDescription(option.unlock);
-          const accessibleStatus = developerPreview
-            ? `, ${statusLabel.toLowerCase()}${unlockDescription ? `; ${unlockDescription}` : ""}`
-            : "";
-          return (
-            <button
-              key={option.value}
-              className={`customization-color-option${developerPreview ? ` is-${status}` : ""}`}
-              data-cosmetic-status={developerPreview ? status : undefined}
-              type="button"
-              aria-label={`${option.label}${accessibleStatus}`}
-              aria-pressed={selected === option.value}
-              disabled={!unlocked && !developerPreview}
-              onClick={() => onSelect(option.value, status)}
-            >
-              <span className="customization-color-swatch" style={{ background: option.swatch }} aria-hidden="true" />
-              <span>{option.label}</span>
-              {developerPreview ? (
-                <>
-                  <small className={`customization-option-status status-${status}`}>{statusLabel}</small>
-                  {unlockDescription ? <small className="customization-option-requirement">{unlockDescription}</small> : null}
-                </>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
-  );
-}
-
 export function ProfileSpace({
   viewer,
   profiles,
@@ -317,7 +207,7 @@ export function ProfileSpace({
   const [profilePostFilter, setProfilePostFilter] = useState<ProfilePostFilter>("all");
   const [visibleProfilePostCount, setVisibleProfilePostCount] = useState(PROFILE_POSTS_PAGE_SIZE);
   const [ownDailyPhotoUrl, setOwnDailyPhotoUrl] = useState<string | null>(null);
-  const customizationPanelRef = useRef<HTMLElement | null>(null);
+  const customizeButtonRef = useRef<HTMLButtonElement | null>(null);
   const followingStatRef = useRef<HTMLButtonElement | null>(null);
   const followersStatRef = useRef<HTMLButtonElement | null>(null);
   const badgeGridRef = useRef<HTMLDivElement | null>(null);
@@ -402,7 +292,6 @@ export function ProfileSpace({
   const hoveredBadge = activeBadgeDrag ? undefined : earnedBadges.find((badge) => badge.slug === hoveredBadgeSlug);
   const draggedBadge = activeBadgeDrag ? viewedProfile.badges.find((badge) => badge.slug === activeBadgeDrag.slug) : undefined;
   const earnedBadgeSlugs = viewerProfile.badges.map((badge) => badge.slug);
-  const lockedBadges = getLockedProfileBadges(earnedBadgeSlugs);
   const cosmeticEligibility: ProfileCosmeticEligibility = {
     earnedBadgeSlugs,
     accountAgeDays: viewerProfile.accountAgeDays
@@ -569,6 +458,14 @@ export function ProfileSpace({
     setDeveloperCatalogVisible(false);
     setDeveloperPreviewCustomization({});
     setMusicPromptActive(false);
+    customizeButtonRef.current?.focus();
+  }
+
+  function toggleDeveloperCatalog() {
+    if (developerCatalogVisible) {
+      setDeveloperPreviewCustomization({});
+    }
+    setDeveloperCatalogVisible(!developerCatalogVisible);
   }
 
   function selectProfilePostFilter(filter: ProfilePostFilter) {
@@ -775,17 +672,6 @@ export function ProfileSpace({
     });
   }, [profileEdit.draft.visibleBadgeSlugs]);
 
-  useEffect(() => {
-    if (!isCustomizing) {
-      return;
-    }
-
-    const target = musicPromptActive
-      ? document.getElementById("profile-music-customization")
-      : customizationPanelRef.current;
-    target?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [isCustomizing, musicPromptActive]);
-
   // A saved Account settings name is the source of truth for the owner.
   useEffect(() => {
     if (!isOwner || !sharedDisplayName) {
@@ -872,17 +758,6 @@ export function ProfileSpace({
                 ) : null}
               </h1>
               <p className="light-text">@{account.username}</p>
-              {account.verified ? (
-                <p className="profile-identity-status">
-                  {account.verificationType === "creator" ? (
-                    <span>{followerTotal.toLocaleString("en-US")} followers</span>
-                  ) : account.verificationType === "founder" ? (
-                    <span>{getVerificationBadgeTitle("founder")}</span>
-                  ) : (
-                    <span>{getVerificationBadgeTitle("standard")}</span>
-                  )}
-                </p>
-              ) : null}
             </div>
             <div className="profile-actions">
               {isOwner ? (
@@ -893,19 +768,13 @@ export function ProfileSpace({
                     <button className="profile-action light-action" type="button" onClick={() => dispatchProfileEdit({ type: "open" })}>Edit profile</button>
                   )}
                   <button
+                    ref={customizeButtonRef}
                     className="profile-action light-action"
                     type="button"
-                    aria-expanded={isCustomizing}
-                    aria-controls="profile-customization"
-                    onClick={() => {
-                      if (isCustomizing) {
-                        finishCustomization();
-                      } else {
-                        setIsCustomizing(true);
-                      }
-                    }}
+                    aria-haspopup="dialog"
+                    onClick={() => setIsCustomizing(true)}
                   >
-                    {isCustomizing ? "Done customizing" : "Customize"}
+                    Customize
                   </button>
                 </>
               ) : (
@@ -1172,21 +1041,6 @@ export function ProfileSpace({
                 ) : null}
               </div>
             ) : null}
-            {developerCosmeticsPreview && developerCatalogVisible ? (
-              <div className="developer-badge-catalog" aria-label="Locked badge catalog">
-                <h3>Locked badge catalog</h3>
-                <div className="badge-grid">
-                  {lockedBadges.map((badge) => (
-                    <div key={badge.slug} className="badge-tile badge-tile-locked">
-                      <BadgeIcon icon={badge.icon} category={badge.category} />
-                      <strong>{badge.label}</strong>
-                      <small className="developer-badge-description">{badge.description}</small>
-                      <small>Locked</small>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
           </section>
         </div>
 
@@ -1299,124 +1153,32 @@ export function ProfileSpace({
             ) : null}
           </section>
 
-        {isOwner ? (
-          <section
-            className={`profile-customization panel dark-panel${isCustomizing ? " is-customizing" : ""}`}
-            id="profile-customization"
-            data-profile-color={displayCustomization.profilePanelColor}
-            ref={customizationPanelRef}
-          >
-            <div className="profile-section-heading">
-              <div><p className="eyebrow">Your look</p><h2>Customization</h2></div>
-              <div className="customization-heading-actions">
-                <span className="muted">Earned and chosen</span>
-                {isCustomizing ? (
-                  <button className="profile-action light-action customization-save" type="button" onClick={finishCustomization}>
-                    Save
-                  </button>
-                ) : null}
-              </div>
-            </div>
-            <div className="customization-preview-row">
-              <button
-                className="customization-header-preview customization-header-preview-button"
-                type="button"
-                aria-label="Open profile customization options"
-                data-profile-header-theme={displayCustomization.background}
-                style={{ background: bannerBackground }}
-                onClick={() => setIsCustomizing(true)}
-              >
-                <div className="customization-header-identity">
-                  <span className="customization-preview-avatar">{account.avatar}</span>
-                  <span className="customization-preview-name">
-                    <strong style={{ color: nameColor }}>{account.displayName}</strong>
-                    {account.verified ? <VerifiedSeal className="profile-verified-seal" variant={account.verificationType ?? "standard"} userId={account.id} /> : null}
-                  </span>
-                </div>
-                <div className="customization-header-actions" aria-hidden="true">
-                  <span className="customization-preview-action">Edit profile</span>
-                  <span className="customization-preview-action">Customize</span>
-                </div>
-              </button>
-            </div>
-            {isCustomizing ? (
-              <>
-                {developerCosmeticsPreview ? (
-                  <button
-                    className="profile-action subtle-action developer-catalog-toggle"
-                    type="button"
-                    aria-expanded={developerCatalogVisible}
-                    aria-controls="developer-cosmetic-catalog"
-                    onClick={() => {
-                      if (developerCatalogVisible) {
-                        setDeveloperPreviewCustomization({});
-                      }
-                      setDeveloperCatalogVisible(!developerCatalogVisible);
-                    }}
-                  >
-                    {developerCatalogVisible ? "Hide locked options and badges" : "Show locked options and badges"}
-                  </button>
-                ) : null}
-                <div className="customization-color-groups" id="developer-cosmetic-catalog">
-                  <ColorChoiceGroup
-                    label="Profile name"
-                    options={profileNameColorOptions}
-                    selected={displayCustomization.nameColor}
-                    eligibility={cosmeticEligibility}
-                    developerPreview={developerCosmeticsPreview && developerCatalogVisible}
-                    onSelect={(nameColor, status) => {
-                      chooseCosmetic("nameColor", nameColor, status);
-                      if (status === "available") {
-                        setSharedNameColor(nameColor);
-                      }
-                    }}
-                  />
-                  <ColorChoiceGroup
-                    label="Profile header color and buttons"
-                    options={profileHeaderBackgroundOptions}
-                    selected={displayCustomization.background}
-                    eligibility={cosmeticEligibility}
-                    developerPreview={developerCosmeticsPreview && developerCatalogVisible}
-                    onSelect={(background, status) => chooseCosmetic("background", background, status)}
-                  />
-                  <ColorChoiceGroup
-                    label="Main profile panel"
-                    options={profilePanelColorOptions}
-                    selected={displayCustomization.profilePanelColor}
-                    eligibility={cosmeticEligibility}
-                    developerPreview={developerCosmeticsPreview && developerCatalogVisible}
-                    onSelect={(profilePanelColor, status) => chooseCosmetic("profilePanelColor", profilePanelColor, status)}
-                  />
-                  <ColorChoiceGroup
-                    label="About, Badges, and Daily Picture panels"
-                    options={profileCardsColorOptions}
-                    selected={displayCustomization.profileCardsColor}
-                    eligibility={cosmeticEligibility}
-                    developerPreview={developerCosmeticsPreview && developerCatalogVisible}
-                    onSelect={(profileCardsColor, status) => chooseCosmetic("profileCardsColor", profileCardsColor, status)}
-                  />
-                  <ProfileMusicChoices
-                    key={musicPromptActive ? "music-prompted" : "music-collapsed"}
-                    selected={displayCustomization.musicMood}
-                    initialExpanded={musicPromptActive}
-                    onSelect={chooseProfileMusic}
-                  />
-                </div>
-                {developerCosmeticsPreview && developerCatalogVisible ? (
-                  <div className="customization-developer-preview" role="status">
-                    <strong>Local developer catalog preview</strong>
-                    <span>Available choices update this page only. Locked and unreleased choices are temporary visual previews; they do not unlock cosmetics or award rewards.</span>
-                    {Object.keys(developerPreviewCustomization).length > 0 ? (
-                      <button type="button" className="text-button" onClick={() => setDeveloperPreviewCustomization({})}>Clear temporary previews</button>
-                    ) : null}
-                  </div>
-                ) : null}
-                <p className="customization-demo-note">Earned cosmetics use the current demo profile’s eligibility. Changes reset when the page is refreshed.</p>
-              </>
-            ) : null}
-          </section>
-        ) : null}
       </section>
+
+      {isOwner && isCustomizing ? (
+        <ProfileCustomizationDialog
+          account={account}
+          customization={displayCustomization}
+          nameColor={nameColor}
+          bannerBackground={bannerBackground}
+          eligibility={cosmeticEligibility}
+          developerPreviewEnabled={developerCosmeticsPreview}
+          developerCatalogVisible={developerCatalogVisible}
+          developerPreviewCustomization={developerPreviewCustomization}
+          musicPromptActive={musicPromptActive}
+          onToggleDeveloperCatalog={toggleDeveloperCatalog}
+          onClearDeveloperPreview={() => setDeveloperPreviewCustomization({})}
+          onChooseNameColor={(value, status) => {
+            chooseCosmetic("nameColor", value, status);
+            if (status === "available") {
+              setSharedNameColor(value);
+            }
+          }}
+          onChooseCosmetic={chooseCosmetic}
+          onSelectMusic={chooseProfileMusic}
+          onClose={finishCustomization}
+        />
+      ) : null}
 
       {connectionList ? (
         <PeopleDialog
