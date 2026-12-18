@@ -3,39 +3,92 @@
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
-  getDemoCommentsForPost,
+  createCommentOverrides,
+  findCommentWithOverrides,
+  getCommentsWithOverrides,
+  type CommentOverrides,
   type PostComment
 } from "@/lib/post-comments";
+import { useAuth } from "./auth-provider";
 
 type PostCommentsContextValue = {
   getComments: (postId: string) => readonly PostComment[];
   addComment: (postId: string, comment: PostComment) => void;
+  updateComment: (commentId: string, text: string) => void;
+  deleteComment: (commentId: string) => void;
 };
 
 const PostCommentsContext = createContext<PostCommentsContextValue | null>(null);
 
 export function PostCommentsProvider({ children }: { children: ReactNode }) {
-  const [addedComments, setAddedComments] = useState<Record<string, PostComment[]>>({});
+  const { user } = useAuth();
+  const [overrides, setOverrides] = useState<CommentOverrides>(createCommentOverrides);
 
   const getComments = useCallback(
-    (postId: string) => {
-      const seeded = getDemoCommentsForPost(postId);
-      const added = addedComments[postId];
-      return added?.length ? [...seeded, ...added] : seeded;
-    },
-    [addedComments]
+    (postId: string) => getCommentsWithOverrides(postId, overrides),
+    [overrides]
   );
 
   const addComment = useCallback((postId: string, comment: PostComment) => {
-    setAddedComments((current) => ({
+    setOverrides((current) => ({
       ...current,
-      [postId]: [...(current[postId] ?? []), comment]
+      added: {
+        ...current.added,
+        [postId]: [...(current.added[postId] ?? []), comment]
+      }
     }));
   }, []);
 
+  const updateComment = useCallback(
+    (commentId: string, text: string) => {
+      const trimmed = text.trim();
+      if (!user || !trimmed) {
+        return;
+      }
+
+      setOverrides((current) => {
+        const comment = findCommentWithOverrides(commentId, current);
+        if (!comment || comment.userId !== user.id) {
+          return current;
+        }
+
+        const edited = { ...current.edited };
+        if (trimmed === comment.text) {
+          delete edited[commentId];
+        } else {
+          edited[commentId] = trimmed;
+        }
+
+        return { ...current, edited };
+      });
+    },
+    [user]
+  );
+
+  const deleteComment = useCallback(
+    (commentId: string) => {
+      if (!user) {
+        return;
+      }
+
+      setOverrides((current) => {
+        const comment = findCommentWithOverrides(commentId, current);
+        if (!comment || comment.userId !== user.id) {
+          return current;
+        }
+
+        return {
+          ...current,
+          deleted: { ...current.deleted, [commentId]: true }
+        };
+      });
+    },
+    [user]
+  );
+
   const value = useMemo(
-    () => ({ getComments, addComment }),
-    [addComment, getComments]
+    () => ({ getComments, addComment, updateComment, deleteComment }),
+    [addComment, deleteComment, getComments, updateComment]
   );
 
   return (

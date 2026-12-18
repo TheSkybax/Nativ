@@ -263,6 +263,18 @@ export function createDerivedProfile(user: AuthSession): ProfileRecord {
 }
 
 /**
+ * The following total saved on a seeded profile. Accounts without a seeded
+ * profile (new email-only members) start at zero.
+ */
+export function getSeededFollowingTotal(userId: string | null | undefined) {
+  if (!userId) {
+    return 0;
+  }
+
+  return demoProfiles.find((profile) => profile.account.id === userId)?.account.following ?? 0;
+}
+
+/**
  * Resolve a `?user=` deep link by profile id first and username second, so a
  * link can be either `/profile?user=user-4` or `/profile?user=fieldnotes`.
  */

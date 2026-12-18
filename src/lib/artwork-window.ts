@@ -28,6 +28,8 @@ export type Surface = {
   bottom: number;
 };
 
+export type GripEdge = "top" | "right" | "bottom" | "left";
+
 export type SurfaceChanges = {
   added: Surface[];
   shifted: Surface[];
@@ -47,9 +49,9 @@ export type SurfaceChanges = {
  * The seed for the little roots at a crossing, from the panel they clutch,
  * the edge they sit on and the slot of the crossing along that edge.
  *
- * The same crossing always seeds the same cluster, so a panel that merely
- * shifts or reflows has its little roots planted again exactly as they
- * were, instead of changing shape under the reader.
+ * The same crossing always seeds the same cluster, so the little roots
+ * keep a stable shape across layout changes instead of changing with the
+ * page position.
  */
 export function gripSeed(key: string, edge: string, slot: number) {
   let hash = 2166136261;
@@ -80,13 +82,118 @@ export function chooseNetworkSeed(
 }
 
 /**
- * How far a panel moved between two measurements: its own box shift, in
- * page pixels. A panel that only changed shape did not move, so its little
- * roots belong on the crossings along its new edges rather than carried
- * across its old ones.
+ * How far a panel moved as a whole between two measurements: its own box
+ * shift, in page pixels. A panel that changed shape, even if it also moved,
+ * did not merely move, so its little roots belong on the crossings along
+ * its new edges rather than carried across its old ones.
  */
 export function shiftDelta(previous: Surface, next: Surface) {
-  return { dx: next.left - previous.left, dy: next.top - previous.top };
+  const dx = next.left - previous.left;
+  const dy = next.top - previous.top;
+  const movedLeft = Math.round(next.left) - Math.round(previous.left);
+  const movedTop = Math.round(next.top) - Math.round(previous.top);
+  const movedRight = Math.round(next.right) - Math.round(previous.right);
+  const movedBottom = Math.round(next.bottom) - Math.round(previous.bottom);
+
+  // A pure move shifts all four edges by the same rounded amount. If any
+  // edge moved differently, the panel also changed size.
+  if (movedLeft !== movedRight || movedTop !== movedBottom) {
+    return { dx: 0, dy: 0 };
+  }
+
+  return { dx, dy };
+}
+
+/**
+ * How far a grip on `edge` moves when its panel's live border leaves the
+ * stored layout box. A grip follows the edge it clutches and keeps its own
+ * size, so a swelling or collapsing panel never stretches or shrinks it.
+ * A pure move carries every grip along; when the panel changes shape, each
+ * grip moves only with its own edge.
+ */
+export function edgeFollowDelta(
+  edge: GripEdge,
+  stored: Surface,
+  live: Surface
+): { dx: number; dy: number } {
+  const left = live.left - stored.left;
+  const right = live.right - stored.right;
+  const top = live.top - stored.top;
+  const bottom = live.bottom - stored.bottom;
+  // Grips on the other edges stay put along their edge when the panel
+  // scales or grows from one side. Only a true translation along that axis
+  // (both opposite edges moving together) carries them along it.
+  const carryX = Math.abs(left - right) < 0.5 ? left : 0;
+  const carryY = Math.abs(top - bottom) < 0.5 ? top : 0;
+
+  switch (edge) {
+    case "top":
+      return { dx: carryX, dy: top };
+    case "bottom":
+      return { dx: carryX, dy: bottom };
+    case "left":
+      return { dx: left, dy: carryY };
+    case "right":
+      return { dx: right, dy: carryY };
+  }
+}
+
+/**
+ * Whether a grip on `edge` is affected by a panel resize. A grip stays put
+ * when its edge did not move and its crossing still lies on the new edge;
+ * otherwise it has to be planted again on the new border.
+ */
+export function gripAffectedByResize(
+  edge: GripEdge,
+  anchor: { x: number; y: number },
+  previous: Surface,
+  next: Surface,
+  span?: { min: number; max: number }
+): boolean {
+  const horizontal = edge === "top" || edge === "bottom";
+  const anchorAlong = horizontal ? anchor.x : anchor.y;
+  const min = span ? Math.min(span.min, anchorAlong) : anchorAlong;
+  const max = span ? Math.max(span.max, anchorAlong) : anchorAlong;
+  const previousStart = horizontal ? previous.left : previous.top;
+  const previousEnd = horizontal ? previous.right : previous.bottom;
+  const nextStart = horizontal ? next.left : next.top;
+  const nextEnd = horizontal ? next.right : next.bottom;
+  const anchorOutside =
+    anchorAlong < nextStart - 0.5 || anchorAlong > nextEnd + 0.5;
+  // A curl that was inside the old edge but hangs past a shortened corner
+  // is affected too; a curl that already hung out before the resize is not
+  // replanted just because the edge changed elsewhere.
+  const spanOverhang =
+    min >= previousStart - 0.5 &&
+    max <= previousEnd + 0.5 &&
+    (min < nextStart - 0.5 || max > nextEnd + 0.5);
+
+  switch (edge) {
+    case "top":
+      return (
+        Math.round(previous.top) !== Math.round(next.top) ||
+        anchorOutside ||
+        spanOverhang
+      );
+    case "bottom":
+      return (
+        Math.round(previous.bottom) !== Math.round(next.bottom) ||
+        anchorOutside ||
+        spanOverhang
+      );
+    case "left":
+      return (
+        Math.round(previous.left) !== Math.round(next.left) ||
+        anchorOutside ||
+        spanOverhang
+      );
+    case "right":
+      return (
+        Math.round(previous.right) !== Math.round(next.right) ||
+        anchorOutside ||
+        spanOverhang
+      );
+  }
 }
 
 export function surfaceChanges(

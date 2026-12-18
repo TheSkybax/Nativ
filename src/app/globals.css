@@ -1293,10 +1293,88 @@ textarea {
 }
 
 .like-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  min-height: 1.35em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform-origin: center;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   touch-action: manipulation;
   user-select: none;
+}
+
+.like-heart {
+  display: inline-flex;
+  width: 1em;
+  height: 1em;
+  flex: 0 0 1em;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.like-count {
+  display: inline-block;
+  min-width: 2.1ch;
+  line-height: 1;
+  text-align: left;
+}
+
+.like-action[aria-disabled="true"] {
+  cursor: default;
+}
+
+.like-action[aria-disabled="true"]:hover {
+  color: var(--muted);
+}
+
+@keyframes like-pop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.32);
+  }
+  62% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes like-sad {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(0.72);
+  }
+  58% {
+    transform: scale(0.72);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.like-action.like-pop {
+  animation: like-pop 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.like-action.like-sad {
+  animation: like-sad 400ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .like-action.like-pop,
+  .like-action.like-sad {
+    animation: none;
+  }
 }
 
 .like-hover-card {
@@ -4076,15 +4154,18 @@ textarea {
   gap: 16px;
 }
 
+.daily-picture-capture-head > div {
+  width: 100%;
+  min-width: 0;
+}
+
 .daily-picture-capture-head h2 {
-  max-width: 540px;
   margin-top: 8px;
   font-size: clamp(1.6rem, 3.2vw, 2.3rem);
   line-height: 1.15;
 }
 
 .daily-picture-capture-head .muted {
-  max-width: 58ch;
   margin-top: 10px;
   line-height: 1.5;
 }
@@ -4662,6 +4743,16 @@ textarea {
   margin-top: 16px;
 }
 
+.comment-list:focus {
+  outline: none;
+}
+
+.comment-list:focus-visible {
+  outline: 2px solid var(--brand-teal);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
 .comment-item {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);
@@ -4691,13 +4782,107 @@ textarea {
   margin-left: 0;
 }
 
-.comment-item p {
+.comment-item .comment-text {
   margin-top: 4px;
   color: var(--text-secondary);
   font-size: 0.88rem;
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.comment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.comment-item .like-control {
+  margin-top: 0;
+}
+
+.comment-item .like-action {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.comment-owner-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.comment-owner-actions button {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.comment-owner-actions button:hover,
+.comment-owner-actions button:focus-visible {
+  border-color: var(--brand-teal-bright);
+  color: var(--brand-teal-bright);
+}
+
+.comment-owner-actions button:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 2px;
+}
+
+.comment-owner-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.comment-edit-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.comment-edit-form textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  resize: none;
+  overflow: hidden;
+}
+
+.comment-edit-form textarea:focus {
+  outline: 2px solid var(--brand-teal);
+  outline-offset: 2px;
+}
+
+.comment-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.comment-edit-actions .text-button {
+  font-weight: 700;
+}
+
+.comment-edit-actions .text-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .topbar {
@@ -4919,7 +5104,6 @@ textarea {
 .comment-box textarea {
   min-width: 0;
   flex: 1;
-  max-height: 160px;
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 9px 11px;
@@ -4927,7 +5111,7 @@ textarea {
   color: var(--text-primary);
   line-height: 1.45;
   resize: none;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .composer textarea {
@@ -5334,9 +5518,18 @@ textarea {
   .page-ad-main > .community-create-page,
   .page-ad-main > .community-space-page,
   .page-ad-main > .profile-page,
-  .page-ad-main > .daily-picture-page {
+  .page-ad-main > .daily-picture-page,
+  .page-ad-rails-ad-free > .directory-page,
+  .page-ad-rails-ad-free > .community-create-page,
+  .page-ad-rails-ad-free > .community-space-page,
+  .page-ad-rails-ad-free > .profile-page,
+  .page-ad-rails-ad-free > .daily-picture-page {
     width: 100%;
     max-width: 100%;
+    /* The ad-rail wrapper already leaves the same gap below the nav as the
+       Following and Discovery layout, so the page inside it must not add
+       another top margin. */
+    margin-top: 0;
     margin-left: 0;
     margin-right: 0;
     box-sizing: border-box;

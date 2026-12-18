@@ -7,6 +7,8 @@ import {
   artworkRatio,
   artworkWindow,
   chooseNetworkSeed,
+  edgeFollowDelta,
+  gripAffectedByResize,
   gripSeed,
   revealedLength,
   shiftDelta,
@@ -85,6 +87,8 @@ type Grip = Root & {
   top: number;
   bottom: number;
   main: boolean;
+  /** Shared by a main grip and its forks, so a cluster is kept or replanted together. */
+  cluster: number;
 };
 
 type RowSpan = { rows: number; top: number; bottom: number };
@@ -181,8 +185,19 @@ const SURFACE_SELECTOR = [
   // The community hero and admin strip are boxes the roots cross before
   // the tab panels; their borders get the same little grips.
   ".community-space-hero",
-  ".community-admin-banner"
+  ".community-admin-banner",
+  // The fade-in panel behind a page title is gripped only while it is
+  // visible, so light mode and headings without a backdrop stay clean.
+  ".root-backdrop-target.has-root-backdrop"
 ].join(",");
+
+// The fade-in backdrop is the title wrapper's ::before panel, which reaches
+// this far past the wrapper on every side when its computed inset is not
+// available.
+const ROOT_BACKDROP_INSET = 8;
+// A title backdrop is narrower than a normal panel on desktop, so it gets a
+// smaller minimum width while keeping the same height check.
+const TITLE_BACKDROP_MIN_WIDTH = 96;
 
 // The direction out of a panel at each edge, used to start a grip just
 // outside the panel before it curls over the lip.
@@ -491,6 +506,33 @@ function parseOriginLength(value: string | undefined, size: number) {
  * being mistaken for a panel that moved or changed shape.
  */
 function measureSurface(element: HTMLElement) {
+  const box = measureElementBox(element);
+
+  if (!element.classList.contains("root-backdrop-target")) {
+    return box;
+  }
+
+  // Grip the visible fade-in panel, not the title wrapper inside it. The
+  // pseudo-element's computed inset keeps the border in step with the CSS.
+  const backdrop = window.getComputedStyle(element, "::before");
+  const top = Number.parseFloat(backdrop.top);
+  const right = Number.parseFloat(backdrop.right);
+  const bottom = Number.parseFloat(backdrop.bottom);
+  const left = Number.parseFloat(backdrop.left);
+  const insetTop = Number.isFinite(top) ? top : -ROOT_BACKDROP_INSET;
+  const insetRight = Number.isFinite(right) ? right : -ROOT_BACKDROP_INSET;
+  const insetBottom = Number.isFinite(bottom) ? bottom : -ROOT_BACKDROP_INSET;
+  const insetLeft = Number.isFinite(left) ? left : -ROOT_BACKDROP_INSET;
+
+  return {
+    left: box.left + insetLeft,
+    top: box.top + insetTop,
+    width: box.width - insetLeft - insetRight,
+    height: box.height - insetTop - insetBottom
+  };
+}
+
+function measureElementBox(element: HTMLElement) {
   const rect = element.getBoundingClientRect();
   const plain = {
     left: rect.left,
@@ -558,8 +600,11 @@ function collectSurfaces(from: number, to: number): Surface[] {
 
   document.querySelectorAll<HTMLElement>(SURFACE_SELECTOR).forEach((element) => {
     const rect = measureSurface(element);
+    const minWidth = element.classList.contains("root-backdrop-target")
+      ? TITLE_BACKDROP_MIN_WIDTH
+      : 150;
 
-    if (rect.width < 150 || rect.height < 44) {
+    if (rect.width < minWidth || rect.height < 44) {
       return;
     }
 
@@ -632,7 +677,8 @@ function asGrip(
   surface: string,
   edge: Edge,
   grow: number,
-  main: boolean
+  main: boolean,
+  cluster: number
 ): Grip {
   let top = root.points[0].y;
   let bottom = root.points[0].y;
@@ -650,7 +696,8 @@ function asGrip(
     edge,
     top,
     bottom,
-    main
+    main,
+    cluster
   };
 }
 
@@ -660,7 +707,8 @@ function buildGrip(
   edge: Edge,
   surface: string,
   scale: number,
-  sourceWidth: number
+  sourceWidth: number,
+  cluster: number
 ): Grip {
   const frame = EDGE_FRAMES[edge];
   const inHeading = Math.atan2(-frame.out.x, -frame.out.y);
@@ -720,7 +768,8 @@ function buildGrip(
     surface,
     edge,
     0,
-    true
+    true,
+    cluster
   );
 }
 
@@ -811,7 +860,8 @@ function spawnGripTwigs(
       parent.surface,
       parent.edge,
       -(1 + random() * 5),
-      false
+      false,
+      parent.cluster
     );
 
     twigs.push(twig, ...spawnGripTwigs(random, twig, depth + 1));
@@ -1207,7 +1257,11 @@ export function RootBackground() {
     // the same clock, each on its own semi-random path.
     let trunks: Trunk[] = [];
     let grips: Grip[] = [];
+    let nextGripCluster = 0;
     let surfaces: Surface[] = [];
+    // Every panel on the page, including ones outside the roots' reach, so
+    // a grip still follows its panel wherever it moves.
+    let allSurfaces: Surface[] = [];
     // The stored layout box of each panel, so the little roots can be
     // mapped onto the panel's live visual border while it swells.
     const surfaceByKey = new Map<string, Surface>();
@@ -1218,6 +1272,11 @@ export function RootBackground() {
     // after the swell settles (a held hover), so later repaints follow the
     // border without measuring every panel on every frame.
     const transformedSurfaces = new Set<string>();
+    // Panels whose layout box is changing under a running animation (a
+    // collapsing filter panel, for instance). Their stored box is held still
+    // while the animation runs, so their little roots follow the live border
+    // instead of being replanted on every frame.
+    let animatingSurfaces = new Set<string>();
     const liveBoxes = new Map<string, Surface | null>();
     let gripCounts = new Map<string, number>();
     let networkRandom = createRandom(1);
@@ -1466,12 +1525,15 @@ export function RootBackground() {
 
       roots = trunks.map((trunk) => trunk.spine);
       grips = [];
+      nextGripCluster = 0;
       gripCounts = new Map<string, number>();
+      allSurfaces = collectSurfaces(0, Number.POSITIVE_INFINITY);
       surfaces = collectSurfaces(
         anchor.y - viewportHeight,
         anchor.y + SPINE_AHEAD + viewportHeight
       );
       syncSurfaceBoxes();
+      syncObservedSurfaces();
       growthFront = 0;
       nextSurfaceRefresh = 0;
       // The network was seeded again, so the painted window no longer
@@ -1830,19 +1892,21 @@ export function RootBackground() {
         return;
       }
 
-      // The cluster is seeded by its panel, its edge and its place on that
-      // edge, not by the order it happens to be planted in or where on the
-      // page the panel sits, so a shifted or reflowed panel gets exactly
-      // the same little roots again instead of fresh curls.
+      // The cluster is seeded by its panel, its edge and its slot, not by
+      // where on the page the panel sits, so the little roots keep a stable
+      // shape instead of changing with the layout.
       const slot = gripCounts.get(surface.key) ?? 0;
       const crossingRandom = createRandom(gripSeed(surface.key, edge, slot));
+      const clusterId = nextGripCluster;
+      nextGripCluster += 1;
       const grip = buildGrip(
         crossingRandom,
         point,
         edge,
         surface.key,
         scale,
-        sourceWidth
+        sourceWidth,
+        clusterId
       );
       const cluster = [grip, ...spawnGripTwigs(crossingRandom, grip, 0)];
 
@@ -2059,23 +2123,86 @@ export function RootBackground() {
       // The panels the roots can reach, however long the page is: every one
       // they can cross is tested, so a small card further down cannot be
       // left out because larger ones filled a fixed list.
-      const next = collectSurfaces(
+      let next = collectSurfaces(
         anchor.y - document.documentElement.clientHeight,
         anchor.y +
           growthFront +
           Math.max(SPINE_AHEAD, networkHeight * 2.4) +
           document.documentElement.clientHeight
       );
-      // A panel that was moved (a scrollbar appeared, the feed was sorted)
-      // keeps its identity and its little roots, carried with it by its own
-      // shift; a panel that only changed shape (a line of text wrapping, a
-      // card growing) has them planted again where the root now crosses it.
-      const { added, shifted } = surfaceChanges(surfaces, next);
-      const shiftedBy = new Map(shifted.map((surface) => [surface.key, surface]));
       const previousBy = new Map(
-        surfaces.map((surface) => [surface.key, surface])
+        allSurfaces.map((surface) => [surface.key, surface])
       );
+      // A panel whose shape is changing under a running animation keeps its
+      // old stored box for the length of the animation, so its grips are
+      // not dropped and replanted every frame: the painter maps them onto
+      // the live border instead. Once the animation ends, the new box is
+      // accepted and the grips settle on the final crossings.
+      const animating = new Set<string>();
+      const heldBoxes = new Map<string, Surface>();
 
+      for (const surface of all) {
+        const before = previousBy.get(surface.key);
+
+        if (!before) {
+          continue;
+        }
+
+        const changed =
+          Math.round(before.left) !== Math.round(surface.left) ||
+          Math.round(before.top) !== Math.round(surface.top) ||
+          Math.round(before.right) !== Math.round(surface.right) ||
+          Math.round(before.bottom) !== Math.round(surface.bottom);
+
+        if (!changed) {
+          continue;
+        }
+
+        const { dx, dy } = shiftDelta(before, surface);
+
+        if (dx !== 0 || dy !== 0) {
+          continue;
+        }
+
+        const element = surfaceElements.get(surface.key);
+
+        if (
+          element &&
+          element.isConnected &&
+          hasRunningAnimations(element)
+        ) {
+          animating.add(surface.key);
+          heldBoxes.set(surface.key, before);
+        }
+      }
+
+      if (heldBoxes.size > 0) {
+        for (let index = 0; index < all.length; index += 1) {
+          const held = heldBoxes.get(all[index].key);
+
+          if (held) {
+            all[index] = held;
+          }
+        }
+
+        next = next.map((surface) => heldBoxes.get(surface.key) ?? surface);
+      }
+
+      animatingSurfaces = animating;
+
+      if (animatingSurfaces.size > 0) {
+        needsPaint = true;
+      }
+
+      // A panel that was only moved (a scrollbar appeared, the feed was
+      // sorted) keeps its identity and its little roots, carried with it by
+      // its own shift; a panel that changed shape keeps the grips on edges
+      // that did not move and replants only the affected ones. Every panel
+      // on the page is compared, not only those inside the roots' reach, so
+      // a grip is updated even when its panel is pushed out of reach.
+      const { added, shifted } = surfaceChanges(allSurfaces, all);
+
+      allSurfaces = all;
       surfaces = next;
       syncSurfaceBoxes();
 
@@ -2092,39 +2219,96 @@ export function RootBackground() {
           surfaceElements.delete(key);
           transformingSurfaces.delete(key);
           transformedSurfaces.delete(key);
+          animatingSurfaces.delete(key);
         }
       }
 
-      // A moved panel's little roots are carried along with it by their
-      // own shift, so they never vanish and grow back. A panel that only
-      // changed shape has them planted again on the crossings along its
-      // new edges, where the root now crosses it.
-      const resized = new Set<string>();
+      // A panel that only moved has its little roots carried along with it
+      // by its own shift, so they never vanish and grow back. A panel that
+      // changed shape keeps the grips on edges that did not move and whose
+      // crossings still lie on the new edge; only the affected ones are
+      // planted again on the new border.
+      const resized = new Map<string, { before: Surface; after: Surface }>();
+      const carried = new Map<string, { dx: number; dy: number }>();
 
-      if (shifted.length > 0) {
+      for (const moved of shifted) {
+        const before = previousBy.get(moved.key);
+
+        if (!before) {
+          continue;
+        }
+
+        const { dx, dy } = shiftDelta(before, moved);
+
+        if (dx === 0 && dy === 0) {
+          resized.set(moved.key, { before, after: moved });
+        } else {
+          carried.set(moved.key, { dx, dy });
+        }
+      }
+
+      if (carried.size > 0) {
         for (const grip of grips) {
-          const moved = shiftedBy.get(grip.surface);
-          const before = previousBy.get(grip.surface);
+          const move = carried.get(grip.surface);
 
-          if (!moved || !before) {
+          if (!move) {
             continue;
           }
 
-          const { dx, dy } = shiftDelta(before, moved);
+          translateGrip(grip, move.dx, move.dy);
+          // The grip is painted at its new place, so the ink left behind
+          // at the old one has to be cleared with the whole window.
+          needsPaint = true;
+        }
+      }
 
-          if (dx === 0 && dy === 0) {
-            resized.add(grip.surface);
-          } else {
-            translateGrip(grip, dx, dy);
-            // The grip is painted at its new place, so the ink left behind
-            // at the old one has to be cleared with the whole window.
-            needsPaint = true;
-          }
+      const affectedClusters = new Set<number>();
+      const clusterSpans = new Map<number, { min: number; max: number }>();
+
+      for (const grip of grips) {
+        if (!resized.has(grip.surface)) {
+          continue;
+        }
+
+        const span = clusterSpans.get(grip.cluster) ?? {
+          min: Number.POSITIVE_INFINITY,
+          max: Number.NEGATIVE_INFINITY
+        };
+        const horizontal = grip.edge === "top" || grip.edge === "bottom";
+
+        for (const point of grip.points) {
+          const value = horizontal ? point.x : point.y;
+          span.min = Math.min(span.min, value);
+          span.max = Math.max(span.max, value);
+        }
+
+        clusterSpans.set(grip.cluster, span);
+      }
+
+      for (const grip of grips) {
+        if (!grip.main) {
+          continue;
+        }
+
+        const change = resized.get(grip.surface);
+
+        if (
+          change &&
+          gripAffectedByResize(
+            grip.edge,
+            grip.points[0],
+            change.before,
+            change.after,
+            clusterSpans.get(grip.cluster)
+          )
+        ) {
+          affectedClusters.add(grip.cluster);
         }
       }
 
       const dropped = grips.filter(
-        (grip) => !live.has(grip.surface) || resized.has(grip.surface)
+        (grip) =>
+          !live.has(grip.surface) || affectedClusters.has(grip.cluster)
       );
 
       if (dropped.length > 0) {
@@ -2154,19 +2338,12 @@ export function RootBackground() {
 
       // Panels that arrived after the roots had already passed still get
       // gripped, so freshly loaded cards are anchored too, and a panel that
-      // only changed shape is gripped again where the root now crosses it.
+      // changed shape gets grips only on the crossings that are new or
+      // affected; kept grips are skipped by the duplicate check.
       const replant = [
         ...added,
         ...shifted.filter((surface) => resized.has(surface.key)),
       ];
-
-      // A panel that changed shape has its little roots shown on their new
-      // crossings at once, instead of being painted growing in again.
-      for (const grip of grips) {
-        if (resized.has(grip.surface)) {
-          grip.grow = grip.length;
-        }
-      }
 
       for (const root of roots) {
         const reveal = revealedLength(
@@ -2226,6 +2403,7 @@ export function RootBackground() {
       roots: roots.length,
       grips: grips.length,
       transforming: transformingSurfaces.size,
+      animating: animatingSurfaces.size,
       drawMs,
       frameMs,
       stepMs,
@@ -2430,22 +2608,28 @@ export function RootBackground() {
       liveBoxes.clear();
 
       for (const grip of grips) {
+        const stored = surfaceByKey.get(grip.surface);
+        const tracked = Boolean(
+          stored &&
+            (transformingSurfaces.has(grip.surface) ||
+              transformedSurfaces.has(grip.surface) ||
+              animatingSurfaces.has(grip.surface))
+        );
+
         // Forks curl back over their edge, so their points are not sorted
         // and cannot be windowed by y like a root; instead they are skipped
-        // when their whole curl lies outside the painted window.
-        if (grip.bottom < top || grip.top > bottom) {
+        // when their whole curl lies outside the painted window. A tracked
+        // grip is mapped first, because its live border may have moved far
+        // from its stored box.
+        if (!tracked && (grip.bottom < top || grip.top > bottom)) {
           continue;
         }
 
         let points = grip.points;
         let widths = grip.widths;
-        const stored = surfaceByKey.get(grip.surface);
+        let outsideLiveBorder = false;
 
-        if (
-          stored &&
-          (transformingSurfaces.has(grip.surface) ||
-            transformedSurfaces.has(grip.surface))
-        ) {
+        if (stored && tracked) {
           let live = liveBoxes.get(grip.surface);
 
           if (live === undefined) {
@@ -2459,8 +2643,8 @@ export function RootBackground() {
               const gripTop = rect.top + window.scrollY;
 
               // Only a panel whose visual border has left its stored layout
-              // box (a running swell, for instance) needs its curls mapped
-              // onto the border it shows now.
+              // box (a running swell or collapse, for instance) needs its
+              // curls mapped onto the border it shows now.
               if (
                 Math.abs(left - stored.left) > 0.01 ||
                 Math.abs(gripTop - stored.top) > 0.01 ||
@@ -2481,11 +2665,7 @@ export function RootBackground() {
           }
 
           if (live) {
-            const storedWidth = Math.max(0.001, stored.right - stored.left);
-            const storedHeight = Math.max(0.001, stored.bottom - stored.top);
-            const scaleX = (live.right - live.left) / storedWidth;
-            const scaleY = (live.bottom - live.top) / storedHeight;
-            const widthScale = (scaleX + scaleY) / 2;
+            const { dx, dy } = edgeFollowDelta(grip.edge, stored, live);
             const count = grip.points.length;
 
             for (let index = 0; index < count; index += 1) {
@@ -2497,17 +2677,33 @@ export function RootBackground() {
                 mappedPointPool[index] = target;
               }
 
-              target.x = live.left + (point.x - stored.left) * scaleX;
-              target.y = live.top + (point.y - stored.top) * scaleY;
+              target.x = point.x + dx;
+              target.y = point.y + dy;
               mappedPointsScratch[index] = target;
-              mappedWidthsScratch[index] = grip.widths[index] * widthScale;
+              mappedWidthsScratch[index] = grip.widths[index];
             }
 
             mappedPointsScratch.length = count;
             mappedWidthsScratch.length = count;
             points = mappedPointsScratch;
             widths = mappedWidthsScratch;
+
+            // A grip whose edge has moved past its anchor (a side grip on a
+            // panel collapsing above it) is no longer on the border, so it
+            // is hidden until the panel settles and replants its grips.
+            const anchor = mappedPointsScratch[0];
+
+            if (anchor) {
+              outsideLiveBorder =
+                grip.edge === "left" || grip.edge === "right"
+                  ? anchor.y < live.top - 1 || anchor.y > live.bottom + 1
+                  : anchor.x < live.left - 1 || anchor.x > live.right + 1;
+            }
           }
+        }
+
+        if (outsideLiveBorder) {
+          continue;
         }
 
         drawRevealedPath(
@@ -2566,6 +2762,14 @@ export function RootBackground() {
         }
       }
 
+      for (const key of animatingSurfaces) {
+        const element = surfaceElements.get(key);
+
+        if (!element || !element.isConnected) {
+          animatingSurfaces.delete(key);
+        }
+      }
+
       let changed = needsPaint;
       let view: ArtworkWindow | undefined;
 
@@ -2595,7 +2799,8 @@ export function RootBackground() {
           gripGrew ||
           needsPaint ||
           next.moved ||
-          transformingSurfaces.size > 0;
+          transformingSurfaces.size > 0 ||
+          animatingSurfaces.size > 0;
       }
 
       // A root paused at the bottom of the viewport no longer changes
@@ -2623,7 +2828,24 @@ export function RootBackground() {
 
     function handleLayoutChange() {
       needsMeasure = true;
+      syncObservedSurfaces();
       schedule();
+    }
+
+    function hasRunningAnimations(element: HTMLElement) {
+      return element.getAnimations({ subtree: true }).some((animation) => {
+        const state: string = animation.playState;
+
+        return (
+          state === "running" || state === "pending" || state === "paused"
+        );
+      });
+    }
+
+    function handleAnimationSettle() {
+      if (animatingSurfaces.size > 0) {
+        handleLayoutChange();
+      }
     }
 
     function handleThemeChange() {
@@ -2751,8 +2973,58 @@ export function RootBackground() {
     }
 
     const resizeObserver = new ResizeObserver(handleLayoutChange);
+    const observedSurfaces = new Set<Element>();
     resizeObserver.observe(document.documentElement);
     resizeObserver.observe(document.body);
+
+    // Every panel is watched for its own size changing, so a panel that
+    // grows or shrinks without changing the page's height still has its
+    // little roots updated at once.
+    function syncObservedSurfaces() {
+      const current = new Set<Element>(
+        document.querySelectorAll<HTMLElement>(SURFACE_SELECTOR)
+      );
+
+      for (const element of observedSurfaces) {
+        if (!element.isConnected || !current.has(element)) {
+          resizeObserver.unobserve(element);
+          observedSurfaces.delete(element);
+        }
+      }
+
+      current.forEach((element) => {
+        if (!observedSurfaces.has(element)) {
+          observedSurfaces.add(element);
+          resizeObserver.observe(element, { box: "border-box" });
+        }
+      });
+    }
+
+    // A panel can also move when its contents or a sibling change while
+    // neither its size nor the page's height changes. Any DOM change
+    // outside the artwork canvases is therefore a reason to measure the
+    // panels again; the canvases' own style updates are ignored so painting
+    // can never feed itself.
+    const layoutObserver = new MutationObserver((records) => {
+      const changed = records.some(
+        (record) =>
+          !(
+            record.type === "attributes" &&
+            (record.target === rootCanvas || record.target === gripsCanvas)
+          )
+      );
+
+      if (changed) {
+        handleLayoutChange();
+      }
+    });
+    layoutObserver.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["class", "style", "hidden", "open", "aria-expanded"]
+    });
 
     const themeObserver = new MutationObserver(handleThemeChange);
     themeObserver.observe(document.documentElement, {
@@ -2761,9 +3033,18 @@ export function RootBackground() {
 
     window.addEventListener("resize", handleLayoutChange);
     window.addEventListener("scroll", handleScroll, { passive: true });
+    // An image or font can finish loading without any DOM mutation and,
+    // on a page held open by its minimum height, without the page growing:
+    // the panels below it still move, so they are measured again.
+    document.addEventListener("load", handleLayoutChange, true);
+    document.fonts.addEventListener("loadingdone", handleLayoutChange);
     document.addEventListener("transitionrun", handleTransitionRun, true);
     document.addEventListener("transitionend", handleTransitionFinish, true);
     document.addEventListener("transitioncancel", handleTransitionFinish, true);
+    document.addEventListener("transitionend", handleAnimationSettle, true);
+    document.addEventListener("transitioncancel", handleAnimationSettle, true);
+    document.addEventListener("animationend", handleAnimationSettle, true);
+    document.addEventListener("animationcancel", handleAnimationSettle, true);
     growthPreference.addEventListener("change", handleMotionPreference);
 
     startNetwork();
@@ -2782,14 +3063,22 @@ export function RootBackground() {
 
     return () => {
       resizeObserver.disconnect();
+      layoutObserver.disconnect();
       themeObserver.disconnect();
+      observedSurfaces.clear();
       restartRef.current = null;
       window.__nativProbe = undefined;
       window.removeEventListener("resize", handleLayoutChange);
       window.removeEventListener("scroll", handleScroll);
+      document.removeEventListener("load", handleLayoutChange, true);
+      document.fonts.removeEventListener("loadingdone", handleLayoutChange);
       document.removeEventListener("transitionrun", handleTransitionRun, true);
       document.removeEventListener("transitionend", handleTransitionFinish, true);
       document.removeEventListener("transitioncancel", handleTransitionFinish, true);
+      document.removeEventListener("transitionend", handleAnimationSettle, true);
+      document.removeEventListener("transitioncancel", handleAnimationSettle, true);
+      document.removeEventListener("animationend", handleAnimationSettle, true);
+      document.removeEventListener("animationcancel", handleAnimationSettle, true);
       growthPreference.removeEventListener("change", handleMotionPreference);
       surfaceElements.clear();
 

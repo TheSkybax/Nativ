@@ -17,7 +17,11 @@ import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { SignInGateDialog } from "@/components/sign-in-gate-dialog";
 import { getDemoPersonProfileHref } from "@/lib/demo-people";
 import { profileNameColorStyles } from "@/lib/personalization";
-import { sortLikersByRelevance } from "@/lib/post-likes";
+import {
+  isOwnLikeTarget,
+  sortLikersByRelevance,
+  type LikeAccount
+} from "@/lib/post-likes";
 
 const PREVIEW_LIMIT = 5;
 // Do not show the preview while the pointer crosses the feed. It opens only
@@ -30,15 +34,42 @@ const TOUCH_LONG_PRESS_MS = 500;
 // dialog appears under the finger.
 const TOUCH_OPEN_DELAY_MS = 50;
 
-export function PostLikeControl({ postId }: { postId: string }) {
+type LikeTargetKind = "post" | "comment";
+
+/**
+ * Shared like button for posts and comments: toggle, count, hover preview of
+ * likers, full people list, and the sign-in gate for guests.
+ */
+function LikeControl({
+  targetId,
+  targetKind,
+  authorId,
+  authorName,
+  likers,
+  onToggle
+}: {
+  targetId: string;
+  targetKind: LikeTargetKind;
+  authorId: string;
+  /** Comment author, used to give each comment like button its own name. */
+  authorName?: string;
+  likers: readonly LikeAccount[];
+  onToggle: () => void;
+}) {
+  const likeTargetLabel =
+    targetKind === "comment" && authorName
+      ? `${authorName}'s comment`
+      : `this ${targetKind}`;
   const { user } = useAuth();
+  const isOwn = isOwnLikeTarget(user?.id, authorId);
+  const ownTargetLabel = targetKind === "comment" ? "your comment" : "your post";
+  const ownMessage = `You can't like your own ${targetKind}.`;
   const { nameColor } = useProfileAppearance();
   const { followedUserIds } = useFollow();
-  const { getLikers, toggleLike } = usePostLikes();
-  const likers = getLikers(postId);
   const [listOpen, setListOpen] = useState(false);
   const [hoverOpen, setHoverOpen] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
+  const [likeMotion, setLikeMotion] = useState<"pop" | "sad" | null>(null);
   const likeButtonRef = useRef<HTMLButtonElement | null>(null);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -94,6 +125,7 @@ export function PostLikeControl({ postId }: { postId: string }) {
     setListOpen(false);
     setHoverOpen(false);
     setSignInOpen(false);
+    setLikeMotion(null);
     cancelHoverTimer();
     if (longPressTimerRef.current !== null) {
       clearTimeout(longPressTimerRef.current);
@@ -106,7 +138,7 @@ export function PostLikeControl({ postId }: { postId: string }) {
     longPressReadyRef.current = false;
     touchStartRef.current = null;
     suppressClickRef.current = false;
-  }, [postId, user?.id, cancelHoverTimer]);
+  }, [targetId, targetKind, user?.id, cancelHoverTimer]);
 
   const viewerId = user?.id ?? null;
   const liked = viewerId !== null && likers.some((liker) => liker.userId === viewerId);
@@ -199,13 +231,22 @@ export function PostLikeControl({ postId }: { postId: string }) {
     >
       <button
         ref={likeButtonRef}
-        className={`post-action like-action ${liked ? "liked" : ""}`}
+        className={`post-action like-action${liked ? " liked" : ""}${likeMotion ? ` like-${likeMotion}` : ""}`}
         type="button"
-        aria-pressed={liked}
-        aria-label={`${liked ? "Unlike" : "Like"} this post. ${likers.length} ${likers.length === 1 ? "like" : "likes"}.`}
+        aria-pressed={isOwn ? undefined : liked}
+        aria-disabled={isOwn || undefined}
+        title={isOwn ? ownMessage : undefined}
+        aria-label={
+          isOwn
+            ? `${likers.length} ${likers.length === 1 ? "like" : "likes"} on ${ownTargetLabel}. ${ownMessage}`
+            : `${liked ? "Unlike" : "Like"} ${likeTargetLabel}. ${likers.length} ${likers.length === 1 ? "like" : "likes"}.`
+        }
         onClick={() => {
           if (suppressClickRef.current) {
             suppressClickRef.current = false;
+            return;
+          }
+          if (isOwn) {
             return;
           }
           if (!user) {
@@ -213,7 +254,8 @@ export function PostLikeControl({ postId }: { postId: string }) {
             setSignInOpen(true);
             return;
           }
-          toggleLike(postId);
+          setLikeMotion(liked ? "sad" : "pop");
+          onToggle();
         }}
         onPointerDown={handleLikePointerDown}
         onPointerMove={handleLikePointerMove}
@@ -221,8 +263,14 @@ export function PostLikeControl({ postId }: { postId: string }) {
         onPointerCancel={clearTouchPress}
         onPointerLeave={clearTouchPress}
         onContextMenu={handleLikeContextMenu}
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget) {
+            setLikeMotion(null);
+          }
+        }}
       >
-        <span aria-hidden="true">{liked ? "♥" : "♡"}</span> {likers.length}
+        <span className="like-heart" aria-hidden="true">{liked ? "♥" : "♡"}</span>
+        <span className="like-count">{likers.length}</span>
       </button>
 
       <div className="like-hover-card">
@@ -274,7 +322,7 @@ export function PostLikeControl({ postId }: { postId: string }) {
 
       {signInOpen ? (
         <SignInGateDialog
-          action="like"
+          action={targetKind === "comment" ? "like-comment" : "like"}
           onClose={() => {
             setSignInOpen(false);
             likeButtonRef.current?.focus();
@@ -294,5 +342,48 @@ export function PostLikeControl({ postId }: { postId: string }) {
         />
       ) : null}
     </div>
+  );
+}
+
+export function PostLikeControl({
+  postId,
+  authorId
+}: {
+  postId: string;
+  authorId: string;
+}) {
+  const { getLikers, toggleLike } = usePostLikes();
+
+  return (
+    <LikeControl
+      targetId={postId}
+      targetKind="post"
+      authorId={authorId}
+      likers={getLikers(postId)}
+      onToggle={() => toggleLike(postId, authorId)}
+    />
+  );
+}
+
+export function CommentLikeControl({
+  commentId,
+  authorId,
+  authorName
+}: {
+  commentId: string;
+  authorId: string;
+  authorName: string;
+}) {
+  const { getCommentLikers, toggleCommentLike } = usePostLikes();
+
+  return (
+    <LikeControl
+      targetId={commentId}
+      targetKind="comment"
+      authorId={authorId}
+      authorName={authorName}
+      likers={getCommentLikers(commentId)}
+      onToggle={() => toggleCommentLike(commentId, authorId)}
+    />
   );
 }

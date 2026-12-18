@@ -39,7 +39,7 @@ import { LinkedText } from "./linked-text";
 import { PersonLink } from "./person-link";
 import { useFollow } from "./follow-provider";
 import { PostImageViewer } from "./post-image-viewer";
-import { PostLikeControl } from "./post-likes";
+import { CommentLikeControl, PostLikeControl } from "./post-likes";
 import { usePostComments } from "./post-comments-provider";
 import { usePostMutations } from "./post-mutations-provider";
 import { SignInGateDialog, type SignInAction } from "./sign-in-gate-dialog";
@@ -482,6 +482,175 @@ function PostCopyLinkButton({ postId }: { postId: string }) {
   );
 }
 
+function fitTextareaHeight(input: HTMLTextAreaElement) {
+  input.style.height = "auto";
+  input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`;
+}
+
+function CommentItem({ comment }: { comment: PostComment }) {
+  const { user } = useAuth();
+  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
+  const { updateComment, deleteComment } = usePostComments();
+  const viewerId = user?.id;
+  const viewerDisplayName = user
+    ? profileDisplayName ?? user.displayName ?? "You"
+    : null;
+  const commentAuthorName =
+    comment.userId === viewerId && viewerDisplayName
+      ? viewerDisplayName
+      : comment.displayName;
+  const isOwn = Boolean(user && comment.userId === user.id);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(comment.text);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const editInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const editButtonRef = useRef<HTMLButtonElement | null>(null);
+  const deleteButtonRef = useRef<HTMLButtonElement | null>(null);
+  const itemRef = useRef<HTMLDivElement | null>(null);
+  const focusEditAfterEditRef = useRef(false);
+  const focusDeleteAfterCancelRef = useRef(false);
+
+  useEffect(() => {
+    if (!editing) return;
+    const input = editInputRef.current;
+    if (!input) return;
+
+    fitTextareaHeight(input);
+
+    let lastWidth = input.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (input.clientWidth === lastWidth) return;
+      lastWidth = input.clientWidth;
+      fitTextareaHeight(input);
+    });
+    observer.observe(input);
+
+    return () => observer.disconnect();
+  }, [draft, editing]);
+
+  useEffect(() => {
+    if (editing) {
+      editInputRef.current?.focus();
+    }
+  }, [editing]);
+
+  useEffect(() => {
+    if (!editing && focusEditAfterEditRef.current) {
+      focusEditAfterEditRef.current = false;
+      editButtonRef.current?.focus();
+    }
+  }, [editing]);
+
+  useEffect(() => {
+    if (!confirmingDelete && focusDeleteAfterCancelRef.current) {
+      focusDeleteAfterCancelRef.current = false;
+      deleteButtonRef.current?.focus();
+    }
+  }, [confirmingDelete]);
+
+  function startEditing() {
+    setDraft(comment.text);
+    setConfirmingDelete(false);
+    setEditing(true);
+  }
+
+  function cancelEditing() {
+    setDraft(comment.text);
+    focusEditAfterEditRef.current = true;
+    setEditing(false);
+  }
+
+  function saveEdit() {
+    const nextText = draft.trim();
+    if (!nextText) return;
+    updateComment(comment.id, nextText);
+    focusEditAfterEditRef.current = true;
+    setEditing(false);
+  }
+
+  function cancelDelete() {
+    focusDeleteAfterCancelRef.current = true;
+    setConfirmingDelete(false);
+  }
+
+  function confirmDelete() {
+    const section = itemRef.current?.closest(".comments-section");
+    const fallback =
+      section?.querySelector<HTMLElement>(".comment-box textarea") ??
+      itemRef.current?.parentElement ??
+      null;
+
+    deleteComment(comment.id);
+    setConfirmingDelete(false);
+    setEditing(false);
+    window.requestAnimationFrame(() => fallback?.focus());
+  }
+
+  return (
+    <div ref={itemRef} className="comment-item">
+      <Link href={getProfileHref(comment.userId)} className="avatar-link" aria-label={`View ${comment.displayName}'s profile`}>
+        <div className="mini-avatar">{comment.avatar}</div>
+      </Link>
+      <div>
+        <span className="comment-author-line">
+          <Link
+            className="comment-author"
+            href={getProfileHref(comment.userId)}
+            style={comment.userId === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}
+          >
+            {commentAuthorName}
+          </Link>
+          {comment.verified ? (
+            <VerifiedSeal className="comment-verified-seal" variant={comment.verificationType ?? "standard"} userId={comment.userId} />
+          ) : null}
+        </span>
+        {editing ? (
+          <div className="comment-edit-form">
+            <textarea
+              ref={editInputRef}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  cancelEditing();
+                  return;
+                }
+                submitOnEnter(event, saveEdit);
+              }}
+              aria-label={`Edit your comment: ${comment.text}`}
+              rows={1}
+            />
+            <div className="comment-edit-actions">
+              <button className="text-button" type="button" onClick={saveEdit} disabled={!draft.trim()} aria-label={`Save changes to your comment: ${comment.text}`}>Save</button>
+              <button className="text-button" type="button" onClick={cancelEditing} aria-label={`Cancel editing your comment: ${comment.text}`}>Cancel</button>
+            </div>
+          </div>
+        ) : (
+          <p className="comment-text"><LinkedText text={comment.text} /></p>
+        )}
+        <div className="comment-actions">
+          <CommentLikeControl commentId={comment.id} authorId={comment.userId} authorName={commentAuthorName} />
+          {isOwn && !editing ? (
+            confirmingDelete ? (
+              <span className="comment-owner-actions comment-delete-confirm">
+                <span>Delete this comment?</span>
+                <button type="button" onClick={confirmDelete} aria-label={`Confirm deleting your comment: ${comment.text}`}>Delete</button>
+                <button type="button" onClick={cancelDelete} aria-label={`Cancel deleting your comment: ${comment.text}`}>Cancel</button>
+              </span>
+            ) : (
+              <span className="comment-owner-actions">
+                <button ref={editButtonRef} type="button" onClick={startEditing} aria-label={`Edit your comment: ${comment.text}`}>Edit</button>
+                <button ref={deleteButtonRef} type="button" onClick={() => setConfirmingDelete(true)} aria-label={`Delete your comment: ${comment.text}`}>Delete</button>
+              </span>
+            )
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function FeedPostCard({
   post,
   footer,
@@ -562,12 +731,25 @@ export function FeedPostCard({
     setPollAnswer({ votes: getInitialPollVotes(currentPost.poll), selected: [] });
   }, [pollSignature]);
 
-  // Let the comment box grow with Shift+Enter lines, up to a readable limit.
+  // Let the comment box grow with every new line instead of scrolling. The
+  // border is added because the box uses border-box sizing, so a height set
+  // to scrollHeight alone would be 2px too short.
   useEffect(() => {
     const input = commentInputRef.current;
     if (!input) return;
-    input.style.height = "auto";
-    input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
+
+    fitTextareaHeight(input);
+
+    // A narrower box wraps text onto more lines, so refit when the width changes.
+    let lastWidth = input.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (input.clientWidth === lastWidth) return;
+      lastWidth = input.clientWidth;
+      fitTextareaHeight(input);
+    });
+    observer.observe(input);
+
+    return () => observer.disconnect();
   }, [comment, commenting]);
 
   // A repost cannot outlive any post in the chain it references.
@@ -714,7 +896,7 @@ export function FeedPostCard({
   function renderPostMeta() {
     return (
       <div className="post-meta">
-        <PostLikeControl postId={currentPost.id} />
+        <PostLikeControl postId={currentPost.id} authorId={currentPost.authorId} />
         <button className={`post-action ${commenting ? "active" : ""}`} type="button" onClick={() => setCommenting((value) => !value)} aria-expanded={commenting}>💬 {comments.length}</button>
         {canRepostCurrent ? (
           <button
@@ -774,28 +956,9 @@ export function FeedPostCard({
             Sign in to join the conversation.
           </button>
         )}
-        <div className="comment-list">
+        <div className="comment-list" tabIndex={-1}>
           {comments.map((item) => (
-            <div key={item.id} className="comment-item">
-              <Link href={getProfileHref(item.userId)} className="avatar-link" aria-label={`View ${item.displayName}'s profile`}>
-                <div className="mini-avatar">{item.avatar}</div>
-              </Link>
-              <div>
-                <span className="comment-author-line">
-                  <Link
-                    className="comment-author"
-                    href={getProfileHref(item.userId)}
-                    style={item.userId === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}
-                  >
-                    {item.userId === viewerId && viewerDisplayName ? viewerDisplayName : item.displayName}
-                  </Link>
-                  {item.verified ? (
-                    <VerifiedSeal className="comment-verified-seal" variant={item.verificationType ?? "standard"} userId={item.userId} />
-                  ) : null}
-                </span>
-                <p><LinkedText text={item.text} /></p>
-              </div>
-            </div>
+            <CommentItem key={item.id} comment={item} />
           ))}
         </div>
       </div>

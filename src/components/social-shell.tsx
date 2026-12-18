@@ -38,6 +38,7 @@ import {
   type RecentSearchEntry
 } from "@/lib/recent-searches";
 import { hasDeletedPostInChain } from "@/lib/post-reposts";
+import { getFollowingOnboardingState } from "@/lib/following-onboarding";
 import { getProfileHref } from "@/lib/profile-href";
 import { getExploreTopics, getTrendingTags } from "@/lib/trending";
 import { canViewPostForViewer, isInViewerFollowingFeed } from "@/lib/social-rules";
@@ -362,7 +363,15 @@ export function SocialShell({
       searchQuery
     );
   }, [audience, contentFilter, followedFeedPosts, searchQuery, verifiedOnly]);
-  const followsAccounts = activeFollowedUserIds.size > 0;
+  const viewerHasOwnPosts =
+    viewer !== null && followedFeedPosts.some((post) => post.authorId === viewer.id);
+  const { followsAccounts, showOnboarding: showFollowingOnboarding } =
+    getFollowingOnboardingState({
+      viewerId: viewer?.id,
+      followedUserIds: activeFollowedUserIds,
+      hasOwnPosts: viewerHasOwnPosts,
+      isSearching: hasSearchQuery
+    });
   const filtersHidePosts = activeFilterCount > 0 && followedFeedPosts.length > 0;
   // Tag suggestions learn from what other people tagged on public posts that
   // share words with this draft, not just from a fixed keyword list. Public
@@ -981,18 +990,16 @@ export function SocialShell({
             />
             ) : (
               <div className="feed-stack">
-                {!followsAccounts && !hasSearchQuery ? <FollowingOnboarding signedIn={Boolean(viewer)} /> : null}
+                {showFollowingOnboarding ? <FollowingOnboarding signedIn={Boolean(viewer)} /> : null}
                 {followingPosts.length === 0 ? (
                   hasSearchQuery ? (
                     <div className="empty-state">No posts match your search.</div>
+                  ) : filtersHidePosts ? (
+                    <div className="empty-state">No posts match these filters.</div>
                   ) : followsAccounts ? (
-                    filtersHidePosts ? (
-                      <div className="empty-state">No posts match these filters.</div>
-                    ) : (
-                      <div className="empty-state following-empty-state">
-                        <p className="following-empty-title">{caughtUpMessage}</p>
-                      </div>
-                    )
+                    <div className="empty-state following-empty-state">
+                      <p className="following-empty-title">{caughtUpMessage}</p>
+                    </div>
                   ) : null
                 ) : (
                   <>

@@ -4,6 +4,8 @@ import {
   artworkRatio,
   artworkWindow,
   chooseNetworkSeed,
+  edgeFollowDelta,
+  gripAffectedByResize,
   gripSeed,
   shiftDelta,
   revealedLength,
@@ -218,9 +220,205 @@ describe("grip seeds", () => {
     const before = { key: "card", top: 100, left: 20, bottom: 300, right: 320 };
     const moved = { key: "card", top: 140, left: 20, bottom: 340, right: 320 };
     const resized = { key: "card", top: 100, left: 20, bottom: 380, right: 320 };
+    const movedAndResized = {
+      key: "card",
+      top: 140,
+      left: 20,
+      bottom: 380,
+      right: 320
+    };
+
+    const movedAcross = {
+      key: "card",
+      top: 115,
+      left: 45,
+      bottom: 315,
+      right: 345
+    };
+    const widened = { key: "card", top: 100, left: 20, bottom: 300, right: 380 };
+    const movedAndWidened = {
+      key: "card",
+      top: 130,
+      left: 30,
+      bottom: 330,
+      right: 360
+    };
+    const fractionalMove = {
+      key: "card",
+      top: 100.6,
+      left: 20.4,
+      bottom: 300.6,
+      right: 320.4
+    };
 
     expect(shiftDelta(before, moved)).toEqual({ dx: 0, dy: 40 });
+    expect(shiftDelta(before, movedAcross)).toEqual({ dx: 25, dy: 15 });
+    expect(shiftDelta(before, fractionalMove).dx).toBeCloseTo(0.4);
+    expect(shiftDelta(before, fractionalMove).dy).toBeCloseTo(0.6);
     expect(shiftDelta(before, resized)).toEqual({ dx: 0, dy: 0 });
+    expect(shiftDelta(before, widened)).toEqual({ dx: 0, dy: 0 });
+    expect(shiftDelta(before, movedAndResized)).toEqual({ dx: 0, dy: 0 });
+    expect(shiftDelta(before, movedAndWidened)).toEqual({ dx: 0, dy: 0 });
+  });
+});
+
+describe("grip edge following", () => {
+  const panel = (
+    left: number,
+    top: number,
+    right: number,
+    bottom: number
+  ): Surface => ({ key: "panel-1", left, top, right, bottom });
+  const before = panel(20, 100, 420, 350);
+
+  it("carries every grip along with a pure move", () => {
+    const moved = panel(35, 80, 435, 330);
+
+    for (const edge of ["top", "right", "bottom", "left"] as const) {
+      expect(edgeFollowDelta(edge, before, moved)).toEqual({ dx: 15, dy: -20 });
+    }
+  });
+
+  it("moves each grip with its own edge when a panel grows", () => {
+    const taller = panel(20, 100, 420, 500);
+    const wider = panel(20, 100, 500, 350);
+
+    expect(edgeFollowDelta("top", before, taller)).toEqual({ dx: 0, dy: 0 });
+    expect(edgeFollowDelta("bottom", before, taller)).toEqual({ dx: 0, dy: 150 });
+    expect(edgeFollowDelta("left", before, taller)).toEqual({ dx: 0, dy: 0 });
+    expect(edgeFollowDelta("right", before, taller)).toEqual({ dx: 0, dy: 0 });
+    expect(edgeFollowDelta("left", before, wider)).toEqual({ dx: 0, dy: 0 });
+    expect(edgeFollowDelta("right", before, wider)).toEqual({ dx: 80, dy: 0 });
+    expect(edgeFollowDelta("top", before, wider)).toEqual({ dx: 0, dy: 0 });
+    expect(edgeFollowDelta("bottom", before, wider)).toEqual({ dx: 0, dy: 0 });
+  });
+
+  it("moves each grip with its own edge when a panel scales", () => {
+    const scaled = panel(16, 97.5, 424, 352.5);
+
+    expect(edgeFollowDelta("top", before, scaled)).toEqual({ dx: 0, dy: -2.5 });
+    expect(edgeFollowDelta("bottom", before, scaled)).toEqual({ dx: 0, dy: 2.5 });
+    expect(edgeFollowDelta("left", before, scaled)).toEqual({ dx: -4, dy: 0 });
+    expect(edgeFollowDelta("right", before, scaled)).toEqual({ dx: 4, dy: 0 });
+  });
+
+  it("keeps side grips still when a panel grows from the top", () => {
+    const grownUp = panel(20, 40, 420, 350);
+    const grownLeft = panel(-40, 100, 420, 350);
+
+    expect(edgeFollowDelta("top", before, grownUp)).toEqual({ dx: 0, dy: -60 });
+    expect(edgeFollowDelta("bottom", before, grownUp)).toEqual({ dx: 0, dy: 0 });
+    expect(edgeFollowDelta("left", before, grownUp)).toEqual({ dx: 0, dy: 0 });
+    expect(edgeFollowDelta("right", before, grownUp)).toEqual({ dx: 0, dy: 0 });
+    expect(edgeFollowDelta("left", before, grownLeft)).toEqual({ dx: -60, dy: 0 });
+    expect(edgeFollowDelta("top", before, grownLeft)).toEqual({ dx: 0, dy: 0 });
+    expect(edgeFollowDelta("bottom", before, grownLeft)).toEqual({ dx: 0, dy: 0 });
+  });
+
+  it("carries grips along when a panel moves and resizes together", () => {
+    const movedAndWidened = panel(40, 80, 500, 330);
+
+    expect(edgeFollowDelta("top", before, movedAndWidened)).toEqual({
+      dx: 0,
+      dy: -20
+    });
+    expect(edgeFollowDelta("bottom", before, movedAndWidened)).toEqual({
+      dx: 0,
+      dy: -20
+    });
+    expect(edgeFollowDelta("left", before, movedAndWidened)).toEqual({
+      dx: 20,
+      dy: -20
+    });
+    expect(edgeFollowDelta("right", before, movedAndWidened)).toEqual({
+      dx: 80,
+      dy: -20
+    });
+  });
+});
+
+describe("grip resize effects", () => {
+  const panel = (
+    left: number,
+    top: number,
+    right: number,
+    bottom: number
+  ): Surface => ({ key: "panel-1", left, top, right, bottom });
+  const before = panel(20, 100, 420, 350);
+
+  it("keeps grips on unchanged edges when a panel grows", () => {
+    const taller = panel(20, 100, 420, 500);
+    const wider = panel(20, 100, 500, 350);
+
+    expect(
+      gripAffectedByResize("top", { x: 100, y: 100 }, before, taller)
+    ).toBe(false);
+    expect(
+      gripAffectedByResize("left", { x: 20, y: 200 }, before, taller)
+    ).toBe(false);
+    expect(
+      gripAffectedByResize("right", { x: 420, y: 200 }, before, taller)
+    ).toBe(false);
+    expect(
+      gripAffectedByResize("bottom", { x: 100, y: 350 }, before, taller)
+    ).toBe(true);
+    expect(
+      gripAffectedByResize("top", { x: 100, y: 100 }, before, wider)
+    ).toBe(false);
+    expect(
+      gripAffectedByResize("bottom", { x: 100, y: 350 }, before, wider)
+    ).toBe(false);
+    expect(
+      gripAffectedByResize("left", { x: 20, y: 200 }, before, wider)
+    ).toBe(false);
+    expect(
+      gripAffectedByResize("right", { x: 420, y: 200 }, before, wider)
+    ).toBe(true);
+  });
+
+  it("replants grips whose edge moved or whose crossing left the edge", () => {
+    const shorter = panel(20, 100, 420, 250);
+    const narrower = panel(80, 100, 420, 350);
+    const movedDown = panel(20, 140, 420, 390);
+
+    expect(
+      gripAffectedByResize("bottom", { x: 100, y: 350 }, before, shorter)
+    ).toBe(true);
+    expect(
+      gripAffectedByResize("left", { x: 20, y: 300 }, before, shorter)
+    ).toBe(true);
+    expect(
+      gripAffectedByResize("left", { x: 20, y: 150 }, before, shorter)
+    ).toBe(false);
+    expect(
+      gripAffectedByResize("top", { x: 40, y: 100 }, before, narrower)
+    ).toBe(true);
+    expect(
+      gripAffectedByResize("top", { x: 200, y: 100 }, before, narrower)
+    ).toBe(false);
+    expect(
+      gripAffectedByResize("top", { x: 100, y: 100 }, before, movedDown)
+    ).toBe(true);
+    expect(
+      gripAffectedByResize("left", { x: 20, y: 200 }, before, movedDown)
+    ).toBe(false);
+  });
+
+  it("replants a grip whose curls hang past a shortened corner", () => {
+    const narrower = panel(80, 100, 420, 350);
+
+    expect(
+      gripAffectedByResize("top", { x: 85, y: 100 }, before, narrower, {
+        min: 70,
+        max: 95
+      })
+    ).toBe(true);
+    expect(
+      gripAffectedByResize("top", { x: 100, y: 100 }, before, narrower, {
+        min: 90,
+        max: 115
+      })
+    ).toBe(false);
   });
 });
 

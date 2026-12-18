@@ -1,6 +1,6 @@
 import type { VerificationSealVariant } from "@/components/verified-seal";
 import { demoUsers } from "./demo-data";
-import { getExtraDiscoverySeed } from "./discovery-seed-posts";
+import { extraDiscoveryPosts, getExtraDiscoverySeed } from "./discovery-seed-posts";
 
 export type PostComment = {
   id: string;
@@ -75,4 +75,99 @@ export function getDemoCommentsForPost(postId: string): readonly PostComment[] {
 
 export function getDemoCommentCount(postId: string): number {
   return getDemoCommentsForPost(postId).length;
+}
+
+const seededCommentsById = new Map<string, PostComment>();
+
+function indexSeededComments(comments: readonly PostComment[]) {
+  for (const comment of comments) {
+    seededCommentsById.set(comment.id, comment);
+  }
+}
+
+for (const comments of Object.values(commentsByPost)) {
+  indexSeededComments(comments);
+}
+for (const post of extraDiscoveryPosts) {
+  const seed = getExtraDiscoverySeed(post.id);
+  if (!seed || seed.commentCount < 1) {
+    continue;
+  }
+  indexSeededComments(getExtraDiscoveryComments(post.id));
+}
+
+/** A comment from the demo fixtures, or undefined for a comment written in this session. */
+export function getSeededComment(commentId: string): PostComment | undefined {
+  return seededCommentsById.get(commentId);
+}
+
+export type CommentOverrides = {
+  added: Record<string, PostComment[]>;
+  edited: Record<string, string>;
+  deleted: Record<string, true>;
+};
+
+export function createCommentOverrides(): CommentOverrides {
+  return { added: {}, edited: {}, deleted: {} };
+}
+
+/**
+ * The comments for a post with this session's additions, edits and deletions
+ * applied. Seeded fixtures are never changed, so the same overrides always
+ * produce the same thread.
+ */
+export function getCommentsWithOverrides(
+  postId: string,
+  overrides: CommentOverrides
+): readonly PostComment[] {
+  const seeded = getDemoCommentsForPost(postId);
+  const added = overrides.added[postId];
+  const base = added?.length ? [...seeded, ...added] : seeded;
+  const hasEdits = Object.keys(overrides.edited).length > 0;
+  const hasDeleted = Object.keys(overrides.deleted).length > 0;
+
+  if (!hasEdits && !hasDeleted) {
+    return base;
+  }
+
+  const comments: PostComment[] = [];
+
+  for (const comment of base) {
+    if (overrides.deleted[comment.id]) {
+      continue;
+    }
+
+    const edited = overrides.edited[comment.id];
+    comments.push(
+      edited !== undefined && edited !== comment.text
+        ? { ...comment, text: edited }
+        : comment
+    );
+  }
+
+  return comments;
+}
+
+/** A seeded or session-added comment that has not been deleted. */
+export function findCommentWithOverrides(
+  commentId: string,
+  overrides: CommentOverrides
+): PostComment | undefined {
+  if (overrides.deleted[commentId]) {
+    return undefined;
+  }
+
+  const seeded = getSeededComment(commentId);
+  if (seeded) {
+    return seeded;
+  }
+
+  for (const comments of Object.values(overrides.added)) {
+    const found = comments.find((comment) => comment.id === commentId);
+    if (found) {
+      return found;
+    }
+  }
+
+  return undefined;
 }

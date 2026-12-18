@@ -4,13 +4,18 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 
-export type SignInAction = "like" | "comment" | "repost";
+export type SignInAction = "like" | "like-comment" | "comment" | "repost";
 
 const actionCopy: Record<SignInAction, { title: string; description: string }> = {
   like: {
     title: "Sign in to like this post",
     description:
       "Reading is open to everyone. Sign in or create an account to like posts and join the conversation."
+  },
+  "like-comment": {
+    title: "Sign in to like this comment",
+    description:
+      "Reading is open to everyone. Sign in or create an account to like comments and join the conversation."
   },
   comment: {
     title: "Sign in to comment",
