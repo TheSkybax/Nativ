@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { FeedEndMessage } from "./feed-end-message";
 import { FeedPostCard, type FeedPost } from "./feed-post-card";
 import type { VerificationSealVariant } from "./verified-seal";
 
@@ -112,9 +113,9 @@ export function DiscoveryFeed({
 
       {!showInitialLoading && !isLoadingInitial && !loadError && !hasMore && !isLoadingMore ? (
         hasPosts ? (
-          <p className="feed-end-message">
+          <FeedEndMessage>
             {isSearching ? "End of matching posts." : "You've reached the end of trending posts."}
-          </p>
+          </FeedEndMessage>
         ) : (
           <div className="empty-state">
             {isSearching ? "No posts match your search." : "No trending posts yet."}

@@ -40,7 +40,7 @@ import {
 import { hasDeletedPostInChain } from "@/lib/post-reposts";
 import { getFollowingOnboardingState } from "@/lib/following-onboarding";
 import { getProfileHref } from "@/lib/profile-href";
-import { getExploreTopics, getTrendingTags } from "@/lib/trending";
+import { getExploreTopics, getTrendingTags, type ExploreTopic } from "@/lib/trending";
 import { canViewPostForViewer, isInViewerFollowingFeed } from "@/lib/social-rules";
 import { useAuth } from "./auth-provider";
 import { AdvertisingProvider, SidebarAd, TopBannerAd } from "./banner-ad";
@@ -49,6 +49,7 @@ import { EmotePicker } from "./emote-picker";
 import { FeedSearch } from "./feed-search";
 import { useDailyPicture } from "./daily-picture-provider";
 import { useFollow } from "./follow-provider";
+import { FeedEndMessage } from "./feed-end-message";
 import { FeedPostCard, type FeedPost } from "./feed-post-card";
 import { LinkedText } from "./linked-text";
 import { PersonLink } from "./person-link";
@@ -184,6 +185,53 @@ function FollowingOnboarding({ signedIn }: { signedIn: boolean }) {
         <Link className="following-empty-action" href="/discovery">Go to Discovery</Link>
         {!signedIn ? <Link className="following-empty-action following-empty-action-secondary" href="/login">Sign in</Link> : null}
       </div>
+    </div>
+  );
+}
+
+function DiscoveryTopicsList({ topics }: { topics: readonly ExploreTopic[] }) {
+  if (!topics.length) {
+    return <p className="muted">No topics yet.</p>;
+  }
+
+  return (
+    <div className="tag-row compact-tags">
+      {topics.map((topic) => (
+        <Link
+          key={`${topic.postId}-${topic.label}`}
+          className="tag explore-topic-link"
+          href={`/post?post=${encodeURIComponent(topic.postId)}`}
+        >
+          {topic.label}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function DiscoveryTrendingList({
+  tags,
+  onSelect
+}: {
+  tags: readonly string[];
+  onSelect: (tag: string) => void;
+}) {
+  if (!tags.length) {
+    return <p className="muted">No trending hashtags yet.</p>;
+  }
+
+  return (
+    <div className="trend-list">
+      {tags.map((tag) => (
+        <button
+          key={tag}
+          className="trend-tag-link"
+          type="button"
+          onClick={() => onSelect(tag)}
+        >
+          #{tag}
+        </button>
+      ))}
     </div>
   );
 }
@@ -598,6 +646,16 @@ export function SocialShell({
         <aside className="rail left-rail">
           {isDiscovery ? (
             <>
+              <section className="panel discovery-mobile-highlights">
+                <div className="discovery-mobile-highlight">
+                  <p className="panel-label">Topics to explore</p>
+                  <DiscoveryTopicsList topics={exploreTopics} />
+                </div>
+                <div className="discovery-mobile-highlight">
+                  <p className="panel-label">Trending now</p>
+                  <DiscoveryTrendingList tags={trendingTags} onSelect={selectTag} />
+                </div>
+              </section>
               <section className="panel trending-communities-panel">
                 <p className="panel-label">Trending communities</p>
                 <div className="rail-list">
@@ -610,19 +668,9 @@ export function SocialShell({
                 </div>
               </section>
               {exploreTopics.length ? (
-                <section className="panel">
+                <section className="panel discovery-topics-panel">
                   <p className="panel-label">Topics to explore</p>
-                  <div className="tag-row compact-tags">
-                    {exploreTopics.map((topic) => (
-                      <Link
-                        key={`${topic.postId}-${topic.label}`}
-                        className="tag explore-topic-link"
-                        href={`/post?post=${encodeURIComponent(topic.postId)}`}
-                      >
-                        {topic.label}
-                      </Link>
-                    ))}
-                  </div>
+                  <DiscoveryTopicsList topics={exploreTopics} />
                 </section>
               ) : null}
               <SidebarAd placement="discovery-left" />
@@ -1014,9 +1062,9 @@ export function SocialShell({
                         viewerVerificationType={viewer?.verificationType ?? "standard"}
                       />
                     ))}
-                    <p className="feed-end-message">
+                    <FeedEndMessage>
                       {hasSearchQuery ? "End of search results." : caughtUpMessage}
-                    </p>
+                    </FeedEndMessage>
                   </>
                 )}
               </div>
@@ -1026,7 +1074,7 @@ export function SocialShell({
         <aside className="rail right-rail">
           {isDiscovery ? (
             <>
-              <section className="panel">
+              <section className="panel discovery-people-panel">
                 <p className="panel-label">People to follow</p>
                 <div className="rail-list people-list">
                   {peopleToFollow.map((person) => {
@@ -1054,24 +1102,9 @@ export function SocialShell({
                   })}
                 </div>
               </section>
-              <section className="panel">
+              <section className="panel discovery-trending-panel">
                 <p className="panel-label">Trending now</p>
-                {trendingTags.length ? (
-                  <div className="trend-list">
-                    {trendingTags.map((tag) => (
-                      <button
-                        key={tag}
-                        className="trend-tag-link"
-                        type="button"
-                        onClick={() => selectTag(tag)}
-                      >
-                        #{tag}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="muted">No trending hashtags yet.</p>
-                )}
+                <DiscoveryTrendingList tags={trendingTags} onSelect={selectTag} />
               </section>
               <SidebarAd placement="discovery-right" />
             </>
