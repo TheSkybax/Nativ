@@ -145,18 +145,19 @@ export default function DiscoveryPage() {
   }, [loadMore, nextCursor]);
 
   const posts = useMemo(() => {
-    const localReposts = user
+    const localCandidates = user
       ? localPosts
           .map((post) => resolvePost(post))
-          .filter(
-            (post) =>
-              post.authorId === user.id &&
-              Boolean(post.originalPost) &&
-              post.repostedBy?.id === user.id &&
-              !hasDeletedPostInChain(post, isDeleted)
-          )
+          .filter((post) => post.authorId === user.id)
+          .filter((post) => !hasDeletedPostInChain(post, isDeleted))
       : [];
-    const candidates = [...serverPosts, ...localReposts];
+    const candidatePosts = new Map<string, FeedPost>();
+    for (const post of [...serverPosts, ...localCandidates]) {
+      if (!candidatePosts.has(post.id)) {
+        candidatePosts.set(post.id, post);
+      }
+    }
+    const candidates = [...candidatePosts.values()];
     if (!candidates.length) {
       return [];
     }
@@ -178,7 +179,13 @@ export default function DiscoveryPage() {
         blocks: demoBlocks,
         limit: candidates.length,
         engagement,
-        allowedOwnPostIds: new Set(localReposts.map((post) => post.id))
+        // The viewer's own posts and reposts join the ranked list, then the
+        // audience rules decide which ones are visible.
+        allowedOwnPostIds: new Set(
+          candidates
+            .filter((post) => post.authorId === viewer.id)
+            .map((post) => post.id)
+        )
       }
     );
 

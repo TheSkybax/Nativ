@@ -8,6 +8,7 @@ import { useFollow } from "@/components/follow-provider";
 import { usePostMutations } from "@/components/post-mutations-provider";
 import { getProfileHref } from "@/lib/profile-href";
 import { hasDeletedPostInChain } from "@/lib/post-reposts";
+import { getPostCommunityId } from "@/lib/post-community";
 import {
   resolveProfileQuery,
   type ProfileAccount,
@@ -54,12 +55,14 @@ export function ProfilePostsViewer({
   }
 
   const isOwnerProfile = profile.account.id === viewer.id;
-  const sourcePosts = isOwnerProfile ? [...localPosts, ...profile.posts] : profile.posts;
-  const visiblePosts = sourcePosts
+  const sourcePosts = (isOwnerProfile ? [...localPosts, ...profile.posts] : profile.posts)
+    .filter((post) => !getPostCommunityId(post));
+  const existingPosts = sourcePosts
     .map((post) => resolvePost(post))
-    .filter((post) => !hasDeletedPostInChain(post, isDeleted))
+    .filter((post) => !hasDeletedPostInChain(post, isDeleted));
+  const visiblePosts = existingPosts
     .filter((post) => canViewPostForViewer(post, viewer, followedUserIds));
-  const totalPosts = profile.account.posts + (isOwnerProfile ? localPosts.length : 0);
+  const totalPosts = existingPosts.length;
 
   return (
     <div className="profile-page profile-posts-page">
@@ -80,7 +83,7 @@ export function ProfilePostsViewer({
         </p>
         {totalPosts !== visiblePosts.length ? (
           <p className="profile-post-sample muted">
-            Post history is sampled in this prototype.
+            Some posts are only visible to followers or verified accounts.
           </p>
         ) : null}
       </section>

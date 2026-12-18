@@ -1,31 +1,21 @@
-import { getSeededFollowingTotal } from "./demo-profiles";
-import { countFollowing } from "./follow-graph";
-
 export type FollowingOnboardingState = {
-  /** The account follows someone, by its profile total or this session's follows. */
+  /** The account follows someone in this session. */
   followsAccounts: boolean;
   /** True only for an account that follows nobody and has no own posts to show. */
   showOnboarding: boolean;
 };
 
 /**
- * Follows are read the same way the profile page shows them: the seeded
- * profile total plus the session's follow changes. "Follow some friends"
+ * Follows are read from the live follow graph: seeded accounts start with
+ * their seeded follows, new accounts start empty. "Follow some friends"
  * belongs only to accounts that follow nobody and have no posts of their own.
  */
 export function getFollowingOnboardingState(options: {
-  viewerId: string | null | undefined;
   followedUserIds: ReadonlySet<string>;
   hasOwnPosts: boolean;
   isSearching: boolean;
 }): FollowingOnboardingState {
-  const followedCount = options.viewerId
-    ? countFollowing(getSeededFollowingTotal(options.viewerId), {
-        viewerId: options.viewerId,
-        followedUserIds: [...options.followedUserIds]
-      })
-    : 0;
-  const followsAccounts = followedCount > 0;
+  const followsAccounts = options.followedUserIds.size > 0;
 
   return {
     followsAccounts,

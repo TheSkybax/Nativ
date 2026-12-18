@@ -46,7 +46,9 @@ function LikeControl({
   authorId,
   authorName,
   likers,
-  onToggle
+  onToggle,
+  disabled = false,
+  disabledMessage
 }: {
   targetId: string;
   targetKind: LikeTargetKind;
@@ -55,6 +57,8 @@ function LikeControl({
   authorName?: string;
   likers: readonly LikeAccount[];
   onToggle: () => void;
+  disabled?: boolean;
+  disabledMessage?: string;
 }) {
   const likeTargetLabel =
     targetKind === "comment" && authorName
@@ -62,8 +66,11 @@ function LikeControl({
       : `this ${targetKind}`;
   const { user } = useAuth();
   const isOwn = isOwnLikeTarget(user?.id, authorId);
+  const unavailable = isOwn || disabled;
   const ownTargetLabel = targetKind === "comment" ? "your comment" : "your post";
   const ownMessage = `You can't like your own ${targetKind}.`;
+  const interactionMessage =
+    disabledMessage ?? "You cannot interact with this content.";
   const { nameColor } = useProfileAppearance();
   const { followedUserIds } = useFollow();
   const [listOpen, setListOpen] = useState(false);
@@ -142,6 +149,11 @@ function LikeControl({
 
   const viewerId = user?.id ?? null;
   const liked = viewerId !== null && likers.some((liker) => liker.userId === viewerId);
+  const likeLabel = disabled
+    ? `${likers.length} ${likers.length === 1 ? "like" : "likes"} on ${likeTargetLabel}. ${interactionMessage}`
+    : isOwn
+      ? `${likers.length} ${likers.length === 1 ? "like" : "likes"} on ${ownTargetLabel}. ${ownMessage}`
+      : `${liked ? "Unlike" : "Like"} ${likeTargetLabel}. ${likers.length} ${likers.length === 1 ? "like" : "likes"}.`;
   const sortedLikers = useMemo(
     () => sortLikersByRelevance(likers, followedUserIds),
     [followedUserIds, likers]
@@ -234,19 +246,15 @@ function LikeControl({
         className={`post-action like-action${liked ? " liked" : ""}${likeMotion ? ` like-${likeMotion}` : ""}`}
         type="button"
         aria-pressed={isOwn ? undefined : liked}
-        aria-disabled={isOwn || undefined}
-        title={isOwn ? ownMessage : undefined}
-        aria-label={
-          isOwn
-            ? `${likers.length} ${likers.length === 1 ? "like" : "likes"} on ${ownTargetLabel}. ${ownMessage}`
-            : `${liked ? "Unlike" : "Like"} ${likeTargetLabel}. ${likers.length} ${likers.length === 1 ? "like" : "likes"}.`
-        }
+        aria-disabled={unavailable || undefined}
+        title={isOwn ? ownMessage : disabled ? interactionMessage : undefined}
+        aria-label={likeLabel}
         onClick={() => {
           if (suppressClickRef.current) {
             suppressClickRef.current = false;
             return;
           }
-          if (isOwn) {
+          if (unavailable) {
             return;
           }
           if (!user) {
@@ -347,10 +355,14 @@ function LikeControl({
 
 export function PostLikeControl({
   postId,
-  authorId
+  authorId,
+  disabled = false,
+  disabledMessage
 }: {
   postId: string;
   authorId: string;
+  disabled?: boolean;
+  disabledMessage?: string;
 }) {
   const { getLikers, toggleLike } = usePostLikes();
 
@@ -361,6 +373,8 @@ export function PostLikeControl({
       authorId={authorId}
       likers={getLikers(postId)}
       onToggle={() => toggleLike(postId, authorId)}
+      disabled={disabled}
+      disabledMessage={disabledMessage}
     />
   );
 }
@@ -368,11 +382,15 @@ export function PostLikeControl({
 export function CommentLikeControl({
   commentId,
   authorId,
-  authorName
+  authorName,
+  disabled = false,
+  disabledMessage
 }: {
   commentId: string;
   authorId: string;
   authorName: string;
+  disabled?: boolean;
+  disabledMessage?: string;
 }) {
   const { getCommentLikers, toggleCommentLike } = usePostLikes();
 
@@ -384,6 +402,8 @@ export function CommentLikeControl({
       authorName={authorName}
       likers={getCommentLikers(commentId)}
       onToggle={() => toggleCommentLike(commentId, authorId)}
+      disabled={disabled}
+      disabledMessage={disabledMessage}
     />
   );
 }

@@ -1,7 +1,6 @@
 import type { BadgeSlug } from "@/lib/personalization";
 import type { VerificationSealVariant } from "@/components/verified-seal";
 import { getProfileBadges } from "./personalization";
-import { VERIFIED_DEMO_USER_ID } from "./auth-session";
 
 type DemoUser = {
   id: string;
@@ -98,6 +97,16 @@ export const demoPostCounts: Record<string, number> = {
   "user-5": 126,
   "user-6": 12
 };
+/**
+ * Seeded follower audiences used only for the Verified Creator eligibility
+ * rule. Profile follower counts come from the live follow graph; these values
+ * record the large following each green-badged creator qualified with.
+ */
+export const demoVerifiedCreatorAudiences: Record<string, number> = {
+  "user-5": 3421,
+  "liker-elena": 2500,
+  "liker-paper": 1800
+};
 
 export function getDemoPrimaryBadge(userId: string) {
   const user = demoUsers.find((demoUser) => demoUser.id === userId);
@@ -118,12 +127,6 @@ export function getDemoPrimaryBadge(userId: string) {
 const publicAssetsBasePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 export const demoFollowing = new Set(["user-2", "user-3"]);
-export const emptyFollowedUserIds = new Set<string>();
-
-/** The seeded demo follow graph belongs to the founder; other accounts start empty. */
-export function getFollowedUserIdsForViewer(userId: string | null | undefined) {
-  return userId === VERIFIED_DEMO_USER_ID ? demoFollowing : emptyFollowedUserIds;
-}
 
 export const demoBlocks = new Set<string>();
 
@@ -194,6 +197,7 @@ export const demoPosts = [
     visibility: "verified-only",
     createdAt: "2024-02-12T09:00:00Z",
     isAd: false,
+    communityId: "comm-3",
     text: "Verified communities should help people feel safe, not performative.",
     tags: ["community", "verified"],
     author: demoUsers[2]

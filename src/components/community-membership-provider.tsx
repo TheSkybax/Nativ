@@ -9,13 +9,16 @@ import {
   serializeCommunityMembershipMap,
   type CommunityMembershipMap
 } from "@/lib/community-membership";
+import { VERIFIED_DEMO_USER_ID } from "@/lib/auth-session";
 import { useAuth } from "./auth-provider";
 
 type CommunityMembershipContextValue = {
   joinedIds: ReadonlySet<string>;
   hasJoined: (userId: string, communityId: string) => boolean;
+  getJoinedUserIds: (communityId: string) => string[];
   join: (communityId: string) => void;
   leave: (communityId: string) => void;
+  removeMembership: (userId: string, communityId: string) => void;
 };
 
 const emptyJoinedIds = new Set<string>();
@@ -96,6 +99,44 @@ export function CommunityMembershipProvider({ children }: { children: ReactNode 
     [storedMemberships]
   );
 
+  const getJoinedUserIds = useCallback(
+    (communityId: string) => {
+      const userIds = new Set([...Object.keys(storedMemberships), VERIFIED_DEMO_USER_ID]);
+      return [...userIds].filter((userId) => {
+        const stored = storedMemberships[userId];
+        return stored
+          ? stored.includes(communityId)
+          : getDefaultJoinedCommunityIds(userId).has(communityId);
+      });
+    },
+    [storedMemberships]
+  );
+
+  // Staff moderation removes a target account from the shared membership map
+  // so a kick or ban takes effect the next time that account signs in.
+  const removeMembership = useCallback((userId: string, communityId: string) => {
+    setStoredMemberships((current) => {
+      const joined = current[userId]
+        ? new Set(current[userId])
+        : getDefaultJoinedCommunityIds(userId);
+      if (!joined.has(communityId)) {
+        return current;
+      }
+
+      joined.delete(communityId);
+      const next: CommunityMembershipMap = { ...current, [userId]: [...joined] };
+      try {
+        window.localStorage.setItem(
+          COMMUNITY_MEMBERSHIP_STORAGE_KEY,
+          serializeCommunityMembershipMap(next)
+        );
+      } catch {
+        // Storage can be unavailable in private or locked-down browsing.
+      }
+      return next;
+    });
+  }, []);
+
   const join = useCallback(
     (communityId: string) => updateMembership(communityId, (joined) => joined.add(communityId)),
     [updateMembership]
@@ -107,8 +148,8 @@ export function CommunityMembershipProvider({ children }: { children: ReactNode 
   );
 
   const value = useMemo(
-    () => ({ joinedIds, hasJoined, join, leave }),
-    [hasJoined, join, joinedIds, leave]
+    () => ({ joinedIds, hasJoined, getJoinedUserIds, join, leave, removeMembership }),
+    [getJoinedUserIds, hasJoined, join, joinedIds, leave, removeMembership]
   );
 
   return (

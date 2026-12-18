@@ -2,7 +2,6 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import { useAuth } from "@/components/auth-provider";
-import { useCommunityStore } from "@/components/community-store-provider";
 import { ProfileViewer } from "@/components/profile-viewer";
 import { SignInPrompt } from "@/components/sign-in-prompt";
 import { getSessionProfiles } from "@/lib/known-people";
@@ -14,7 +13,7 @@ const getServerHydratedSnapshot = () => false;
 
 /**
  * The profile route is prerendered with the demo profile fixtures. The session
- * adds community names, invited people, and the viewer's own derived profile.
+ * adds community names and the viewer's own derived profile.
  */
 export function ProfileSession({
   profiles,
@@ -24,7 +23,6 @@ export function ProfileSession({
   developerCosmeticsPreview: boolean;
 }) {
   const { user, ready } = useAuth();
-  const { communities } = useCommunityStore();
   // The static export always prerenders the signed-out gate. Hold that gate
   // through hydration so a stored session cannot swap the tree mid-hydration.
   const hydrated = useSyncExternalStore(
@@ -33,8 +31,8 @@ export function ProfileSession({
     getServerHydratedSnapshot
   );
   const session = useMemo(
-    () => (user ? getSessionProfiles(profiles, communities, user) : null),
-    [communities, profiles, user]
+    () => (user ? getSessionProfiles(profiles, user) : null),
+    [profiles, user]
   );
 
   if (!hydrated || !ready || !user || !session) {

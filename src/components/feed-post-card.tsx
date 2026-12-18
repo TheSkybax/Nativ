@@ -5,8 +5,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@/components/auth-provider";
+import { useCommunityStore } from "@/components/community-store-provider";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { profileNameColorStyles } from "@/lib/personalization";
+import {
+  canModerateCommunityMember,
+  getCommunityKickNotice,
+  isCommunityBanned,
+  isCommunityRemovedMember
+} from "@/lib/community-admin";
+import { getCommunityHref } from "@/lib/communities";
+import {
+  canDeleteCommunityPost,
+  getCommunityPostVisibilityLabel,
+  isCommunityMember
+} from "@/lib/community-posts";
+import { getPostCommunityId } from "@/lib/post-community";
 import type { PostImage } from "@/lib/post-images";
 import {
   applyPollVote,
@@ -34,6 +48,11 @@ import { canRepostPost, getPostAudience, hasDeletedPostInChain, hasRepostByViewe
 import type { PostComment } from "@/lib/post-comments";
 import { getProfileHref } from "@/lib/profile-href";
 import { isHiddenFromUnverifiedViewer } from "@/lib/social-rules";
+import { useCommunityMembership } from "./community-membership-provider";
+import {
+  CommunityMemberActionDialog,
+  type CommunityMemberAction
+} from "./community-member-action-dialog";
 import { EmotePicker } from "./emote-picker";
 import { LinkedText } from "./linked-text";
 import { PersonLink } from "./person-link";
@@ -137,12 +156,16 @@ function PostPollBlock({
   poll,
   votes,
   selectedIndexes,
-  onVote
+  onVote,
+  readOnly = false,
+  lockedMessage
 }: {
   poll: PostPoll;
   votes: number[];
   selectedIndexes: number[];
   onVote: (index: number) => void;
+  readOnly?: boolean;
+  lockedMessage?: string;
 }) {
   const { followedUserIds } = useFollow();
   const [visibleCount, setVisibleCount] = useState(pollOptionPageSize);
@@ -262,8 +285,13 @@ function PostPollBlock({
             className={`post-poll-option${selected ? " is-selected" : ""}`}
             type="button"
             aria-pressed={selected}
+            aria-disabled={readOnly || undefined}
             aria-label={ariaParts.join(", ")}
-            onClick={() => handleVote(originalIndex)}
+            onClick={() => {
+              if (!readOnly) {
+                handleVote(originalIndex);
+              }
+            }}
           >
             {showResults ? (
               <span className="post-poll-fill" style={{ width: `${percent}%` }} aria-hidden="true" />
@@ -306,11 +334,13 @@ function PostPollBlock({
         );
       })}
       <p className="post-poll-meta">
-        {selectedIndexes.length === 0
-          ? poll.allowMultiple
-            ? "Choose one or more answers"
-            : "Choose one answer"
-          : `${answerCountLabel} · ${poll.allowMultiple ? "choose any answers" : "select another answer to change it, or yours again to remove it"}`}
+        {readOnly
+          ? lockedMessage ?? "Voting is only for community members."
+          : selectedIndexes.length === 0
+            ? poll.allowMultiple
+              ? "Choose one or more answers"
+              : "Choose one answer"
+            : `${answerCountLabel} · ${poll.allowMultiple ? "choose any answers" : "select another answer to change it, or yours again to remove it"}`}
       </p>
       {hiddenSelectedCount > 0 ? (
         <p className="post-poll-note">
@@ -487,7 +517,13 @@ function fitTextareaHeight(input: HTMLTextAreaElement) {
   input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`;
 }
 
-function CommentItem({ comment }: { comment: PostComment }) {
+function CommentItem({
+  comment,
+  interactionsLocked = false
+}: {
+  comment: PostComment;
+  interactionsLocked?: boolean;
+}) {
   const { user } = useAuth();
   const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
   const { updateComment, deleteComment } = usePostComments();
@@ -548,7 +584,15 @@ function CommentItem({ comment }: { comment: PostComment }) {
     }
   }, [confirmingDelete]);
 
+  useEffect(() => {
+    if (interactionsLocked) {
+      setEditing(false);
+      setConfirmingDelete(false);
+    }
+  }, [interactionsLocked]);
+
   function startEditing() {
+    if (interactionsLocked) return;
     setDraft(comment.text);
     setConfirmingDelete(false);
     setEditing(true);
@@ -562,7 +606,7 @@ function CommentItem({ comment }: { comment: PostComment }) {
 
   function saveEdit() {
     const nextText = draft.trim();
-    if (!nextText) return;
+    if (!nextText || interactionsLocked) return;
     updateComment(comment.id, nextText);
     focusEditAfterEditRef.current = true;
     setEditing(false);
@@ -574,6 +618,7 @@ function CommentItem({ comment }: { comment: PostComment }) {
   }
 
   function confirmDelete() {
+    if (interactionsLocked) return;
     const section = itemRef.current?.closest(".comments-section");
     const fallback =
       section?.querySelector<HTMLElement>(".comment-box textarea") ??
@@ -604,7 +649,7 @@ function CommentItem({ comment }: { comment: PostComment }) {
             <VerifiedSeal className="comment-verified-seal" variant={comment.verificationType ?? "standard"} userId={comment.userId} />
           ) : null}
         </span>
-        {editing ? (
+        {editing && !interactionsLocked ? (
           <div className="comment-edit-form">
             <textarea
               ref={editInputRef}
@@ -629,26 +674,40 @@ function CommentItem({ comment }: { comment: PostComment }) {
         ) : (
           <p className="comment-text"><LinkedText text={comment.text} /></p>
         )}
-        <div className="comment-actions">
-          <CommentLikeControl commentId={comment.id} authorId={comment.userId} authorName={commentAuthorName} />
-          {isOwn && !editing ? (
-            confirmingDelete ? (
-              <span className="comment-owner-actions comment-delete-confirm">
-                <span>Delete this comment?</span>
-                <button type="button" onClick={confirmDelete} aria-label={`Confirm deleting your comment: ${comment.text}`}>Delete</button>
-                <button type="button" onClick={cancelDelete} aria-label={`Cancel deleting your comment: ${comment.text}`}>Cancel</button>
-              </span>
-            ) : (
-              <span className="comment-owner-actions">
-                <button ref={editButtonRef} type="button" onClick={startEditing} aria-label={`Edit your comment: ${comment.text}`}>Edit</button>
-                <button ref={deleteButtonRef} type="button" onClick={() => setConfirmingDelete(true)} aria-label={`Delete your comment: ${comment.text}`}>Delete</button>
-              </span>
-            )
-          ) : null}
-        </div>
+        {!interactionsLocked ? (
+          <div className="comment-actions">
+            <CommentLikeControl commentId={comment.id} authorId={comment.userId} authorName={commentAuthorName} />
+            {isOwn && !editing ? (
+              confirmingDelete ? (
+                <span className="comment-owner-actions comment-delete-confirm">
+                  <span>Delete this comment?</span>
+                  <button type="button" onClick={confirmDelete} aria-label={`Confirm deleting your comment: ${comment.text}`}>Delete</button>
+                  <button type="button" onClick={cancelDelete} aria-label={`Cancel deleting your comment: ${comment.text}`}>Cancel</button>
+                </span>
+              ) : (
+                <span className="comment-owner-actions">
+                  <button ref={editButtonRef} type="button" onClick={startEditing} aria-label={`Edit your comment: ${comment.text}`}>Edit</button>
+                  <button ref={deleteButtonRef} type="button" onClick={() => setConfirmingDelete(true)} aria-label={`Delete your comment: ${comment.text}`}>Delete</button>
+                </span>
+              )
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </div>
   );
+}
+
+function getDeletedPostPreview(post: {
+  text?: string;
+  images?: readonly unknown[];
+  poll?: unknown;
+}) {
+  const text = (post.text ?? "").replace(/\s+/g, " ").trim();
+  if (text) return text;
+  if (post.images?.length) return "Photo post";
+  if (post.poll) return "Poll post";
+  return "Post";
 }
 
 export function FeedPostCard({
@@ -657,6 +716,7 @@ export function FeedPostCard({
   onRepost,
   onTagClick,
   canRepost = true,
+  showCommunityBadge = false,
   viewerId,
   viewerVerificationType = "standard",
   relatedPosts,
@@ -669,6 +729,8 @@ export function FeedPostCard({
   /** Filters the current feed by a hashtag; otherwise the tag opens Search. */
   onTagClick?: (tag: string) => void;
   canRepost?: boolean;
+  /** Show the community badge on community posts, such as in Following. */
+  showCommunityBadge?: boolean;
   viewerId?: string;
   viewerVerificationType?: VerificationSealVariant;
   /** Other posts in view, used to suggest tags their authors picked. */
@@ -679,6 +741,8 @@ export function FeedPostCard({
   nested?: boolean;
 }) {
   const { user: sessionUser } = useAuth();
+  const { communities, kickMember, banMember, logDeletedPost } = useCommunityStore();
+  const { joinedIds, removeMembership } = useCommunityMembership();
   const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
   const viewerDisplayName = sessionUser
     ? profileDisplayName ?? sessionUser.displayName ?? "You"
@@ -702,6 +766,13 @@ export function FeedPostCard({
   const signInTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [managingAuthor, setManagingAuthor] = useState<{
+    userId: string;
+    displayName: string;
+    username?: string;
+    avatar?: string;
+  } | null>(null);
+  const [memberActionNotice, setMemberActionNotice] = useState("");
   const [draftText, setDraftText] = useState(currentPost.text ?? "");
   const [draftTags, setDraftTags] = useState((currentPost.tags ?? []).join(", "));
   const [draftVisibility, setDraftVisibility] = useState(currentPost.visibility);
@@ -709,8 +780,42 @@ export function FeedPostCard({
   const [draftPollOptions, setDraftPollOptions] = useState<string[]>(["", ""]);
   const [draftPollMultiple, setDraftPollMultiple] = useState(false);
   const isAuthor = viewerId !== undefined && currentPost.authorId === viewerId;
+  const postCommunityId = getPostCommunityId(currentPost);
+  const postCommunity = postCommunityId
+    ? communities.find((community) => community.id === postCommunityId)
+    : undefined;
+  const viewerIsCommunityMember = postCommunity
+    ? isCommunityMember(postCommunity, sessionUser?.id, joinedIds)
+    : false;
+  const communityInteractionLocked = Boolean(postCommunityId) && !viewerIsCommunityMember;
+  const communityInteractionMessage = communityInteractionLocked
+    ? postCommunity && isCommunityBanned(postCommunity, sessionUser?.id)
+      ? "You are banned from this community."
+      : sessionUser
+        ? `Join ${postCommunity?.name ?? "this community"} to like, comment, and vote on posts.`
+        : "Sign in and join this community to like, comment, and vote on posts."
+    : "";
+  const canDeleteAsStaff = Boolean(
+    postCommunity &&
+      sessionUser &&
+      sessionUser.id !== currentPost.authorId &&
+      canDeleteCommunityPost(postCommunity, sessionUser.id, currentPost.authorId)
+  );
+  const canDeleteCurrentPost = isAuthor || canDeleteAsStaff;
+  const canManageCurrentAuthor = Boolean(
+    postCommunity &&
+      sessionUser &&
+      sessionUser.id !== currentPost.authorId &&
+      !nested &&
+      !isCommunityRemovedMember(postCommunity, currentPost.authorId) &&
+      canModerateCommunityMember(postCommunity, sessionUser.id, currentPost.authorId)
+  );
+  const communityVisibilityLabel = postCommunity
+    ? getCommunityPostVisibilityLabel(currentPost, postCommunity)
+    : undefined;
   const reposted = hasRepostByViewer(localPosts, viewerId, currentPost.id);
-  const canRepostCurrent = canRepost && !nested && canRepostPost(currentPost, viewerId);
+  const canRepostCurrent =
+    canRepost && !nested && !postCommunityId && canRepostPost(currentPost, viewerId);
   const suggestedTags = getPopularTagSuggestions(draftText, 5, relatedPosts);
   const selectedDraftTags = parsePostTags(draftTags);
   const draftPollFilled = draftPollOpen && draftPollOptions.some((option) => option.trim());
@@ -730,6 +835,14 @@ export function FeedPostCard({
   useEffect(() => {
     setPollAnswer({ votes: getInitialPollVotes(currentPost.poll), selected: [] });
   }, [pollSignature]);
+
+  // Leaving or losing access closes any open editor so the card is read-only.
+  useEffect(() => {
+    if (communityInteractionLocked) {
+      setEditing(false);
+      setConfirmingDelete(false);
+    }
+  }, [communityInteractionLocked]);
 
   // Let the comment box grow with every new line instead of scrolling. The
   // border is added because the box uses border-box sizing, so a height set
@@ -763,6 +876,7 @@ export function FeedPostCard({
   }
 
   function startEditing() {
+    if (communityInteractionLocked) return;
     setDraftText(currentPost.text ?? "");
     setDraftTags((currentPost.tags ?? []).join(", "));
     setDraftVisibility(currentPost.visibility);
@@ -815,6 +929,7 @@ export function FeedPostCard({
   }
 
   function savePost() {
+    if (communityInteractionLocked) return;
     const text = draftText.trim();
     if ((!text && !postImages.length && !draftPollReady) || hasDraftPollError) {
       return;
@@ -833,7 +948,7 @@ export function FeedPostCard({
   }
 
   function saveRepost() {
-    if (hasDraftPollError) {
+    if (communityInteractionLocked || hasDraftPollError) {
       return;
     }
 
@@ -844,6 +959,38 @@ export function FeedPostCard({
       contentType: getContentTypeAfterPoll(nextPoll)
     });
     setEditing(false);
+  }
+
+  function deleteCurrentPost() {
+    if (postCommunity && postCommunityId && sessionUser) {
+      logDeletedPost(postCommunity.slug, sessionUser.id, {
+        id: currentPost.id,
+        authorId: currentPost.authorId,
+        preview: getDeletedPostPreview(currentPost)
+      });
+    }
+    deletePost(currentPost.id);
+  }
+
+  function handleMemberAction(action: CommunityMemberAction, reason: string) {
+    if (!postCommunity || !sessionUser || !managingAuthor) {
+      return;
+    }
+
+    if (!canModerateCommunityMember(postCommunity, sessionUser.id, managingAuthor.userId)) {
+      return;
+    }
+
+    const person = managingAuthor;
+    removeMembership(person.userId, postCommunity.id);
+    if (action === "kick") {
+      kickMember(postCommunity.slug, sessionUser.id, person.userId, reason);
+      setMemberActionNotice(getCommunityKickNotice(person.displayName, postCommunity.name));
+    } else {
+      banMember(postCommunity.slug, sessionUser.id, person.userId, reason);
+      setMemberActionNotice(`${person.displayName} was banned from ${postCommunity.name}.`);
+    }
+    setManagingAuthor(null);
   }
 
   function toggleSuggestedTag(tag: string) {
@@ -859,6 +1006,9 @@ export function FeedPostCard({
   // A single-choice poll moves or removes the viewer's vote; a multiple-choice
   // poll adds or removes one vote for each answer they pick.
   function voteOnPoll(index: number) {
+    if (communityInteractionLocked) {
+      return;
+    }
     const optionCount = currentPost.poll?.options.length ?? 0;
     setPollAnswer((current) =>
       applyPollVote(current, index, Boolean(currentPost.poll?.allowMultiple), optionCount)
@@ -866,7 +1016,7 @@ export function FeedPostCard({
   }
 
   function submitComment() {
-    if (!comment.trim() || !sessionUser) return;
+    if (!comment.trim() || !sessionUser || communityInteractionLocked) return;
     const commenterName = viewerDisplayName ?? sessionUser.displayName ?? "You";
     const nextComment: PostComment = {
       id: `comment-${Date.now()}-${comments.length}`,
@@ -893,29 +1043,79 @@ export function FeedPostCard({
     signInTriggerRef.current?.focus();
   }
 
+  function renderCommunityBadge() {
+    if (!postCommunityId) {
+      return null;
+    }
+
+    const communityName = postCommunity?.name ?? "Community";
+    const content = (
+      <>
+        <span className="post-community-icon" aria-hidden="true">
+          ◎
+        </span>
+        <span className="post-community-label">Community</span>
+        <strong>{communityName}</strong>
+      </>
+    );
+
+    return (
+      <div className={`post-community-row${nested ? " is-nested" : ""}`}>
+        {postCommunity ? (
+          <Link
+            className="post-community-badge"
+            href={getCommunityHref(postCommunity.slug)}
+            aria-label={`Community post from ${communityName}`}
+          >
+            {content}
+          </Link>
+        ) : (
+          <span className="post-community-badge">
+            {content}
+          </span>
+        )}
+      </div>
+    );
+  }
+
   function renderPostMeta() {
     return (
-      <div className="post-meta">
-        <PostLikeControl postId={currentPost.id} authorId={currentPost.authorId} />
-        <button className={`post-action ${commenting ? "active" : ""}`} type="button" onClick={() => setCommenting((value) => !value)} aria-expanded={commenting}>💬 {comments.length}</button>
-        {canRepostCurrent ? (
-          <button
-            className={`post-action ${reposted ? "active" : ""}`}
-            type="button"
-            disabled={reposted}
-            onClick={(event) => {
-              if (!sessionUser) {
-                openSignInPrompt("repost", event.currentTarget);
-                return;
-              }
-              onRepost?.(currentPost);
-            }}
-          >
-            {reposted ? "✓ Reposted" : "↻ Repost"}
-          </button>
+      <>
+        <div className="post-meta">
+          <PostLikeControl
+            postId={currentPost.id}
+            authorId={currentPost.authorId}
+            disabled={communityInteractionLocked}
+            disabledMessage={communityInteractionMessage}
+          />
+          <button className={`post-action ${commenting ? "active" : ""}`} type="button" onClick={() => setCommenting((value) => !value)} aria-expanded={commenting}>💬 {comments.length}</button>
+          {canRepostCurrent ? (
+            <button
+              className={`post-action ${reposted ? "active" : ""}`}
+              type="button"
+              disabled={reposted}
+              onClick={(event) => {
+                if (!sessionUser) {
+                  openSignInPrompt("repost", event.currentTarget);
+                  return;
+                }
+                onRepost?.(currentPost);
+              }}
+            >
+              {reposted ? "✓ Reposted" : "↻ Repost"}
+            </button>
+          ) : null}
+          {!nested && !currentPost.ad ? <PostCopyLinkButton postId={currentPost.id} /> : null}
+        </div>
+        {communityInteractionLocked ? (
+          <p className="post-interaction-note">{communityInteractionMessage}</p>
         ) : null}
-        {!nested && !currentPost.ad ? <PostCopyLinkButton postId={currentPost.id} /> : null}
-      </div>
+        {memberActionNotice ? (
+          <p className="post-interaction-note" role="status">
+            {memberActionNotice}
+          </p>
+        ) : null}
+      </>
     );
   }
 
@@ -926,7 +1126,9 @@ export function FeedPostCard({
 
     return (
       <div className="comments-section">
-        {sessionUser ? (
+        {communityInteractionLocked ? (
+          <p className="comment-locked-note">{communityInteractionMessage}</p>
+        ) : sessionUser ? (
           <div className="comment-box">
             <div className="comment-input">
               <textarea
@@ -958,7 +1160,11 @@ export function FeedPostCard({
         )}
         <div className="comment-list" tabIndex={-1}>
           {comments.map((item) => (
-            <CommentItem key={item.id} comment={item} />
+            <CommentItem
+              key={item.id}
+              comment={item}
+              interactionsLocked={communityInteractionLocked}
+            />
           ))}
         </div>
       </div>
@@ -993,20 +1199,22 @@ export function FeedPostCard({
                     <button type="button" onClick={() => deletePost(currentPost.id)}>Delete</button>
                     <button type="button" onClick={() => setConfirmingDelete(false)}>Cancel</button>
                   </>
-                ) : editing ? null : (
+                ) : editing && !communityInteractionLocked ? null : (
                   <>
-                    <button type="button" onClick={startEditing}>Edit</button>
+                    {!communityInteractionLocked ? (
+                      <button type="button" onClick={startEditing}>Edit</button>
+                    ) : null}
                     <button type="button" onClick={() => { setConfirmingDelete(true); setEditing(false); }}>Delete repost</button>
                   </>
                 )}
               </div>
             ) : null}
             <span className="visibility-tag">
-              {visibilityLabels[repostVisibility] ?? repostVisibility}
+              {communityVisibilityLabel ?? visibilityLabels[repostVisibility] ?? repostVisibility}
             </span>
           </div>
         </div>
-        {editing ? (
+        {editing && !communityInteractionLocked ? (
           <div className="post-edit-form">
             <label>
               Caption
@@ -1020,7 +1228,7 @@ export function FeedPostCard({
             </label>
             <div className="post-locked-audience">
               <span>Audience</span>
-              <strong>{visibilityLabels[repostVisibility] ?? repostVisibility}</strong>
+              <strong>{communityVisibilityLabel ?? visibilityLabels[repostVisibility] ?? repostVisibility}</strong>
               <small>Reposts keep the audience of the original post.</small>
             </div>
             {draftPollOpen ? (
@@ -1055,10 +1263,13 @@ export function FeedPostCard({
             votes={pollAnswer.votes}
             selectedIndexes={pollAnswer.selected}
             onVote={voteOnPoll}
+            readOnly={communityInteractionLocked}
+            lockedMessage={communityInteractionMessage}
           />
         ) : null}
+        {postCommunityId && showCommunityBadge ? renderCommunityBadge() : null}
         <div className="repost-nested-card">
-          <FeedPostCard post={currentPost.originalPost} canRepost={false} onTagClick={onTagClick} viewerId={viewerId} viewerVerificationType={viewerVerificationType} relatedPosts={relatedPosts} nested />
+          <FeedPostCard post={currentPost.originalPost} canRepost={false} showCommunityBadge={showCommunityBadge} onTagClick={onTagClick} viewerId={viewerId} viewerVerificationType={viewerVerificationType} relatedPosts={relatedPosts} nested />
         </div>
         {renderPostMeta()}
         {renderCommentsSection()}
@@ -1125,29 +1336,55 @@ export function FeedPostCard({
           </div>
         </div>
         <div className="post-topline-actions">
-          {isAuthor && !nested ? (
+          {(canDeleteCurrentPost || canManageCurrentAuthor) && !nested ? (
             <div className="post-owner-actions post-owner-actions-top">
               {confirmingDelete ? (
                 <>
                   <span>Delete this post?</span>
-                  <button type="button" onClick={() => deletePost(currentPost.id)}>Delete</button>
+                  <button type="button" onClick={deleteCurrentPost}>Delete</button>
                   <button type="button" onClick={() => setConfirmingDelete(false)}>Cancel</button>
                 </>
               ) : (
                 <>
-                  <button type="button" onClick={startEditing} disabled={editing}>Edit</button>
-                  <button type="button" onClick={() => { setConfirmingDelete(true); setEditing(false); }}>Delete</button>
+                  {isAuthor && !communityInteractionLocked ? (
+                    <button type="button" onClick={startEditing} disabled={editing}>Edit</button>
+                  ) : null}
+                  {canManageCurrentAuthor ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setManagingAuthor({
+                          userId: currentPost.authorId,
+                          displayName: currentPost.author?.displayName ?? "Community member",
+                          username: currentPost.author?.username,
+                          avatar: currentPost.author?.avatar
+                        })
+                      }
+                    >
+                      Manage
+                    </button>
+                  ) : null}
+                  {canDeleteCurrentPost ? (
+                    <button type="button" onClick={() => { setConfirmingDelete(true); setEditing(false); }}>Delete</button>
+                  ) : null}
                 </>
               )}
             </div>
           ) : null}
           <span className="visibility-tag">
-            {visibilityLabel ?? visibilityLabels[currentPost.visibility] ?? currentPost.visibility}
+            {
+              visibilityLabel ??
+              communityVisibilityLabel ??
+              visibilityLabels[currentPost.visibility] ??
+              currentPost.visibility
+            }
           </span>
         </div>
       </div>
 
-      {editing ? (
+      {postCommunityId && showCommunityBadge ? renderCommunityBadge() : null}
+
+      {editing && !communityInteractionLocked ? (
         <div className="post-edit-form">
           <label>
             Post
@@ -1188,17 +1425,25 @@ export function FeedPostCard({
             />
             <small id={`post-tag-guidance-${currentPost.id}`}>Using popular suggestions helps people find related posts.</small>
           </label>
-          <label>
-            Audience
-            <select value={draftVisibility} onChange={(event) => setDraftVisibility(event.target.value)}>
-              <option value="everyone">Everyone</option>
-              <option value="verified-only" disabled={!sessionUser?.verified}>Verified only</option>
-              <option value="followers">Followers only</option>
-              <option value="verified-followers" disabled={!sessionUser?.verified}>Verified followers</option>
-              <option value="private">Only me</option>
-            </select>
-            {!sessionUser?.verified ? <small>Verified audiences need a verified account.</small> : null}
-          </label>
+          {postCommunityId ? (
+            <div className="post-locked-audience">
+              <span>Audience</span>
+              <strong>{postCommunity?.name ?? "Community"}</strong>
+              <small>Community posts keep the audience of their community.</small>
+            </div>
+          ) : (
+            <label>
+              Audience
+              <select value={draftVisibility} onChange={(event) => setDraftVisibility(event.target.value)}>
+                <option value="everyone">Everyone</option>
+                <option value="verified-only" disabled={!sessionUser?.verified}>Verified only</option>
+                <option value="followers">Followers only</option>
+                <option value="verified-followers" disabled={!sessionUser?.verified}>Verified followers</option>
+                <option value="private">Only me</option>
+              </select>
+              {!sessionUser?.verified ? <small>Verified audiences need a verified account.</small> : null}
+            </label>
+          )}
           {draftPollOpen ? (
             <PostPollDraftEditor
               options={draftPollOptions}
@@ -1239,6 +1484,8 @@ export function FeedPostCard({
               votes={pollAnswer.votes}
               selectedIndexes={pollAnswer.selected}
               onVote={voteOnPoll}
+              readOnly={communityInteractionLocked}
+              lockedMessage={communityInteractionMessage}
             />
           ) : null}
           {currentPost.tags?.length ? (
@@ -1292,6 +1539,14 @@ export function FeedPostCard({
       {renderCommentsSection()}
       {signInPrompt ? (
         <SignInGateDialog action={signInPrompt} onClose={closeSignInPrompt} />
+      ) : null}
+      {managingAuthor && postCommunity && sessionUser ? (
+        <CommunityMemberActionDialog
+          communityName={postCommunity.name}
+          target={managingAuthor}
+          onClose={() => setManagingAuthor(null)}
+          onConfirm={handleMemberAction}
+        />
       ) : null}
       {footer}
     </article>

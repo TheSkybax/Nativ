@@ -51,6 +51,43 @@ describe("community join gate", () => {
       "allowed"
     );
   });
+
+  it("blocks banned accounts even if they still have membership", () => {
+    expect(getCommunityJoinGate({ verifiedOnly: false, banned: true }, { verified: true })).toBe(
+      "banned"
+    );
+    expect(
+      getCommunityJoinGate(
+        { verifiedOnly: false, banned: true, joined: true, isStaff: true },
+        { verified: true }
+      )
+    ).toBe("banned");
+    expect(getCommunityJoinGate({ verifiedOnly: false, banned: true }, null)).toBe("sign-in");
+  });
+
+  it("blocks kicked accounts during their rejoin cooldown", () => {
+    expect(getCommunityJoinGate({ verifiedOnly: false, kicked: true }, { verified: true })).toBe(
+      "kicked"
+    );
+    expect(
+      getCommunityJoinGate(
+        { verifiedOnly: false, kicked: true, joined: true, isStaff: true },
+        { verified: true }
+      )
+    ).toBe("kicked");
+    expect(
+      getCommunityJoinGate(
+        { verifiedOnly: false, banned: true, kicked: true },
+        { verified: true }
+      )
+    ).toBe("banned");
+    expect(
+      getCommunityJoinGate({ verifiedOnly: false, kicked: true }, null)
+    ).toBe("sign-in");
+    expect(
+      getCommunityJoinGate({ verifiedOnly: false, kicked: false }, { verified: false })
+    ).toBe("allowed");
+  });
 });
 
 describe("default community memberships", () => {

@@ -1,29 +1,42 @@
 import { describe, expect, it } from "vitest";
+import { getSeededFollowingIds } from "./follow-graph";
 import { demoPeople } from "./demo-people";
-import { getProfileConnections } from "./profile-connections";
+import {
+  getProfileConnections,
+  type ConnectionViewer
+} from "./profile-connections";
 
-const horizon = {
-  id: "user-3",
-  followers: 1204,
-  verifiedFollowers: 415,
-  following: 64
+const newViewer: ConnectionViewer = {
+  id: "demo-newfriend",
+  displayName: "New Friend",
+  username: "newfriend",
+  avatar: "NF",
+  verified: false
 };
 
 describe("profile connections", () => {
-  it("returns sample lists without the profile owner", () => {
-    const connections = getProfileConnections(horizon);
+  it("builds follower and following lists from the demo graph without the owner", () => {
+    const connections = getProfileConnections({ targetId: "user-3" });
 
-    expect(connections.followers.length).toBeGreaterThan(10);
-    expect(connections.following.length).toBeGreaterThan(10);
+    expect(connections.following.length).toBeGreaterThan(0);
+    expect(connections.followers.length).toBeGreaterThan(0);
     expect(
       [...connections.followers, ...connections.following].every(
-        (person) => person.userId !== horizon.id
+        (person) => person.userId !== "user-3"
+      )
+    ).toBe(true);
+    expect(connections.following.map((person) => person.userId)).toEqual(
+      getSeededFollowingIds("user-3")
+    );
+    expect(
+      connections.followers.every((person) =>
+        demoPeople.some((known) => known.userId === person.userId)
       )
     ).toBe(true);
   });
 
   it("keeps only verified people in the verified follower list", () => {
-    const connections = getProfileConnections(horizon);
+    const connections = getProfileConnections({ targetId: "user-5" });
 
     expect(connections.verifiedFollowers.length).toBeGreaterThan(0);
     expect(connections.verifiedFollowers.every((person) => person.verified)).toBe(true);
@@ -35,59 +48,117 @@ describe("profile connections", () => {
     expect(connections.followers.some((person) => !person.verified)).toBe(true);
   });
 
-  it("returns no people when the counts are zero", () => {
-    const connections = getProfileConnections({
-      id: "user-empty",
-      followers: 0,
-      verifiedFollowers: 0,
-      following: 0
+  it("lists a new viewer's follow live and keeps verified status accurate", () => {
+    const before = getProfileConnections({
+      targetId: "user-4",
+      viewer: newViewer,
+      followedUserIds: new Set()
     });
+    expect(before.followers.some((person) => person.userId === newViewer.id)).toBe(false);
 
-    expect(connections.followers).toEqual([]);
-    expect(connections.verifiedFollowers).toEqual([]);
-    expect(connections.following).toEqual([]);
-  });
-
-  it("never shows more rows than the profile counts", () => {
-    const connections = getProfileConnections({
-      id: "user-1",
-      followers: 12,
-      verifiedFollowers: 8,
-      following: 4
+    const followed = getProfileConnections({
+      targetId: "user-4",
+      viewer: newViewer,
+      followedUserIds: new Set(["user-4"])
     });
+    expect(followed.followers[0]).toMatchObject({
+      userId: newViewer.id,
+      displayName: "New Friend"
+    });
+    expect(followed.verifiedFollowers.some((person) => person.userId === newViewer.id)).toBe(false);
 
-    expect(connections.followers.length).toBe(12);
-    expect(connections.verifiedFollowers.length).toBeLessThanOrEqual(8);
-    expect(connections.following.length).toBe(4);
+    const verifiedViewer: ConnectionViewer = {
+      ...newViewer,
+      id: "demo-verified",
+      displayName: "Verified New",
+      verified: true,
+      verificationType: "standard"
+    };
+    const verifiedFollow = getProfileConnections({
+      targetId: "user-4",
+      viewer: verifiedViewer,
+      followedUserIds: new Set(["user-4"])
+    });
     expect(
-      connections.verifiedFollowers.every((person) =>
-        connections.followers.some((follower) => follower.userId === person.userId)
-      )
+      verifiedFollow.verifiedFollowers.some((person) => person.userId === verifiedViewer.id)
     ).toBe(true);
+
+    const unfollowed = getProfileConnections({
+      targetId: "user-4",
+      viewer: newViewer,
+      followedUserIds: new Set()
+    });
+    expect(unfollowed.followers.some((person) => person.userId === newViewer.id)).toBe(false);
   });
 
-  it("puts clickable demo profiles before community names in both lists", () => {
-    const connections = getProfileConnections(horizon);
-    const demoCount = demoPeople.filter(
-      (person) => person.hasProfile && person.userId !== horizon.id
-    ).length;
+  it("shows the viewer's live following list on their own profile", () => {
+    const own = getProfileConnections({
+      targetId: newViewer.id,
+      viewer: newViewer,
+      followedUserIds: new Set(["user-3", "user-5"])
+    });
+    expect(own.following.map((person) => person.userId)).toEqual(["user-3", "user-5"]);
 
-    expect(connections.following.slice(0, demoCount).every((person) => person.hasProfile)).toBe(true);
-    expect(connections.following.slice(demoCount).some((person) => person.hasProfile)).toBe(false);
-    expect(connections.followers.slice(0, demoCount).every((person) => person.hasProfile)).toBe(true);
-    expect(connections.followers.slice(demoCount).some((person) => person.hasProfile)).toBe(false);
+    const updated = getProfileConnections({
+      targetId: newViewer.id,
+      viewer: newViewer,
+      followedUserIds: new Set(["user-5"])
+    });
+    expect(updated.following.map((person) => person.userId)).toEqual(["user-5"]);
   });
 
-  it("returns an empty verified list when the count is zero", () => {
+  it("keeps the viewer's current name in connection rows", () => {
+    const staleViewer = {
+      userId: newViewer.id,
+      displayName: "Old Name",
+      username: newViewer.username,
+      avatar: newViewer.avatar,
+      hasProfile: true
+    };
     const connections = getProfileConnections({
-      id: "user-2",
-      followers: 248,
-      verifiedFollowers: 0,
-      following: 91
+      targetId: "user-4",
+      viewer: newViewer,
+      followedUserIds: new Set(["user-4"]),
+      extraPeople: [staleViewer]
     });
 
-    expect(connections.followers.length).toBeGreaterThan(0);
-    expect(connections.followers.every((person) => !person.verified)).toBe(true);
-    expect(connections.verifiedFollowers).toEqual([]);
+    expect(connections.followers[0]).toMatchObject({
+      userId: newViewer.id,
+      displayName: "New Friend"
+    });
+  });
+
+  it("returns no connections for a new account that follows nobody", () => {
+    const connections = getProfileConnections({
+      targetId: newViewer.id,
+      viewer: newViewer,
+      followedUserIds: new Set()
+    });
+
+    expect(connections).toEqual({
+      followers: [],
+      verifiedFollowers: [],
+      following: []
+    });
+  });
+
+  it("resolves session profiles that are not seeded demo people", () => {
+    const invited = {
+      userId: "demo-invited",
+      displayName: "Invited Person",
+      username: "invited",
+      avatar: "IP",
+      hasProfile: true
+    };
+    const connections = getProfileConnections({
+      targetId: newViewer.id,
+      viewer: newViewer,
+      followedUserIds: new Set(["demo-invited"]),
+      extraPeople: [invited]
+    });
+
+    expect(connections.following.map((person) => person.displayName)).toEqual([
+      "Invited Person"
+    ]);
   });
 });

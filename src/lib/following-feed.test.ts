@@ -1,0 +1,182 @@
+import { describe, expect, it } from "vitest";
+import type { FeedPost } from "@/components/feed-post-card";
+import { createDemoManagedCommunities } from "./community-admin";
+import { demoCommunities } from "./communities";
+import { getSeededCommunityFeedPosts } from "./community-posts";
+import { getFollowingFeedPosts } from "./following-feed";
+
+const communities = createDemoManagedCommunities(demoCommunities);
+const identity = (post: FeedPost) => post;
+const noDeletes = () => false;
+
+function makePost(
+  overrides: Partial<FeedPost> & { id: string; authorId: string }
+): FeedPost {
+  return {
+    text: "",
+    visibility: "everyone",
+    createdAt: "2026-12-18T12:00:00.000Z",
+    ...overrides
+  };
+}
+
+function options(overrides: Partial<Parameters<typeof getFollowingFeedPosts>[1]> = {}) {
+  return {
+    viewer: { id: "new-user", verified: false },
+    followed: new Set<string>(),
+    communities,
+    joinedIds: new Set<string>(),
+    resolvePost: identity,
+    isDeleted: noDeletes,
+    ...overrides
+  };
+}
+
+describe("Following feed distribution", () => {
+  it("applies the viewer's own post audience", () => {
+    const posts = [
+      makePost({ id: "own-public", authorId: "new-user", visibility: "everyone" }),
+      makePost({ id: "own-followers", authorId: "new-user", visibility: "followers" }),
+      makePost({ id: "own-private", authorId: "new-user", visibility: "private" }),
+      makePost({
+        id: "own-verified",
+        authorId: "new-user",
+        visibility: "verified-only"
+      })
+    ];
+
+    expect(
+      getFollowingFeedPosts(posts, options()).map((post) => post.id).sort()
+    ).toEqual(["own-followers", "own-private", "own-public"]);
+    expect(
+      getFollowingFeedPosts(
+        posts,
+        options({ viewer: { id: "new-user", verified: true } })
+      ).map((post) => post.id).sort()
+    ).toEqual(["own-followers", "own-private", "own-public", "own-verified"]);
+  });
+
+  it("shows followed posts only when their audience allows the viewer", () => {
+    const posts = [
+      makePost({ id: "public", authorId: "user-2", visibility: "everyone" }),
+      makePost({ id: "followers", authorId: "user-2", visibility: "followers" }),
+      makePost({ id: "verified", authorId: "user-2", visibility: "verified-only" }),
+      makePost({ id: "private", authorId: "user-2", visibility: "private" }),
+      makePost({ id: "stranger", authorId: "user-4", visibility: "everyone" })
+    ];
+
+    expect(
+      getFollowingFeedPosts(posts, options()).map((post) => post.id)
+    ).toEqual([]);
+    expect(
+      getFollowingFeedPosts(
+        posts,
+        options({ followed: new Set(["user-2"]) })
+      ).map((post) => post.id).sort()
+    ).toEqual(["followers", "public"]);
+    expect(
+      getFollowingFeedPosts(
+        posts,
+        options({
+          viewer: { id: "new-user", verified: true },
+          followed: new Set(["user-2"])
+        })
+      ).map((post) => post.id).sort()
+    ).toEqual(["followers", "public", "verified"]);
+  });
+
+  it("shows community posts only to members of that community", () => {
+    const posts = [
+      makePost({
+        id: "community-public",
+        authorId: "user-2",
+        communityId: "comm-1"
+      }),
+      makePost({
+        id: "community-private",
+        authorId: "user-1",
+        communityId: "comm-private"
+      })
+    ];
+    const privateCommunity = {
+      ...communities[0],
+      id: "comm-private",
+      visibility: "private" as const
+    };
+    const withPrivate = [...communities, privateCommunity];
+
+    expect(
+      getFollowingFeedPosts(
+        posts,
+        options({
+          followed: new Set(["user-2"]),
+          communities: withPrivate
+        })
+      ).map((post) => post.id)
+    ).toEqual([]);
+
+    expect(
+      getFollowingFeedPosts(
+        posts,
+        options({
+          followed: new Set(["user-2"]),
+          communities: withPrivate,
+          joinedIds: new Set(["comm-1"])
+        })
+      ).map((post) => post.id)
+    ).toEqual(["community-public"]);
+
+    expect(
+      getFollowingFeedPosts(
+        posts,
+        options({
+          followed: new Set(["user-2"]),
+          communities: withPrivate,
+          joinedIds: new Set(["comm-private"])
+        })
+      ).map((post) => post.id)
+    ).toEqual(["community-private"]);
+  });
+
+  it("hides the verified-only seeded Makers Lab post from unverified members", () => {
+    const seeded = getSeededCommunityFeedPosts(communities);
+
+    expect(
+      getFollowingFeedPosts(
+        seeded,
+        options({ viewer: { id: "new-user", verified: false }, joinedIds: new Set(["comm-3"]) })
+      ).map((post) => post.id).sort()
+    ).toEqual(["community-post-3"]);
+    expect(
+      getFollowingFeedPosts(
+        seeded,
+        options({ viewer: { id: "new-user", verified: true }, joinedIds: new Set(["comm-3"]) })
+      ).map((post) => post.id).sort()
+    ).toEqual(["community-post-3", "post-3"]);
+  });
+
+  it("deduplicates candidates, keeps newest first, and removes ads and deleted posts", () => {
+    const posts = [
+      makePost({
+        id: "older",
+        authorId: "new-user",
+        createdAt: "2026-12-17T12:00:00.000Z"
+      }),
+      makePost({
+        id: "newer",
+        authorId: "new-user",
+        createdAt: "2026-12-18T12:00:00.000Z"
+      }),
+      makePost({ id: "newer", authorId: "new-user" }),
+      makePost({ id: "deleted", authorId: "new-user" }),
+      makePost({ id: "ad", authorId: "new-user", isAd: true })
+    ];
+
+    expect(
+      getFollowingFeedPosts(
+        posts,
+        options({ isDeleted: (id) => id === "deleted" })
+      ).map((post) => post.id)
+    ).toEqual(["newer", "older"]);
+  });
+});

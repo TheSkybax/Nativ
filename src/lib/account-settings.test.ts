@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSession, VERIFIED_DEMO_EMAIL, VERIFIED_PERSON_DEMO_EMAIL } from "./auth-session";
+import { demoVerifiedCreatorAudiences } from "./demo-data";
 import { demoPeople } from "./demo-people";
 import { demoProfiles } from "./demo-profiles";
 import {
@@ -185,11 +186,13 @@ describe("account name settings", () => {
 
     expect(creatorProfiles.length).toBeGreaterThan(0);
     for (const profile of creatorProfiles) {
-      expect(hasLargeFollowing(profile.account.followers)).toBe(true);
+      const audience = demoVerifiedCreatorAudiences[profile.account.id] ?? 0;
+      expect(hasLargeFollowing(audience), profile.account.displayName).toBe(true);
       expect(profile.posts.every((post) => post.author?.verificationType === "creator")).toBe(true);
     }
     for (const person of creatorPeople) {
-      expect(hasLargeFollowing(person.followers ?? 0), person.displayName).toBe(true);
+      const audience = demoVerifiedCreatorAudiences[person.userId] ?? 0;
+      expect(hasLargeFollowing(audience), person.displayName).toBe(true);
     }
   });
 });

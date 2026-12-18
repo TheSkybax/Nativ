@@ -2,7 +2,6 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import { useAuth } from "@/components/auth-provider";
-import { useCommunityStore } from "@/components/community-store-provider";
 import { ProfilePostsViewer } from "@/components/profile-posts-viewer";
 import { SignInPrompt } from "@/components/sign-in-prompt";
 import { getSessionProfiles } from "@/lib/known-people";
@@ -18,15 +17,14 @@ const getServerHydratedSnapshot = () => false;
  */
 export function ProfilePostsSession({ profiles }: { profiles: ProfileRecord[] }) {
   const { user, ready } = useAuth();
-  const { communities } = useCommunityStore();
   const hydrated = useSyncExternalStore(
     subscribeToNothing,
     getHydratedSnapshot,
     getServerHydratedSnapshot
   );
   const session = useMemo(
-    () => (user ? getSessionProfiles(profiles, communities, user) : null),
-    [communities, profiles, user]
+    () => (user ? getSessionProfiles(profiles, user) : null),
+    [profiles, user]
   );
 
   if (!hydrated || !ready || !user || !session) {

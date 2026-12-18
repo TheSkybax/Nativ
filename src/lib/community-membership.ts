@@ -37,7 +37,13 @@ export function serializeCommunityMembershipMap(map: CommunityMembershipMap) {
   return JSON.stringify(map);
 }
 
-export type CommunityJoinGate = "allowed" | "sign-in" | "verification" | "invite";
+export type CommunityJoinGate =
+  | "allowed"
+  | "sign-in"
+  | "verification"
+  | "invite"
+  | "banned"
+  | "kicked";
 
 export function getCommunityJoinGate(
   community: {
@@ -46,11 +52,21 @@ export function getCommunityJoinGate(
     invited?: boolean;
     isStaff?: boolean;
     joined?: boolean;
+    banned?: boolean;
+    kicked?: boolean;
   },
   viewer: { verified: boolean } | null
 ): CommunityJoinGate {
   if (!viewer) {
     return "sign-in";
+  }
+
+  if (community.banned) {
+    return "banned";
+  }
+
+  if (community.kicked) {
+    return "kicked";
   }
 
   // People who already belong can always see their membership and leave.

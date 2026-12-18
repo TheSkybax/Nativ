@@ -3,6 +3,9 @@ export type DiscoveryViewer = {
   verified: boolean;
 };
 
+import { canViewPostForViewer } from "./social-rules";
+import { getPostCommunityId } from "./post-community";
+
 export type DiscoveryPost = {
   id: string;
   authorId: string;
@@ -11,6 +14,8 @@ export type DiscoveryPost = {
   isAd?: boolean;
   text?: string;
   tags?: ReadonlyArray<string>;
+  communityId?: string;
+  originalPost?: DiscoveryPost;
   author?: {
     displayName?: string;
     username?: string;
@@ -73,6 +78,11 @@ export function buildDiscoveryFeed(
         return false;
       }
 
+      // Community posts belong to their space and the Following feed only.
+      if (getPostCommunityId(post)) {
+        return false;
+      }
+
       if (post.authorId === viewer.id && !options.allowedOwnPostIds?.has(post.id)) {
         return false;
       }
@@ -81,19 +91,17 @@ export function buildDiscoveryFeed(
         return false;
       }
 
-      if (post.visibility === "private") {
+      // A repost uses the original poster's audience, never the reposter's.
+      let root = post;
+      while (root.originalPost) {
+        root = root.originalPost;
+      }
+
+      if (root.visibility === "private") {
         return false;
       }
 
-      if (post.visibility === "followers" && !followed.has(post.authorId)) {
-        return false;
-      }
-
-      if (post.visibility === "verified-only" && !viewer.verified) {
-        return false;
-      }
-
-      return true;
+      return canViewPostForViewer(root, viewer, followed);
     })
     .map((post) => {
       const engagement = options.engagement?.[post.id];

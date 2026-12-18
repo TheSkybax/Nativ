@@ -69,12 +69,31 @@ describe("demo profiles", () => {
     expect(founder?.visibleBadgeSlugs).toContain("founder");
   });
 
-  it("keeps each profile's posts authored by that account, leaves ads out, and aligns post totals", () => {
+  it("keeps each profile's post history authored by that account and leaves ads out", () => {
     for (const profile of demoProfiles) {
+      expect(profile.posts.length, profile.account.id).toBeGreaterThan(0);
       expect(profile.posts.every((post) => post.authorId === profile.account.id)).toBe(true);
       expect(profile.posts.some((post) => post.isAd)).toBe(false);
-      expect(profile.account.posts).toBe(demoPostCounts[profile.account.id] ?? 0);
     }
+
+    const creator = resolveProfileQuery(demoProfiles, "user-5");
+    expect(creator?.posts.some((post) => post.id === "discovery-extra-01")).toBe(true);
+  });
+
+  it("keeps community posts out of profile histories", () => {
+    for (const profile of demoProfiles) {
+      expect(profile.posts.some((post) => post.communityId)).toBe(false);
+    }
+
+    const maya = resolveProfileQuery(demoProfiles, "user-3");
+    expect(maya?.posts.some((post) => post.id === "post-3")).toBe(false);
+  });
+
+  it("keeps demo post totals for badge eligibility while profile posts stay live", () => {
+    const studio = resolveProfileQuery(demoProfiles, "user-5");
+
+    expect(studio?.posts.length).toBeLessThan(demoPostCounts["user-5"] ?? 0);
+    expect(studio?.badges.some((badge) => badge.slug === "posts-100")).toBe(true);
   });
 
   it("resolves profile deep links by id or username, ignoring case and spacing", () => {
@@ -104,9 +123,7 @@ describe("demo profiles", () => {
       username: person.username,
       displayName: person.displayName,
       avatar: person.avatar,
-      verified: false,
-      followers: 0,
-      posts: 0
+      verified: false
     });
     expect(profile.posts).toEqual([]);
     expect(profile.badges).toEqual([]);
@@ -125,8 +142,6 @@ describe("demo profiles", () => {
     expect(profile.account.id).toBe(viewer.id);
     expect(profile.account.verified).toBe(false);
     expect(profile.account.joinedLabel).toBe("Joined this month");
-    expect(profile.account.followers).toBe(0);
-    expect(profile.account.posts).toBe(0);
     expect(profile.posts).toEqual([]);
     expect(profile.badges).toEqual([]);
     expect(profile.visibleBadgeSlugs).toEqual([]);

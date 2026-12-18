@@ -35,13 +35,20 @@ import {
 } from "@/lib/profile-music-storage";
 import { getAccountNameMode } from "@/lib/account-settings";
 import { createProfileEditState, profileEditReducer } from "@/lib/profile-edit";
-import { getProfileConnections } from "@/lib/profile-connections";
+import {
+  getProfileConnections,
+  toConnectionPerson,
+  toConnectionViewer,
+  type ConnectionViewer
+} from "@/lib/profile-connections";
+import type { DemoPerson } from "@/lib/demo-people";
 import {
   formatMinutesAfterNotification,
   getProfileDailyPhoto,
   todayResponses
 } from "@/lib/daily-picture";
 import { hasDeletedPostInChain, isRepostByViewer } from "@/lib/post-reposts";
+import { getPostCommunityId } from "@/lib/post-community";
 import type { ProfileAccount, ProfileBadge, ProfileRecord } from "@/lib/demo-profiles";
 import { canViewPostForViewer } from "@/lib/social-rules";
 type ProfilePostFilter = "posts" | "reposts" | "all";
@@ -54,13 +61,6 @@ type ActiveBadgeDrag = {
 };
 
 const PROFILE_POSTS_PAGE_SIZE = 5;
-
-function formatConnectionCount(shown: number, total: number, noun: string) {
-  if (total <= 0 || shown === total) {
-    return `${total.toLocaleString("en-US")} ${noun}`;
-  }
-  return `${shown.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} ${noun}`;
-}
 
 const profilePanelBackgrounds: Record<ProfilePanelColor, string> = {
   default: "var(--surface-primary)",
@@ -178,9 +178,7 @@ export function ProfileSpace({
   const {
     followedUserIds,
     isFollowing,
-    toggleFollow,
-    followingCount,
-    followerCount
+    toggleFollow
   } = useFollow();
   const daily = useDailyPicture();
   const viewerProfile =
@@ -208,6 +206,7 @@ export function ProfileSpace({
   const [visibleProfilePostCount, setVisibleProfilePostCount] = useState(PROFILE_POSTS_PAGE_SIZE);
   const [ownDailyPhotoUrl, setOwnDailyPhotoUrl] = useState<string | null>(null);
   const customizeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const loadMoreProfilePostsRef = useRef<HTMLButtonElement | null>(null);
   const followingStatRef = useRef<HTMLButtonElement | null>(null);
   const followersStatRef = useRef<HTMLButtonElement | null>(null);
   const badgeGridRef = useRef<HTMLDivElement | null>(null);
@@ -272,9 +271,15 @@ export function ProfileSpace({
     isOwner && editing
       ? orderBadgesBySlugs(viewerProfile.badges, profileEdit.draft.visibleBadgeSlugs)
       : displayedBadges;
-  const filteredProfilePosts = (isOwner ? [...localPosts, ...viewerProfile.posts] : viewedProfile.posts)
+  const existingProfilePosts = (isOwner ? [...localPosts, ...viewerProfile.posts] : viewedProfile.posts)
+    .filter((post) => !getPostCommunityId(post))
     .map((post) => postMutations.resolvePost(post))
-    .filter((post) => !hasDeletedPostInChain(post, postMutations.isDeleted))
+    .filter((post) => !hasDeletedPostInChain(post, postMutations.isDeleted));
+  const profilePostsWithVisibility = existingProfilePosts
+    .filter((post) => canViewPostForViewer(post, viewer, followedUserIds));
+  const displayedPostCount = existingProfilePosts.length;
+  const hiddenProfilePostCount = displayedPostCount - profilePostsWithVisibility.length;
+  const filteredProfilePosts = profilePostsWithVisibility
     .filter((post) => {
       const isRepost = isRepostByViewer(post, viewedProfile.account.id);
       if (profilePostFilter === "reposts") {
@@ -284,8 +289,7 @@ export function ProfileSpace({
         return !isRepost;
       }
       return true;
-    })
-    .filter((post) => canViewPostForViewer(post, viewer, followedUserIds));
+    });
   const visibleProfilePosts = filteredProfilePosts.slice(0, visibleProfilePostCount);
   const hasMoreProfilePosts = visibleProfilePosts.length < filteredProfilePosts.length;
   const activeBadge = earnedBadges.find((badge) => badge.slug === activeBadgeSlug);
@@ -317,18 +321,46 @@ export function ProfileSpace({
   const profileMusicTrack = profileMusicPreferenceReady
     ? getProfileMusicTrack(displayCustomization.musicMood)
     : null;
-  const followingTotal = followingCount(account.following, account.id);
-  const followerTotal = followerCount(account.followers, account.id);
-  const verifiedFollowerTotal = account.verifiedFollowers ?? 0;
-  const displayedPostCount = account.posts + (isOwner ? localPosts.length : 0);
   const postsHref =
     displayedPostCount > 0
       ? `/profile/posts?user=${encodeURIComponent(account.id)}`
       : null;
-  const profileConnections = useMemo(
-    () => getProfileConnections(viewedProfile.account),
-    [viewedProfile]
+  const viewerConnectionPerson = useMemo<ConnectionViewer>(
+    () =>
+      toConnectionViewer(viewer, {
+        displayName: isOwner
+          ? account.displayName
+          : sharedDisplayName ?? viewer.displayName
+      }),
+    [account.displayName, isOwner, sharedDisplayName, viewer]
   );
+  const connectionPeoplePool = useMemo<DemoPerson[]>(
+    () => [
+      toConnectionPerson(viewerConnectionPerson),
+      ...profiles.map((profile) =>
+        toConnectionPerson(toConnectionViewer(profile.account))
+      )
+    ],
+    [profiles, viewerConnectionPerson]
+  );
+  const profileConnections = useMemo(
+    () =>
+      getProfileConnections({
+        targetId: viewedProfile.account.id,
+        viewer: viewerConnectionPerson,
+        followedUserIds,
+        extraPeople: connectionPeoplePool
+      }),
+    [
+      viewedProfile.account.id,
+      viewerConnectionPerson,
+      followedUserIds,
+      connectionPeoplePool
+    ]
+  );
+  const followingTotal = profileConnections.following.length;
+  const followerTotal = profileConnections.followers.length;
+  const verifiedFollowerTotal = profileConnections.verifiedFollowers.length;
   const connectionPeople =
     connectionList === "following"
       ? profileConnections.following
@@ -343,19 +375,16 @@ export function ProfileSpace({
       : followerCountExpanded
         ? "Followers"
         : "Verified followers";
-  const connectionCountLabel =
+  const connectionNoun =
     connectionList === "following"
-      ? formatConnectionCount(profileConnections.following.length, followingTotal, "following")
+      ? "following"
       : followerCountExpanded
-        ? formatConnectionCount(profileConnections.followers.length, followerTotal, "followers")
-        : formatConnectionCount(
-            profileConnections.verifiedFollowers.length,
-            verifiedFollowerTotal,
-            "verified followers"
-          );
+        ? "followers"
+        : "verified followers";
+  const connectionCountLabel = `${connectionPeople.length.toLocaleString("en-US")} ${connectionNoun}`;
   const connectionEmptyMessage =
     connectionList === "following"
-      ? "No one is in this demo following list yet."
+      ? "Not following anyone yet."
       : followerCountExpanded
         ? "No followers yet."
         : "No verified followers yet.";
@@ -380,6 +409,51 @@ export function ProfileSpace({
     pendingBadgeDragRef.current = null;
     suppressBadgeClickRef.current = false;
   }, [viewedProfile.account.id]);
+
+  // The Show more posts button loads the next page by itself when it scrolls
+  // into view. Re-observing after each page keeps loading while it stays in
+  // view, and the cleanup stops it when the person leaves the profile.
+  useEffect(() => {
+    const target = loadMoreProfilePostsRef.current;
+    if (!target || !hasMoreProfilePosts || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+
+    const paginationMargin = 240;
+    const loadMoreWhileOnline = () => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        return;
+      }
+      const bounds = target.getBoundingClientRect();
+      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+      if (bounds.top > viewportHeight + paginationMargin || bounds.bottom < -paginationMargin) {
+        return;
+      }
+      setVisibleProfilePostCount((count) =>
+        Math.min(count + PROFILE_POSTS_PAGE_SIZE, filteredProfilePosts.length)
+      );
+    };
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          loadMoreWhileOnline();
+        }
+      },
+      { rootMargin: `${paginationMargin}px 0px` }
+    );
+    observer.observe(target);
+    window.addEventListener("online", loadMoreWhileOnline);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("online", loadMoreWhileOnline);
+    };
+  }, [
+    filteredProfilePosts.length,
+    hasMoreProfilePosts,
+    profilePostFilter,
+    viewedProfile.account.id,
+    visibleProfilePostCount
+  ]);
 
   useEffect(() => {
     const profileId = viewedProfile.account.id;
@@ -840,7 +914,6 @@ export function ProfileSpace({
                   {followerCountExpanded ? "⌄" : "⌃"}
                 </button>
               </span>
-              <span className="profile-follower-demo">Demo counts</span>
             </div>
           </div>
           {profileMusicPreferenceReady ? (
@@ -921,7 +994,7 @@ export function ProfileSpace({
               <h2>Badges</h2>
               <span className="muted">{earnedBadges.length} Total Badges</span>
             </div>
-            <p className="badge-demo-note">Demo account dates, post totals, and badge assignments; event tracking is not connected.</p>
+            <p className="badge-demo-note">Badge dates, assignments, and eligibility totals are demo data; event tracking is not connected.</p>
             {isOwner && editing ? (
               <>
                 <p className="badge-edit-hint">Select badges to display, then drag selected badges to reorder them.</p>
@@ -1092,8 +1165,10 @@ export function ProfileSpace({
             <div className="profile-section-heading">
               <h2 id="profile-posts-heading">Posts</h2>
             </div>
-            {displayedPostCount > 1 ? (
-              <p className="profile-post-sample muted">Post history is sampled in this prototype.</p>
+            {hiddenProfilePostCount > 0 ? (
+              <p className="profile-post-sample muted">
+                Some posts are only visible to followers or verified accounts.
+              </p>
             ) : null}
             <div className="profile-post-filters" role="group" aria-label="Filter profile posts">
               <button
@@ -1142,6 +1217,7 @@ export function ProfileSpace({
             </div>
             {hasMoreProfilePosts ? (
               <button
+                ref={loadMoreProfilePostsRef}
                 className="profile-posts-more"
                 type="button"
                 onClick={() => setVisibleProfilePostCount((count) => count + PROFILE_POSTS_PAGE_SIZE)}
@@ -1188,7 +1264,6 @@ export function ProfileSpace({
           viewerId={viewer.id}
           viewerNameColor={profileNameColorStyles[sharedNameColor]}
           emptyMessage={connectionEmptyMessage}
-          note="Demo list. Counts are demo totals; some people are not shown."
           onClose={closeConnections}
         />
       ) : null}

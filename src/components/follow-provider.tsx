@@ -11,8 +11,6 @@ import {
 import type { ReactNode } from "react";
 import { useAuth } from "./auth-provider";
 import {
-  countFollowers,
-  countFollowing,
   createDemoFollowState,
   parseStoredDemoFollowState,
   toggleDemoFollow,
@@ -23,8 +21,6 @@ type FollowContextValue = {
   followedUserIds: ReadonlySet<string>;
   isFollowing: (userId: string) => boolean;
   toggleFollow: (userId: string) => void;
-  followingCount: (baseCount: number, userId: string) => number;
-  followerCount: (baseCount: number, userId: string) => number;
 };
 
 const FollowContext = createContext<FollowContextValue | null>(null);
@@ -61,8 +57,9 @@ function writeStoredFollowState(state: DemoFollowState) {
 
 /**
  * Demo-only follow state, shared by every surface that reads the viewer's
- * follow graph. Changing account or signing out clears the demo edits, so the
- * next sign-in starts from that account's seeded graph again.
+ * follow graph. Seeded demo accounts start from their seeded follows; new
+ * email accounts start empty. Changing account or signing out clears the
+ * session edits, so the next sign-in starts from the seed again.
  */
 export function FollowProvider({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth();
@@ -137,35 +134,13 @@ export function FollowProvider({ children }: { children: ReactNode }) {
     },
     [activeState]
   );
-  const followingCount = useCallback(
-    (baseCount: number, userId: string) =>
-      countFollowing(
-        baseCount,
-        userId === viewerId ? activeState : createDemoFollowState(null)
-      ),
-    [activeState, viewerId]
-  );
-  const followerCount = useCallback(
-    (baseCount: number, userId: string) =>
-      countFollowers(baseCount, userId, activeState),
-    [activeState]
-  );
-
   const value = useMemo(
     () => ({
       followedUserIds,
       isFollowing,
-      toggleFollow,
-      followingCount,
-      followerCount
+      toggleFollow
     }),
-    [
-      followedUserIds,
-      isFollowing,
-      toggleFollow,
-      followingCount,
-      followerCount
-    ]
+    [followedUserIds, isFollowing, toggleFollow]
   );
 
   return (

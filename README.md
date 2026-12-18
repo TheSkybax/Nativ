@@ -7,7 +7,7 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 ### Social feeds and posts
 
 - Following and discovery feeds with demo ranking, interest signals, and visibility-aware filtering.
-- Post composer and feed filters for audience, content type, and verified authors.
+- Post composer and feed filters for audience, content type, and verified authors. A signed-in person's posts also join Discovery when their audience allows it, and community posts stay out of Discovery.
 - Post interactions including likes, comments, and reposts.
 - Authors can edit or delete their posts, change the audience, and choose tags suggested from post text.
 - Audience options include everyone, verified-only, followers, verified followers, and only me.
@@ -16,8 +16,8 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 
 ### Profiles and identity
 
-- Owner and visitor profile views with profile details, bio, posts, follower counts, badges, and verified seals.
-- Follow and unfollow buttons on profiles and the discovery people list update follower and following counts for the demo session.
+- Owner and visitor profile views with profile details, bio, posts, follower counts, badges, and verified seals. Posts, Following, and Followers counts are live: they come from the account's existing posts and the follow graph, and update when posts, reposts, deletions, follows, or unfollows change.
+- Follow and unfollow buttons on profiles and the discovery people list update follower and following counts, verified follower counts, and connection lists for the demo session.
 - Profile editing for display name and bio, with save and cancel behavior.
 - Earned badges can be selected for display and reordered by dragging; accessible move controls are also available.
 - Profile customization previews name colors, header gradients, and profile panel colors.
@@ -28,7 +28,7 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 ### Daily Picture and communities
 
 - Daily Picture page with one random notification time per day, yesterday's pictures until that time opens today's picture, a camera-first photo share with an optional caption, and responses from people you follow whose photos stay hidden until you share yours. Each Daily Picture post shows how long after the notification it was shared. On a phone, **Take today's picture** opens the camera. On a computer, it offers the camera or a screenshot capture where you pick a screen or window and drag a box over the part to keep. Click a Daily Picture to view it larger. Profiles show a Daily Picture section for people who posted today; photos from people you follow stay hidden until you share yours.
-- Community directory with search, topic categories, joined and discover sections, and sample community pages.
+- Community directory with search, topic categories, joined and discover sections, and sample community pages. Each community has its own composer with the same emoji, image, poll, and tag tools as the Following composer, plus its own post feed. Community posts appear on the community page and in Following for community members only; in Following they carry a community badge, and they never appear on Discovery.
 - Community creation page is currently a draft UI; it does not create or persist a community.
 
 ### Shared experience
@@ -64,11 +64,11 @@ The app includes prototype route handlers for registration and login, feed data,
 
 These handlers are not a complete production backend. Most return demo data. The authentication helper stores users in a process-local in-memory map and hashes passwords, but there is no database, session/token system, or durable account storage.
 
-The UI login is separate from those handlers and works on the static export. `/login` keeps a demo session in `localStorage` (the email only, never the password) and derives the account from it. The founder email in `src/lib/auth-session.ts` signs in verified; every other email creates an unverified account. Posting, commenting, reposting, Daily Picture photos, and community creation require a session; the feed, discovery, communities, and the Daily Picture page stay readable while signed out. The demo follow graph starts from the founder's seeded follows. Every signed-in account can follow or unfollow people, which affects followers-only content while that account is signed in; the changes persist for the browser tab and reset when the account signs out. The two `POST` API handlers remain `next dev` only.
+The UI login is separate from those handlers and works on the static export. `/login` keeps a demo session in `localStorage` (the email only, never the password) and derives the account from it. The founder email in `src/lib/auth-session.ts` signs in verified; every other email creates an unverified account. Posting, commenting, reposting, Daily Picture photos, and community creation require a session; the feed, discovery, communities, and the Daily Picture page stay readable while signed out. The demo follow graph is seeded for the demo accounts (the founder keeps the fixture follows) and starts empty for new email accounts. Every signed-in account can follow or unfollow people, which affects followers-only content and profile connection counts while that account is signed in; the changes persist for the browser tab and reset when the account signs out. The two `POST` API handlers remain `next dev` only.
 
 ## Prototype boundaries
 
-- Demo accounts, feed content, community membership, yesterday's Daily Picture photos, today's demo Daily Picture responses, and badge assignments are used throughout the app.
+- Demo accounts, feed content, community membership, yesterday's Daily Picture photos, today's demo Daily Picture responses, and badge assignments are used throughout the app. Profile post history includes the seeded Discovery posts for each account, so the Posts count covers all of that account's content. Verified Creator large-following eligibility uses seeded demo follower audiences, separate from the live profile follower counts. The profile's Show more posts button loads another page automatically when it reaches the viewport while the page is open and online.
 - Interactive post and profile changes are client-side prototype state; they reset on refresh and are not synchronized across users. A Daily Picture post belongs to one account and day, stays while you move between pages, and resets on refresh. Follows and community joins persist per account in this browser tab, and follows reset on sign-out.
 - The API login and registration endpoints are not connected to a durable identity system. The `/login` page is a client-side prototype session, so the stored email is not a security boundary and should not be treated as authentication.
 - Community creation, moderation, access requests, event tracking, background push notifications, and production recommendation infrastructure are not implemented. Daily Picture reminders appear in the app while it is open; they do not arrive when the app is closed.

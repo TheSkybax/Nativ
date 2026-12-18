@@ -96,6 +96,7 @@ describe("discovery feed pagination", () => {
     expect(seen.size).toBe(loaded.length);
     expect(seen.has("discovery-extra-01")).toBe(true);
     expect(seen.has("post-4")).toBe(false);
+    expect(seen.has("post-3")).toBe(false);
     expect(loaded.find((post) => post.id === "discovery-extra-01")).toMatchObject({
       discoveryScore: 3,
       likeCount: 2,

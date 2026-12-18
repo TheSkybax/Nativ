@@ -3,23 +3,20 @@
 import { useMemo } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { PersonLink } from "@/components/person-link";
-import { useCommunityStore } from "@/components/community-store-provider";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { getKnownPeople } from "@/lib/known-people";
 import { splitPersonMentions } from "@/lib/person-mentions";
 
 /**
  * Shows free text with known people's names and @handles linked to profiles.
- * Seeded people, community names, invited people, and the viewer are included.
+ * Seeded people, community names, and the viewer are included.
  */
 export function LinkedText({ text }: { text: string }) {
   const { user } = useAuth();
-  const { communities } = useCommunityStore();
   const { displayName } = useProfileAppearance();
   const people = useMemo(
     () =>
       getKnownPeople(
-        communities,
         user
           ? {
               userId: user.id,
@@ -28,7 +25,7 @@ export function LinkedText({ text }: { text: string }) {
             }
           : null
       ),
-    [communities, displayName, user]
+    [displayName, user]
   );
   const parts = useMemo(() => splitPersonMentions(text, people), [people, text]);
 

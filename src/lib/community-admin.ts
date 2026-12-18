@@ -1,5 +1,6 @@
 import { buildSession, isValidEmail, normalizeEmail } from "./auth-session";
 import type { CommunityCard } from "./communities";
+import { demoPeople, type DemoPerson } from "./demo-people";
 import type { CommunityVisibility } from "./community-rules";
 import {
   communityDescriptionMaxLength,
@@ -11,6 +12,8 @@ import {
   type CommunityDraft
 } from "./community-creation";
 
+// "members" is kept for older saved spaces and now behaves like "open":
+// posting always requires joining the community.
 export type CommunityPostingPolicy = "open" | "members" | "verified";
 export type CommunityViewerRole = "admin" | "moderator" | "member" | "visitor";
 
@@ -27,8 +30,25 @@ export type CommunityAnnouncement = {
 
 export type CommunityInvite = {
   userId: string;
-  email: string;
+  username: string;
   invitedAt: string;
+};
+
+export type CommunityAuditAction =
+  | "post-deleted"
+  | "member-kicked"
+  | "member-banned"
+  | "member-unbanned";
+
+export type CommunityAuditEntry = {
+  id: string;
+  action: CommunityAuditAction;
+  actorId: string;
+  targetUserId?: string;
+  postId?: string;
+  postPreview?: string;
+  reason?: string;
+  createdAt: string;
 };
 
 export type ManagedCommunity = CommunityCard & {
@@ -39,6 +59,11 @@ export type ManagedCommunity = CommunityCard & {
   moderatorIds: string[];
   invites: CommunityInvite[];
   postingPolicy: CommunityPostingPolicy;
+  bannedUserIds: string[];
+  bannedStaffUserIds: string[];
+  kickedUserIds: string[];
+  kickedUntilByUserId: Record<string, string>;
+  auditLog: CommunityAuditEntry[];
 };
 
 export type DemoCommunityAdminSeed = {
@@ -54,24 +79,29 @@ export const COMMUNITY_STORE_STORAGE_KEY = "nativ-demo-communities";
 export const maxCommunityRules = 12;
 export const maxCommunityAnnouncements = 40;
 export const maxCommunityModerators = 20;
-export const maxCommunityInvites = 50;
 export const maxCommunityRuleLength = 160;
 export const maxCommunityAnnouncementLength = 280;
+export const maxCommunityModerationReasonLength = 240;
+export const maxCommunityPostPreviewLength = 180;
+export const maxCommunityAuditEntries = 250;
+export const communityKickRejoinCooldownDays = 7;
+export const communityKickRejoinCooldownMs =
+  communityKickRejoinCooldownDays * 24 * 60 * 60 * 1000;
 
 export const communityAdminCapabilities = [
   "Add rules and remove them",
   "Post and remove announcements",
   "Appoint and remove moderators",
-  "Invite members to private communities",
+  "Delete any post in the community",
+  "Kick and ban members",
+  "Invite people to the community",
   "Choose who can find the community"
 ] as const;
 
-export const communityVisitorCapabilities = [
-  "Add the rules",
-  "Post announcements",
-  "Appoint moderators",
-  "Invite members to private communities",
-  "Set who can take part"
+export const communityModeratorCapabilities = [
+  "Delete posts by members",
+  "Kick members from the community",
+  "Ban members from the community"
 ] as const;
 
 export const communityPostingPolicyOptions: ReadonlyArray<{
@@ -81,24 +111,19 @@ export const communityPostingPolicyOptions: ReadonlyArray<{
 }> = [
   {
     value: "open",
-    label: "Anyone",
-    description: "Any signed-in member can post."
-  },
-  {
-    value: "members",
-    label: "Members only",
-    description: "People must join before they can post."
+    label: "Members",
+    description: "Any joined member can post."
   },
   {
     value: "verified",
-    label: "Verified accounts",
-    description: "Only verified accounts can post."
+    label: "Verified members",
+    description: "Only verified members can post."
   }
 ];
 
 export function getCommunityPostingPolicyLabel(policy: CommunityPostingPolicy) {
   return (
-    communityPostingPolicyOptions.find((option) => option.value === policy)?.label ?? "Anyone"
+    communityPostingPolicyOptions.find((option) => option.value === policy)?.label ?? "Members"
   );
 }
 
@@ -201,7 +226,12 @@ export function createDemoManagedCommunities(
       moderatorIds,
       invites: [],
       postingPolicy:
-        seed?.postingPolicy ?? getDefaultCommunityPostingPolicy(community.visibility)
+        seed?.postingPolicy ?? getDefaultCommunityPostingPolicy(community.visibility),
+      bannedUserIds: [],
+      bannedStaffUserIds: [],
+      kickedUserIds: [],
+      kickedUntilByUserId: {},
+      auditLog: []
     };
   });
 }
@@ -234,7 +264,12 @@ export function buildManagedCommunity(
     announcements: [],
     moderatorIds: [],
     invites: [],
-    postingPolicy: getDefaultCommunityPostingPolicy(draft.visibility)
+    postingPolicy: getDefaultCommunityPostingPolicy(draft.visibility),
+    bannedUserIds: [],
+    bannedStaffUserIds: [],
+    kickedUserIds: [],
+    kickedUntilByUserId: {},
+    auditLog: []
   };
 }
 
@@ -258,15 +293,20 @@ export function canReadCommunityPosts(
   return options.canViewPrivateContent;
 }
 
-/** Private communities stay out of the directory except for their own people. */
+/** Banned people cannot find a community. Private spaces stay hidden from strangers. */
 export function isCommunityVisibleInDirectory(
   community: Pick<
     ManagedCommunity,
     "id" | "visibility" | "founderId" | "moderatorIds" | "invites"
-  >,
+  > &
+    Partial<Pick<ManagedCommunity, "bannedUserIds">>,
   viewerId: string | null,
   joinedIds: ReadonlySet<string>
 ) {
+  if (isCommunityBanned(community, viewerId)) {
+    return false;
+  }
+
   if (community.visibility !== "private") {
     return true;
   }
@@ -283,6 +323,18 @@ export function isCommunityVisibleInDirectory(
   );
 }
 
+export function getCommunitiesVisibleToViewer<
+  T extends Parameters<typeof isCommunityVisibleInDirectory>[0]
+>(
+  communities: readonly T[],
+  viewerId: string | null,
+  joinedIds: ReadonlySet<string>
+): T[] {
+  return communities.filter((community) =>
+    isCommunityVisibleInDirectory(community, viewerId, joinedIds)
+  );
+}
+
 export function getCommunityViewerRole(
   community: Pick<ManagedCommunity, "founderId" | "moderatorIds">,
   viewerId: string | null
@@ -296,6 +348,25 @@ export function getCommunityViewerRole(
   }
 
   return community.moderatorIds.includes(viewerId) ? "moderator" : "member";
+}
+
+export type CommunityTabId =
+  | "overview"
+  | "rules"
+  | "announcements"
+  | "settings"
+  | "audit";
+
+/**
+ * Admin tabs manage the community. Moderators get the combined Settings tab
+ * and the audit log. Members and visitors use the main page alone.
+ */
+export function getCommunityVisibleTabs(role: CommunityViewerRole): CommunityTabId[] {
+  if (role === "admin") {
+    return ["overview", "rules", "announcements", "settings", "audit"];
+  }
+
+  return role === "moderator" ? ["overview", "settings", "audit"] : [];
 }
 
 /**
@@ -352,44 +423,456 @@ export function adjustCommunityMemberCount(
   };
 }
 
-export function getCommunityInviteError(
-  community: Pick<ManagedCommunity, "founderId" | "moderatorIds" | "invites">,
-  email: string
+export function isCommunityBanned(
+  community: { bannedUserIds?: readonly string[] },
+  viewerId: string | null | undefined
 ) {
-  const normalizedEmail = normalizeEmail(email);
-  if (!isValidEmail(normalizedEmail)) {
-    return "Enter a valid email address.";
+  return Boolean(viewerId && community.bannedUserIds?.includes(viewerId));
+}
+
+export function isCommunityRemovedMember(
+  community: { bannedUserIds?: readonly string[]; kickedUserIds?: readonly string[] },
+  userId: string | null | undefined
+) {
+  return Boolean(
+    userId &&
+      (community.bannedUserIds?.includes(userId) || community.kickedUserIds?.includes(userId))
+  );
+}
+
+type KickCooldownCommunity = Pick<ManagedCommunity, "kickedUserIds"> &
+  Partial<Pick<ManagedCommunity, "kickedUntilByUserId">>;
+
+/** Time left before a kicked person can join again. Zero means they can join. */
+export function getCommunityKickCooldownRemainingMs(
+  community: KickCooldownCommunity,
+  userId: string | null | undefined,
+  now = Date.now()
+): number {
+  if (!userId || !community.kickedUserIds?.includes(userId)) {
+    return 0;
   }
 
-  const user = buildSession(normalizedEmail);
-  if (user.id === community.founderId || community.moderatorIds.includes(user.id)) {
+  const until = community.kickedUntilByUserId?.[userId];
+  const untilMs = until ? Date.parse(until) : NaN;
+  if (Number.isNaN(untilMs)) {
+    return 0;
+  }
+
+  return Math.max(0, untilMs - now);
+}
+
+export function isCommunityKickCooldownActive(
+  community: KickCooldownCommunity,
+  userId: string | null | undefined,
+  now = Date.now()
+) {
+  return getCommunityKickCooldownRemainingMs(community, userId, now) > 0;
+}
+
+export function formatCommunityKickRemainingTime(remainingMs: number) {
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+    return "0 hours";
+  }
+
+  if (remainingMs < 60 * 60 * 1000) {
+    return "less than an hour";
+  }
+
+  const hours = Math.ceil(remainingMs / (60 * 60 * 1000));
+  if (hours < 24) {
+    return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+  }
+
+  const days = Math.floor(hours / 24);
+  const extraHours = hours % 24;
+  const dayLabel = `${days} ${days === 1 ? "day" : "days"}`;
+  if (extraHours === 0) {
+    return dayLabel;
+  }
+
+  return `${dayLabel} ${extraHours} ${extraHours === 1 ? "hour" : "hours"}`;
+}
+
+export function getCommunityKickNotice(displayName: string, communityName: string) {
+  return `${displayName} was kicked from ${communityName}. They can rejoin in ${communityKickRejoinCooldownDays} days.`;
+}
+
+function resolveCommunityKickCooldownUntil(now?: string) {
+  const kickStartedAt = now ? Date.parse(now) : Date.now();
+  const base = Number.isNaN(kickStartedAt) ? Date.now() : kickStartedAt;
+  return new Date(base + communityKickRejoinCooldownMs).toISOString();
+}
+
+function withoutCommunityKickCooldown(
+  cooldowns: Record<string, string>,
+  userId: string
+) {
+  if (!(userId in cooldowns)) {
+    return cooldowns;
+  }
+
+  const next = { ...cooldowns };
+  delete next[userId];
+  return next;
+}
+
+/** Staff can manage members. Only the admin can manage other staff. */
+export function canModerateCommunityMember(
+  community: Pick<ManagedCommunity, "founderId" | "moderatorIds"> &
+    Partial<Pick<ManagedCommunity, "bannedStaffUserIds">>,
+  actorId: string | null | undefined,
+  targetId: string | null | undefined
+): boolean {
+  if (!actorId || !targetId || actorId === targetId || targetId === community.founderId) {
+    return false;
+  }
+
+  if (actorId === community.founderId) {
+    return true;
+  }
+
+  if (!community.moderatorIds.includes(actorId)) {
+    return false;
+  }
+
+  if (community.moderatorIds.includes(targetId)) {
+    return false;
+  }
+
+  // A moderator whom the admin banned loses the role, but stays above a
+  // moderator's reach so only the admin can unban them.
+  return !community.bannedStaffUserIds?.includes(targetId);
+}
+
+function removeCommunityMemberSlot(community: ManagedCommunity) {
+  return Math.max(community.founderId ? 1 : 0, community.members - 1);
+}
+
+type AuditEntryInput = {
+  action: CommunityAuditAction;
+  actorId: string;
+  targetUserId?: string;
+  postId?: string;
+  postPreview?: string;
+  reason?: string;
+  createdAt?: string;
+  id?: string;
+};
+
+function normalizeAuditLine(value: string | undefined, maxLength: number) {
+  return typeof value === "string"
+    ? value.replace(/\s+/g, " ").trim().slice(0, maxLength)
+    : "";
+}
+
+function appendCommunityAuditEntry(
+  community: ManagedCommunity,
+  input: AuditEntryInput
+): ManagedCommunity {
+  const actorId = input.actorId.trim();
+  if (!actorId) {
+    return community;
+  }
+
+  const entry: CommunityAuditEntry = {
+    id:
+      input.id?.trim() ||
+      `audit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    action: input.action,
+    actorId,
+    createdAt: input.createdAt ?? new Date().toISOString()
+  };
+  const targetUserId = input.targetUserId?.trim();
+  const postId = input.postId?.trim();
+  const postPreview = normalizeAuditLine(input.postPreview, maxCommunityPostPreviewLength);
+  const reason = normalizeAuditLine(input.reason, maxCommunityModerationReasonLength);
+
+  if (targetUserId) entry.targetUserId = targetUserId;
+  if (postId) entry.postId = postId;
+  if (postPreview) entry.postPreview = postPreview;
+  if (reason) entry.reason = reason;
+
+  return {
+    ...community,
+    auditLog: [entry, ...community.auditLog].slice(0, maxCommunityAuditEntries)
+  };
+}
+
+export function kickCommunityMember(
+  community: ManagedCommunity,
+  actorId: string,
+  targetId: string,
+  options: { reason?: string; now?: string } = {}
+): ManagedCommunity {
+  if (
+    !canModerateCommunityMember(community, actorId, targetId) ||
+    community.kickedUserIds.includes(targetId) ||
+    community.bannedUserIds.includes(targetId)
+  ) {
+    return community;
+  }
+
+  const kickedAt =
+    options.now && !Number.isNaN(Date.parse(options.now))
+      ? options.now
+      : new Date().toISOString();
+  const moderatorIds = community.moderatorIds.filter((id) => id !== targetId);
+  const updated: ManagedCommunity = {
+    ...community,
+    moderatorIds,
+    moderatorCount: moderatorIds.length,
+    invites: community.invites.filter((invite) => invite.userId !== targetId),
+    kickedUserIds: [...community.kickedUserIds, targetId],
+    kickedUntilByUserId: {
+      ...(community.kickedUntilByUserId ?? {}),
+      [targetId]: resolveCommunityKickCooldownUntil(kickedAt)
+    },
+    bannedStaffUserIds: community.bannedStaffUserIds.filter((id) => id !== targetId),
+    members: removeCommunityMemberSlot(community)
+  };
+
+  return appendCommunityAuditEntry(updated, {
+    action: "member-kicked",
+    actorId,
+    targetUserId: targetId,
+    reason: options.reason,
+    createdAt: kickedAt
+  });
+}
+
+export function banCommunityMember(
+  community: ManagedCommunity,
+  actorId: string,
+  targetId: string,
+  options: { reason?: string; now?: string } = {}
+): ManagedCommunity {
+  if (
+    !canModerateCommunityMember(community, actorId, targetId) ||
+    community.bannedUserIds.includes(targetId)
+  ) {
+    return community;
+  }
+
+  const wasKicked = community.kickedUserIds.includes(targetId);
+  const wasModerator = community.moderatorIds.includes(targetId);
+  const moderatorIds = community.moderatorIds.filter((id) => id !== targetId);
+  const remainingBannedStaff = community.bannedStaffUserIds.filter((id) => id !== targetId);
+  const updated: ManagedCommunity = {
+    ...community,
+    moderatorIds,
+    moderatorCount: moderatorIds.length,
+    invites: community.invites.filter((invite) => invite.userId !== targetId),
+    kickedUserIds: community.kickedUserIds.filter((id) => id !== targetId),
+    kickedUntilByUserId: withoutCommunityKickCooldown(
+      community.kickedUntilByUserId ?? {},
+      targetId
+    ),
+    bannedUserIds: [...community.bannedUserIds, targetId],
+    bannedStaffUserIds: wasModerator ? [...remainingBannedStaff, targetId] : remainingBannedStaff,
+    members: wasKicked ? community.members : removeCommunityMemberSlot(community)
+  };
+
+  return appendCommunityAuditEntry(updated, {
+    action: "member-banned",
+    actorId,
+    targetUserId: targetId,
+    reason: options.reason,
+    createdAt: options.now
+  });
+}
+
+export function unbanCommunityMember(
+  community: ManagedCommunity,
+  actorId: string,
+  targetId: string,
+  options: { now?: string } = {}
+): ManagedCommunity {
+  if (
+    !canModerateCommunityMember(community, actorId, targetId) ||
+    !community.bannedUserIds.includes(targetId)
+  ) {
+    return community;
+  }
+
+  const updated: ManagedCommunity = {
+    ...community,
+    bannedUserIds: community.bannedUserIds.filter((id) => id !== targetId),
+    bannedStaffUserIds: community.bannedStaffUserIds.filter((id) => id !== targetId)
+  };
+
+  return appendCommunityAuditEntry(updated, {
+    action: "member-unbanned",
+    actorId,
+    targetUserId: targetId,
+    createdAt: options.now
+  });
+}
+
+export type CommunityKickHistoryEntry = CommunityAuditEntry & {
+  action: "member-kicked";
+  targetUserId: string;
+};
+
+/** Kick history uses the saved audit entries. It returns only kicks, newest first. */
+export function getCommunityKickHistory(
+  community: Pick<ManagedCommunity, "auditLog">
+): CommunityKickHistoryEntry[] {
+  return community.auditLog
+    .filter(
+      (entry): entry is CommunityKickHistoryEntry =>
+        entry.action === "member-kicked" && Boolean(entry.targetUserId)
+    )
+    .sort((first, second) => Date.parse(second.createdAt) - Date.parse(first.createdAt));
+}
+
+/** Latest ban reason for a person who is still banned, if one was given. */
+export function getLatestBanReason(
+  community: Pick<ManagedCommunity, "bannedUserIds" | "auditLog">,
+  userId: string
+): string {
+  if (!community.bannedUserIds.includes(userId)) {
+    return "";
+  }
+
+  return (
+    community.auditLog.find(
+      (entry) => entry.action === "member-banned" && entry.targetUserId === userId
+    )?.reason ?? ""
+  );
+}
+
+/** Adds a deleted post to the audit log for the community's staff. */
+export function recordDeletedCommunityPost(
+  community: ManagedCommunity,
+  actorId: string,
+  post: { id: string; authorId: string; preview: string },
+  options: { now?: string } = {}
+): ManagedCommunity {
+  const postId = post.id.trim();
+  const authorId = post.authorId.trim();
+  if (!actorId || !postId || !authorId || isCommunityBanned(community, actorId)) {
+    return community;
+  }
+
+  const allowed =
+    actorId === authorId ||
+    actorId === community.founderId ||
+    (community.moderatorIds.includes(actorId) &&
+      authorId !== community.founderId &&
+      !community.moderatorIds.includes(authorId));
+  if (!allowed) {
+    return community;
+  }
+
+  const preview = normalizeAuditLine(post.preview, maxCommunityPostPreviewLength) || "Post";
+  return appendCommunityAuditEntry(community, {
+    action: "post-deleted",
+    actorId,
+    targetUserId: authorId,
+    postId,
+    postPreview: preview,
+    createdAt: options.now
+  });
+}
+
+export function clearKickedCommunityMember(
+  community: ManagedCommunity,
+  userId: string,
+  options: { now?: string } = {}
+): ManagedCommunity {
+  if (!community.kickedUserIds.includes(userId)) {
+    return community;
+  }
+
+  const nowMs = options.now ? Date.parse(options.now) : Date.now();
+  if (isCommunityKickCooldownActive(community, userId, Number.isNaN(nowMs) ? Date.now() : nowMs)) {
+    return community;
+  }
+
+  return {
+    ...community,
+    kickedUserIds: community.kickedUserIds.filter((id) => id !== userId),
+    kickedUntilByUserId: withoutCommunityKickCooldown(
+      community.kickedUntilByUserId ?? {},
+      userId
+    )
+  };
+}
+
+const communityUsernamePattern = /^[a-z0-9][a-z0-9_-]{1,28}[a-z0-9]$/;
+
+export function normalizeCommunityUsername(value: string) {
+  return value.trim().replace(/^@+/, "").toLowerCase();
+}
+
+export function isValidCommunityUsername(value: string) {
+  return communityUsernamePattern.test(normalizeCommunityUsername(value));
+}
+
+/** Finds the existing account that uses a username, ignoring case and a leading @. */
+export function resolveCommunityInviteUser(value: string): DemoPerson | null {
+  const username = normalizeCommunityUsername(value);
+  if (!communityUsernamePattern.test(username)) {
+    return null;
+  }
+
+  return (
+    demoPeople.find((entry) => entry.username.toLowerCase() === username) ?? null
+  );
+}
+
+export function getCommunityInviteError(
+  community: Pick<ManagedCommunity, "founderId" | "moderatorIds" | "invites"> &
+    Partial<Pick<ManagedCommunity, "bannedUserIds">>,
+  username: string
+) {
+  const normalizedUsername = normalizeCommunityUsername(username);
+  if (!normalizedUsername) {
+    return "Enter a username.";
+  }
+
+  if (!communityUsernamePattern.test(normalizedUsername)) {
+    return "Enter a valid username.";
+  }
+
+  const user = resolveCommunityInviteUser(normalizedUsername);
+  if (!user) {
+    return "No account found with that username.";
+  }
+
+  if (user.userId === community.founderId || community.moderatorIds.includes(user.userId)) {
     return "This person already helps run the community.";
   }
 
-  if (community.invites.some((invite) => invite.userId === user.id)) {
-    return "This person already has an invite.";
+  if (community.bannedUserIds?.includes(user.userId)) {
+    return "This person is banned from the community.";
   }
 
-  if (community.invites.length >= maxCommunityInvites) {
-    return `You can invite up to ${maxCommunityInvites} people.`;
+  const inviteUsername = user.username.toLowerCase();
+  if (
+    community.invites.some(
+      (invite) => invite.userId === user.userId || invite.username === inviteUsername
+    )
+  ) {
+    return "This person already has an invite.";
   }
 
   return null;
 }
 
 export function createCommunityInvite(
-  email: string,
+  username: string,
   now = new Date()
 ): CommunityInvite | null {
-  const normalizedEmail = normalizeEmail(email);
-  if (!isValidEmail(normalizedEmail)) {
+  const user = resolveCommunityInviteUser(username);
+  if (!user) {
     return null;
   }
 
-  const user = buildSession(normalizedEmail);
   return {
-    userId: user.id,
-    email: normalizedEmail,
+    userId: user.userId,
+    username: user.username.toLowerCase(),
     invitedAt: now.toISOString()
   };
 }
@@ -566,6 +1049,75 @@ function parseModeratorIds(value: unknown, founderId: string) {
   return moderatorIds;
 }
 
+function parseKickedUntilByUserId(value: unknown, kickedUserIds: readonly string[]) {
+  const result: Record<string, string> = {};
+  if (!isRecord(value)) {
+    return result;
+  }
+
+  const allowed = new Set(kickedUserIds);
+  for (const [userId, rawUntil] of Object.entries(value)) {
+    if (
+      userId === "__proto__" ||
+      userId === "constructor" ||
+      userId === "prototype"
+    ) {
+      continue;
+    }
+
+    const id = readText(userId, 120);
+    const until = readTimestamp(rawUntil);
+    if (!id || id !== userId || !allowed.has(id) || !until) {
+      continue;
+    }
+
+    result[id] = until;
+  }
+
+  return result;
+}
+
+function parseModerationUserIds(value: unknown, excluded: ReadonlySet<string>) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const userIds: string[] = [];
+  const seen = new Set<string>();
+
+  for (const entry of value) {
+    const userId = readText(entry, 120);
+    if (!userId || excluded.has(userId) || seen.has(userId)) {
+      continue;
+    }
+
+    seen.add(userId);
+    userIds.push(userId);
+
+    if (userIds.length >= 500) {
+      break;
+    }
+  }
+
+  return userIds;
+}
+
+function readInviteUsername(entry: Record<string, unknown>) {
+  const username = readText(entry.username, 40);
+  if (username) {
+    return username;
+  }
+
+  // Older saved invites used an email address. Turn the account already
+  // derived from that email into its username so existing invites keep working.
+  const email = normalizeEmail(readText(entry.email, 254));
+  if (!isValidEmail(email)) {
+    return "";
+  }
+
+  return buildSession(email).username;
+}
+
 function parseInvites(
   value: unknown,
   founderId: string,
@@ -584,29 +1136,89 @@ function parseInvites(
       continue;
     }
 
-    const email = normalizeEmail(readText(entry.email, 254));
+    const username = readInviteUsername(entry);
     const invitedAt = readTimestamp(entry.invitedAt);
-    if (!isValidEmail(email) || !invitedAt) {
+    if (!username || !invitedAt) {
       continue;
     }
 
-    const user = buildSession(email);
-    if (excluded.has(user.id) || seen.has(user.id)) {
+    const user = resolveCommunityInviteUser(username);
+    if (!user || excluded.has(user.userId) || seen.has(user.userId)) {
       continue;
     }
 
-    seen.add(user.id);
-    invites.push({ userId: user.id, email, invitedAt });
-
-    if (invites.length >= maxCommunityInvites) {
-      break;
-    }
+    seen.add(user.userId);
+    invites.push({
+      userId: user.userId,
+      username: user.username.toLowerCase(),
+      invitedAt
+    });
   }
 
   return invites;
 }
 
-function parseManagedCommunity(value: unknown): ManagedCommunity | null {
+const communityAuditActions: ReadonlySet<string> = new Set([
+  "post-deleted",
+  "member-kicked",
+  "member-banned",
+  "member-unbanned"
+]);
+
+function parseAuditLog(value: unknown): CommunityAuditEntry[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const entries: CommunityAuditEntry[] = [];
+  const seen = new Set<string>();
+
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.action !== "string") {
+      continue;
+    }
+
+    const action = item.action;
+    const id = readText(item.id, 120);
+    const actorId = readText(item.actorId, 120);
+    const createdAt = readTimestamp(item.createdAt);
+    if (
+      !communityAuditActions.has(action) ||
+      !id ||
+      seen.has(id) ||
+      !actorId ||
+      !createdAt
+    ) {
+      continue;
+    }
+
+    seen.add(id);
+    const entry: CommunityAuditEntry = {
+      id,
+      action: action as CommunityAuditAction,
+      actorId,
+      createdAt
+    };
+    const targetUserId = readText(item.targetUserId, 120);
+    const postId = readText(item.postId, 120);
+    const postPreview = readText(item.postPreview, maxCommunityPostPreviewLength);
+    const reason = readText(item.reason, maxCommunityModerationReasonLength);
+
+    if (targetUserId) entry.targetUserId = targetUserId;
+    if (postId) entry.postId = postId;
+    if (postPreview) entry.postPreview = postPreview;
+    if (reason) entry.reason = reason;
+    entries.push(entry);
+
+    if (entries.length >= maxCommunityAuditEntries) {
+      break;
+    }
+  }
+
+  return entries;
+}
+
+function parseManagedCommunity(value: unknown, now: number): ManagedCommunity | null {
   if (!isRecord(value)) {
     return null;
   }
@@ -634,10 +1246,39 @@ function parseManagedCommunity(value: unknown): ManagedCommunity | null {
   }
 
   const moderatorIds = parseModeratorIds(value.moderatorIds, founderId);
+  const staffIds = new Set([founderId, ...moderatorIds]);
   const postingPolicy =
     value.postingPolicy === "members" || value.postingPolicy === "verified"
       ? value.postingPolicy
       : "open";
+  const bannedUserIds = parseModerationUserIds(value.bannedUserIds, staffIds);
+  const bannedStaffUserIds = parseModerationUserIds(value.bannedStaffUserIds, staffIds).filter(
+    (userId) => bannedUserIds.includes(userId)
+  );
+  const kickedUserIds = parseModerationUserIds(value.kickedUserIds, staffIds);
+  const auditLog = parseAuditLog(value.auditLog);
+  const kickedUntilByUserId = parseKickedUntilByUserId(
+    value.kickedUntilByUserId,
+    kickedUserIds
+  );
+  // Older saved kicks have no cooldown timestamp. Use their latest kick log,
+  // so a recent kick still keeps its seven-day block.
+  for (const userId of kickedUserIds) {
+    if (kickedUntilByUserId[userId]) {
+      continue;
+    }
+    const latestKick = auditLog.find(
+      (entry) => entry.action === "member-kicked" && entry.targetUserId === userId
+    );
+    const kickedAt = latestKick ? Date.parse(latestKick.createdAt) : NaN;
+    const base = Number.isNaN(kickedAt) ? now : kickedAt;
+    kickedUntilByUserId[userId] = new Date(
+      base + communityKickRejoinCooldownMs
+    ).toISOString();
+  }
+  const invites = parseInvites(value.invites, founderId, moderatorIds).filter(
+    (invite) => !bannedUserIds.includes(invite.userId)
+  );
 
   return {
     id,
@@ -654,18 +1295,27 @@ function parseManagedCommunity(value: unknown): ManagedCommunity | null {
     rules: parseRules(value.rules),
     announcements: parseAnnouncements(value.announcements),
     moderatorIds,
-    invites: parseInvites(value.invites, founderId, moderatorIds),
-    postingPolicy
+    invites,
+    postingPolicy,
+    bannedUserIds,
+    bannedStaffUserIds,
+    kickedUserIds,
+    kickedUntilByUserId,
+    auditLog
   };
 }
 
 /** Reads saved communities and drops anything malformed, so storage never
  *  crashes the directory or a community page. */
-export function parseCommunityStore(raw: string | null): ManagedCommunity[] {
+export function parseCommunityStore(
+  raw: string | null,
+  options: { now?: number } = {}
+): ManagedCommunity[] {
   if (!raw) {
     return [];
   }
 
+  const now = options.now ?? Date.now();
   try {
     const parsed: unknown = JSON.parse(raw);
     const list = Array.isArray(parsed)
@@ -678,7 +1328,7 @@ export function parseCommunityStore(raw: string | null): ManagedCommunity[] {
     const slugs = new Set<string>();
 
     for (const entry of list) {
-      const community = parseManagedCommunity(entry);
+      const community = parseManagedCommunity(entry, now);
       if (!community || slugs.has(community.slug)) {
         continue;
       }

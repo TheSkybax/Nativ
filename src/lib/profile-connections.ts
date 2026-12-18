@@ -1,11 +1,9 @@
 import { demoPeople, type DemoPerson } from "./demo-people";
-
-export type ConnectionProfile = {
-  id: string;
-  followers: number;
-  verifiedFollowers?: number;
-  following: number;
-};
+import {
+  getEffectiveFollowingIds,
+  getFollowerIds,
+  type DemoFollowState
+} from "./follow-graph";
 
 export type ProfileConnections = {
   followers: DemoPerson[];
@@ -13,67 +11,95 @@ export type ProfileConnections = {
   following: DemoPerson[];
 };
 
-function hashText(text: string) {
-  let hash = 0;
-  for (let index = 0; index < text.length; index += 1) {
-    hash = (hash * 31 + text.charCodeAt(index)) >>> 0;
-  }
-  return hash;
+export type ConnectionViewer = {
+  id: string;
+  displayName: string;
+  username: string;
+  avatar: string;
+  verified?: boolean;
+  verificationType?: DemoPerson["verificationType"];
+};
+
+export type ProfileConnectionOptions = {
+  targetId: string;
+  /** Session profiles, so invited people resolve in lists and links. */
+  extraPeople?: readonly DemoPerson[];
+} & (
+  | { viewer?: null | undefined; followedUserIds?: undefined }
+  | { viewer: ConnectionViewer; followedUserIds: ReadonlySet<string> }
+);
+
+/** Copies the profile identity fields used in connection rows and lists. */
+export function toConnectionViewer(
+  account: ConnectionViewer,
+  overrides: { displayName?: string } = {}
+): ConnectionViewer {
+  return {
+    id: account.id,
+    displayName: overrides.displayName ?? account.displayName,
+    username: account.username,
+    avatar: account.avatar,
+    verified: account.verified,
+    verificationType: account.verificationType
+  };
 }
 
-function rotate<T>(items: readonly T[], offset: number) {
-  if (items.length === 0) {
-    return [];
-  }
-
-  const start = ((offset % items.length) + items.length) % items.length;
-  return [...items.slice(start), ...items.slice(0, start)];
+export function toConnectionPerson(person: ConnectionViewer): DemoPerson {
+  return {
+    userId: person.id,
+    displayName: person.displayName,
+    username: person.username,
+    avatar: person.avatar,
+    verified: person.verified,
+    verificationType: person.verificationType,
+    hasProfile: true
+  };
 }
 
 /**
- * Demo connection lists are samples from the known demo people. Counts are
- * capped at the profile totals; seeded demo profiles stay at the top, and
- * every row links to a profile.
+ * Follower and following lists come straight from the live demo follow graph,
+ * so each count always equals the number of rows in its dialog. A new account
+ * starts with no connections until it follows someone or is followed.
  */
-export function getProfileConnections(profile: ConnectionProfile): ProfileConnections {
-  const candidates = demoPeople.filter((person) => person.userId !== profile.id);
-  const hash = hashText(profile.id);
-  const profilePeople = candidates.filter((person) => person.hasProfile);
-  const community = candidates.filter((person) => !person.hasProfile);
-  const verifiedCommunity = community.filter((person) => person.verified);
-  const unverifiedCommunity = community.filter((person) => !person.verified);
-  // Keep the seeded demo profiles at the top of both lists. The following
-  // list rotates only the community names; the follower sample puts known
-  // verified people before unverified people.
-  const following = [...profilePeople, ...rotate(community, 3 + (hash % 11))];
-  const followerLimit = Math.max(0, Math.floor(profile.followers));
-  const followingLimit = Math.max(0, Math.floor(profile.following));
-  const verifiedFollowerLimit = Math.max(
-    0,
-    Math.floor(profile.verifiedFollowers ?? 0)
-  );
-  const hasFollowers = followerLimit > 0;
-  const hasVerifiedFollowers = hasFollowers && verifiedFollowerLimit > 0;
-  // A zero verified count means the demo follower sample must not contain
-  // verified people, or the count and the seals would contradict each other.
-  // Keep known verified people before unverified people so the verified list
-  // stays a subset of the total follower sample.
-  const followerPool = hasVerifiedFollowers
-    ? [...profilePeople, ...verifiedCommunity, ...unverifiedCommunity]
-    : [
-        ...profilePeople.filter((person) => !person.verified),
-        ...unverifiedCommunity
-      ];
-  const followers = hasFollowers ? followerPool.slice(0, followerLimit) : [];
-  const verifiedFollowers = hasVerifiedFollowers
-    ? followers
-        .filter((person) => person.verified)
-        .slice(0, verifiedFollowerLimit)
-    : [];
+export function getProfileConnections(
+  options: ProfileConnectionOptions
+): ProfileConnections {
+  const { targetId, extraPeople = [] } = options;
+  const viewer = options.viewer ?? null;
+  const state: DemoFollowState | null = options.viewer
+    ? {
+        viewerId: options.viewer.id,
+        followedUserIds: [...options.followedUserIds]
+      }
+    : null;
 
-  return {
-    followers,
-    verifiedFollowers,
-    following: followingLimit > 0 ? following.slice(0, followingLimit) : []
-  };
+  // Session profiles carry the newest names for invited people; the viewer's
+  // own live profile always wins so a saved name edit appears in lists.
+  const peopleById = new Map<string, DemoPerson>();
+  for (const person of extraPeople) {
+    peopleById.set(person.userId, person);
+  }
+  for (const person of demoPeople) {
+    if (!peopleById.has(person.userId)) {
+      peopleById.set(person.userId, person);
+    }
+  }
+  if (viewer) {
+    peopleById.set(viewer.id, toConnectionPerson(viewer));
+  }
+
+  const resolvePeople = (userIds: readonly string[], excludeId: string) =>
+    userIds.flatMap((userId) => {
+      const person = peopleById.get(userId);
+      return person && userId !== excludeId ? [person] : [];
+    });
+
+  const following = resolvePeople(
+    getEffectiveFollowingIds(targetId, state),
+    targetId
+  );
+  const followers = resolvePeople(getFollowerIds(targetId, state), targetId);
+  const verifiedFollowers = followers.filter((person) => person.verified);
+
+  return { followers, verifiedFollowers, following };
 }

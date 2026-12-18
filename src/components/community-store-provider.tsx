@@ -8,9 +8,12 @@ import {
   COMMUNITY_STORE_STORAGE_KEY,
   adjustCommunityMemberCount,
   applyCommunitySettings,
+  banCommunityMember,
+  clearKickedCommunityMember,
   createCommunityInvite,
   createDemoManagedCommunities,
   getCommunityInviteError,
+  kickCommunityMember,
   maxCommunityAnnouncementLength,
   maxCommunityAnnouncements,
   maxCommunityModerators,
@@ -19,7 +22,9 @@ import {
   mergeCommunitySeeds,
   parseCommunityStore,
   planCommunityCreation,
+  recordDeletedCommunityPost,
   serializeCommunityStore,
+  unbanCommunityMember,
   type CommunityAnnouncement,
   type CommunityPostingPolicy,
   type ManagedCommunity
@@ -47,9 +52,18 @@ type CommunityStoreContextValue = {
   removeAnnouncement: (slug: string, announcementId: string) => void;
   addModerator: (slug: string, userId: string) => void;
   removeModerator: (slug: string, userId: string) => void;
-  inviteMember: (slug: string, email: string) => void;
+  inviteMember: (slug: string, username: string) => void;
   removeInvite: (slug: string, userId: string) => void;
   adjustMemberCount: (slug: string, delta: number) => void;
+  kickMember: (slug: string, actorId: string, userId: string, reason?: string) => void;
+  banMember: (slug: string, actorId: string, userId: string, reason?: string) => void;
+  unbanMember: (slug: string, actorId: string, userId: string) => void;
+  reinstateMember: (slug: string, userId: string) => void;
+  logDeletedPost: (
+    slug: string,
+    actorId: string,
+    post: { id: string; authorId: string; preview: string }
+  ) => void;
   updateSettings: (slug: string, settings: CommunitySettingsInput) => void;
 };
 
@@ -84,9 +98,17 @@ export function CommunityStoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     function loadCommunities() {
       try {
-        setStoredCommunities(
-          parseCommunityStore(window.localStorage.getItem(COMMUNITY_STORE_STORAGE_KEY))
-        );
+        const raw = window.localStorage.getItem(COMMUNITY_STORE_STORAGE_KEY);
+        const parsed = parseCommunityStore(raw);
+        setStoredCommunities(parsed);
+        // Save migrated data (for example, a cooldown added to an older kick)
+        // so its timestamp does not move forward on the next page load.
+        if (raw !== null && parsed.length > 0) {
+          const serialized = serializeCommunityStore(parsed);
+          if (serialized !== raw) {
+            window.localStorage.setItem(COMMUNITY_STORE_STORAGE_KEY, serialized);
+          }
+        }
       } catch {
         setStoredCommunities([]);
       }
@@ -256,14 +278,14 @@ export function CommunityStoreProvider({ children }: { children: ReactNode }) {
   );
 
   const inviteMember = useCallback(
-    (slug: string, email: string) => {
-      const invite = createCommunityInvite(email);
+    (slug: string, username: string) => {
+      const invite = createCommunityInvite(username);
       if (!invite) {
         return;
       }
 
       updateCommunity(slug, (community) => {
-        if (getCommunityInviteError(community, invite.email)) {
+        if (getCommunityInviteError(community, invite.username)) {
           return community;
         }
 
@@ -290,6 +312,51 @@ export function CommunityStoreProvider({ children }: { children: ReactNode }) {
     [updateCommunity]
   );
 
+  const kickMember = useCallback(
+    (slug: string, actorId: string, userId: string, reason?: string) => {
+      updateCommunity(slug, (community) =>
+        kickCommunityMember(community, actorId, userId, { reason })
+      );
+    },
+    [updateCommunity]
+  );
+
+  const banMember = useCallback(
+    (slug: string, actorId: string, userId: string, reason?: string) => {
+      updateCommunity(slug, (community) =>
+        banCommunityMember(community, actorId, userId, { reason })
+      );
+    },
+    [updateCommunity]
+  );
+
+  const unbanMember = useCallback(
+    (slug: string, actorId: string, userId: string) => {
+      updateCommunity(slug, (community) => unbanCommunityMember(community, actorId, userId));
+    },
+    [updateCommunity]
+  );
+
+  const reinstateMember = useCallback(
+    (slug: string, userId: string) => {
+      updateCommunity(slug, (community) => clearKickedCommunityMember(community, userId));
+    },
+    [updateCommunity]
+  );
+
+  const logDeletedPost = useCallback(
+    (
+      slug: string,
+      actorId: string,
+      post: { id: string; authorId: string; preview: string }
+    ) => {
+      updateCommunity(slug, (community) =>
+        recordDeletedCommunityPost(community, actorId, post)
+      );
+    },
+    [updateCommunity]
+  );
+
   const updateSettings = useCallback(
     (slug: string, settings: CommunitySettingsInput) => {
       updateCommunity(slug, (community) => applyCommunitySettings(community, settings));
@@ -311,6 +378,11 @@ export function CommunityStoreProvider({ children }: { children: ReactNode }) {
       inviteMember,
       removeInvite,
       adjustMemberCount,
+      kickMember,
+      banMember,
+      unbanMember,
+      reinstateMember,
+      logDeletedPost,
       updateSettings
     }),
     [
@@ -318,14 +390,19 @@ export function CommunityStoreProvider({ children }: { children: ReactNode }) {
       addModerator,
       addRule,
       adjustMemberCount,
+      banMember,
       communities,
       createCommunity,
       inviteMember,
+      kickMember,
+      logDeletedPost,
       ready,
+      reinstateMember,
       removeAnnouncement,
       removeInvite,
       removeModerator,
       removeRule,
+      unbanMember,
       updateSettings
     ]
   );

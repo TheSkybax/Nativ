@@ -15,7 +15,6 @@ export default function HomePage() {
         : post.id === "post-3"
           ? "long-form" as const
           : "text" as const,
-    communityId: post.id === "post-3" ? "comm-3" : undefined,
     author: demoUsers.find((user) => user.id === post.authorId) ?? post.author
   }));
 

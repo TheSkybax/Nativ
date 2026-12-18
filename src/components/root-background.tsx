@@ -182,10 +182,9 @@ const SURFACE_SELECTOR = [
   ".profile-panel",
   ".community-create-panel",
   ".wide-panel",
-  // The community hero and admin strip are boxes the roots cross before
-  // the tab panels; their borders get the same little grips.
+  // The community hero is a box the roots cross before the tab panels;
+  // its border gets the same little grips.
   ".community-space-hero",
-  ".community-admin-banner",
   // The fade-in panel behind a page title is gripped only while it is
   // visible, so light mode and headings without a backdrop stay clean.
   ".root-backdrop-target.has-root-backdrop"

@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { formatCommunityKickRemainingTime } from "@/lib/community-admin";
 import { getCommunityJoinGate } from "@/lib/community-membership";
+import { useCommunityKickCooldown } from "./use-community-kick-cooldown";
 import { useAuth } from "./auth-provider";
 import { useCommunityMembership } from "./community-membership-provider";
 import { useCommunityStore } from "./community-store-provider";
@@ -17,11 +19,14 @@ export function CommunityJoinButton({
     founderId: string;
     moderatorIds: string[];
     invites: Array<{ userId: string }>;
+    bannedUserIds: string[];
+    kickedUserIds: string[];
+    kickedUntilByUserId: Record<string, string>;
   };
 }) {
   const { user } = useAuth();
   const { joinedIds, join, leave } = useCommunityMembership();
-  const { adjustMemberCount } = useCommunityStore();
+  const { adjustMemberCount, reinstateMember } = useCommunityStore();
   const actionClass = "primary-action";
   const isStaff = Boolean(
     user &&
@@ -32,8 +37,11 @@ export function CommunityJoinButton({
   );
   const isMember = joinedIds.has(community.id);
   const joined = isMember || isStaff;
+  const banned = Boolean(user && community.bannedUserIds.includes(user.id));
+  const kickCooldownRemainingMs = useCommunityKickCooldown(community, user?.id ?? null);
+  const kicked = kickCooldownRemainingMs > 0;
   const gate = getCommunityJoinGate(
-    { ...community, invited, isStaff, joined },
+    { ...community, invited, isStaff, joined, banned, kicked },
     user
   );
 
@@ -42,6 +50,27 @@ export function CommunityJoinButton({
       <Link className={`${actionClass} community-join-link`} href="/login">
         Sign in to join
       </Link>
+    );
+  }
+
+  if (gate === "banned") {
+    return (
+      <div className="community-join-locked">
+        <button className={actionClass} type="button" disabled>Banned</button>
+        <small>You cannot join or take part in this community.</small>
+      </div>
+    );
+  }
+
+  if (gate === "kicked") {
+    return (
+      <div className="community-join-locked">
+        <button className={actionClass} type="button" disabled>Kicked</button>
+        <small>
+          You were kicked from this community. You can join again in{" "}
+          {formatCommunityKickRemainingTime(kickCooldownRemainingMs)}.
+        </small>
+      </div>
     );
   }
 
@@ -85,7 +114,11 @@ export function CommunityJoinButton({
           return;
         }
 
+        if (!user) {
+          return;
+        }
         join(community.id);
+        reinstateMember(community.slug, user.id);
         adjustMemberCount(community.slug, 1);
       }}
     >

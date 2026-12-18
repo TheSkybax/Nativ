@@ -191,4 +191,122 @@ describe("discovery trending ranking", () => {
 
     expect(discovery.map((post) => post.id)).toEqual(["popular-post", "viewer-repost"]);
   });
+
+  it("keeps community posts and their reposts out of discovery", () => {
+    const posts = [
+      {
+        id: "community-post",
+        authorId: "viewer-1",
+        visibility: "everyone",
+        communityId: "comm-1",
+        createdAt: "2026-08-20T09:00:00Z",
+        isAd: false,
+        text: "Community only."
+      },
+      {
+        id: "community-repost",
+        authorId: "viewer-1",
+        visibility: "everyone",
+        createdAt: "2026-08-21T09:00:00Z",
+        isAd: false,
+        text: "Repost of a community post.",
+        originalPost: {
+          id: "community-original",
+          authorId: "user-2",
+          visibility: "everyone",
+          communityId: "comm-3",
+          createdAt: "2026-08-19T09:00:00Z",
+          text: "From a community."
+        }
+      },
+      {
+        id: "public-post",
+        authorId: "user-2",
+        visibility: "everyone",
+        createdAt: "2026-08-18T09:00:00Z",
+        isAd: false,
+        text: "Public post."
+      }
+    ] as const;
+
+    const discovery = buildDiscoveryFeed(
+      posts,
+      { id: "viewer-1", verified: true },
+      {
+        followed: new Set(["user-2"]),
+        limit: 10,
+        allowedOwnPostIds: new Set(["community-post", "community-repost"])
+      }
+    );
+
+    expect(discovery.map((post) => post.id)).toEqual(["public-post"]);
+  });
+
+  it("applies every audience rule to the viewer's own posts", () => {
+    const posts = [
+      {
+        id: "own-followers",
+        authorId: "viewer-1",
+        visibility: "followers",
+        createdAt: "2026-08-20T09:00:00Z",
+        isAd: false,
+        text: "For my followers."
+      },
+      {
+        id: "own-verified",
+        authorId: "viewer-1",
+        visibility: "verified-only",
+        createdAt: "2026-08-21T09:00:00Z",
+        isAd: false,
+        text: "For verified accounts."
+      },
+      {
+        id: "own-private",
+        authorId: "viewer-1",
+        visibility: "private",
+        createdAt: "2026-08-22T09:00:00Z",
+        isAd: false,
+        text: "Only me."
+      },
+      {
+        id: "followed-verified-followers",
+        authorId: "user-2",
+        visibility: "verified-followers",
+        createdAt: "2026-08-19T09:00:00Z",
+        isAd: false,
+        text: "For verified followers."
+      },
+      {
+        id: "unfollowed-followers",
+        authorId: "user-3",
+        visibility: "followers",
+        createdAt: "2026-08-18T09:00:00Z",
+        isAd: false,
+        text: "For followers of user-3."
+      }
+    ] as const;
+    const options = {
+      followed: new Set(["user-2"]),
+      limit: 10,
+      allowedOwnPostIds: new Set(["own-followers", "own-verified", "own-private"])
+    };
+
+    const verified = buildDiscoveryFeed(
+      posts,
+      { id: "viewer-1", verified: true },
+      options
+    );
+    expect(verified.map((post) => post.id)).toEqual([
+      "own-verified",
+      "own-followers",
+      "followed-verified-followers"
+    ]);
+
+    const unverified = buildDiscoveryFeed(
+      posts,
+      { id: "viewer-1", verified: false },
+      options
+    );
+    expect(unverified.map((post) => post.id)).toEqual(["own-followers"]);
+  });
 });

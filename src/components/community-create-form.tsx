@@ -17,7 +17,11 @@ import {
   type CommunityDraftErrors,
   type SimilarCommunityMatch
 } from "@/lib/community-creation";
-import { communityAdminCapabilities } from "@/lib/community-admin";
+import {
+  communityAdminCapabilities,
+  getCommunitiesVisibleToViewer,
+  isCommunityBanned
+} from "@/lib/community-admin";
 import { useAuth } from "./auth-provider";
 import { useCommunityMembership } from "./community-membership-provider";
 import { useCommunityStore } from "./community-store-provider";
@@ -35,7 +39,7 @@ export function CommunityCreateForm() {
   const router = useRouter();
   const { user } = useAuth();
   const { communities, ready, createCommunity } = useCommunityStore();
-  const { join } = useCommunityMembership();
+  const { join, joinedIds } = useCommunityMembership();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [tagsInput, setTagsInput] = useState("");
@@ -91,6 +95,12 @@ export function CommunityCreateForm() {
     if (!nextErrors.name) {
       const exactMatch = findExactCommunityMatch(draft.name, communities);
       if (exactMatch) {
+        // Do not reveal the name or link of a community this person is banned from.
+        const exactCommunity = communities.find((community) => community.id === exactMatch.id);
+        if (exactCommunity && isCommunityBanned(exactCommunity, user.id)) {
+          setNotice("That community name is not available. Choose another name.");
+          return;
+        }
         setNotice(`“${exactMatch.name}” already exists. Opening it now.`);
         router.replace(getCommunityHref(exactMatch.slug));
         return;
@@ -102,7 +112,12 @@ export function CommunityCreateForm() {
     }
 
     setNotice("");
-    const similar = findSimilarCommunities(draft, communities);
+    const visibleCommunities = getCommunitiesVisibleToViewer(
+      communities,
+      user.id,
+      joinedIds
+    );
+    const similar = findSimilarCommunities(draft, visibleCommunities);
     if (similar.length) {
       setPendingDraft(draft);
       setMatches(similar);

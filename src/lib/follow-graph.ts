@@ -1,21 +1,26 @@
-import { getFollowedUserIdsForViewer } from "./demo-data";
+import {
+  getKnownFollowUserIds,
+  getSeededFollowingIds
+} from "./demo-follow-seeds";
 
 /**
- * The demo follow graph for one signed-in viewer. Seeded from the fixture
- * graph on sign-in; toggles live only for that session, so signing out drops
- * them and the next session starts clean.
+ * The demo follow graph for one signed-in viewer. Every known demo account
+ * has seeded follows; new email accounts start empty. Toggles live only for
+ * that session, so signing out drops them and the next session starts clean.
  */
 export type DemoFollowState = {
   viewerId: string | null;
   followedUserIds: string[];
 };
 
+export { getSeededFollowingIds };
+
 export function createDemoFollowState(
   viewerId: string | null | undefined
 ): DemoFollowState {
   return {
     viewerId: viewerId ?? null,
-    followedUserIds: [...getFollowedUserIdsForViewer(viewerId)]
+    followedUserIds: [...getSeededFollowingIds(viewerId)]
   };
 }
 
@@ -91,22 +96,56 @@ export function toggleDemoFollow(
 }
 
 /**
- * Counts shown in the UI are hand-written demo totals. Only changes made in
- * this session adjust them: a seeded follow is already part of the base total,
- * a new follow adds one, and unfollowing a seeded account removes one.
+ * Who an account follows right now. The signed-in viewer uses their live
+ * follow state; every other account uses its seeded follows.
  */
-export function countFollowing(baseCount: number, state: DemoFollowState) {
-  const seededCount = getFollowedUserIdsForViewer(state.viewerId).size;
-  return Math.max(0, baseCount + state.followedUserIds.length - seededCount);
+export function getEffectiveFollowingIds(
+  userId: string | null | undefined,
+  state: DemoFollowState | null
+): readonly string[] {
+  if (!userId) {
+    return [];
+  }
+
+  if (state?.viewerId === userId) {
+    return state.followedUserIds;
+  }
+
+  return getSeededFollowingIds(userId);
 }
 
-export function countFollowers(
-  baseCount: number,
+/**
+ * Every known account that follows the target right now. The viewer's follow
+ * is listed first so a follow or unfollow is easy to see in the list.
+ */
+export function getFollowerIds(
   targetId: string,
-  state: DemoFollowState
-) {
-  const seeded = getFollowedUserIdsForViewer(state.viewerId);
-  const wasFollowing = seeded.has(targetId) ? 1 : 0;
-  const isFollowing = state.followedUserIds.includes(targetId) ? 1 : 0;
-  return Math.max(0, baseCount + isFollowing - wasFollowing);
+  state: DemoFollowState | null
+): string[] {
+  if (!targetId) {
+    return [];
+  }
+
+  const followerIds: string[] = [];
+  const addFollower = (userId: string) => {
+    if (userId !== targetId && !followerIds.includes(userId)) {
+      followerIds.push(userId);
+    }
+  };
+
+  if (state?.viewerId && state.followedUserIds.includes(targetId)) {
+    addFollower(state.viewerId);
+  }
+
+  for (const userId of getKnownFollowUserIds()) {
+    if (userId === state?.viewerId) {
+      continue;
+    }
+
+    if (getSeededFollowingIds(userId).includes(targetId)) {
+      addFollower(userId);
+    }
+  }
+
+  return followerIds;
 }

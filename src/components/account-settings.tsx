@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { useFollow } from "@/components/follow-provider";
 import { SignInPrompt } from "@/components/sign-in-prompt";
 import { VerifiedSeal } from "@/components/verified-seal";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
@@ -12,7 +13,6 @@ import {
   getAccountNameMode,
   getLastNameInitial,
   getPublicDisplayName,
-  hasLargeFollowing,
   isValidFullLastName,
   normalizeAccountNameSettings,
   resolveAccountNameSettings,
@@ -21,7 +21,10 @@ import {
   type AccountNameErrors,
   type LastNameStyle
 } from "@/lib/account-settings";
-import { demoProfiles } from "@/lib/demo-profiles";
+import {
+  getProfileConnections,
+  toConnectionViewer
+} from "@/lib/profile-connections";
 import { getVerificationBadgeTitle } from "@/lib/verification";
 
 const subscribeToNothing = () => () => {};
@@ -57,6 +60,7 @@ export function AccountSettingsSession() {
 
 function AccountSettings() {
   const { user } = useAuth();
+  const { followedUserIds } = useFollow();
   const { accountNameSettings, saveAccountNameSettings } = useProfileAppearance();
   const [draft, setDraft] = useState<AccountNameSettings | null>(accountNameSettings);
   const [attempted, setAttempted] = useState(false);
@@ -81,9 +85,11 @@ function AccountSettings() {
   const canShowFullLastName =
     currentDraft.mode === "person" && isValidFullLastName(currentDraft.lastName);
   const sealVariant = currentUser.verificationType ?? "standard";
-  const followerCount = demoProfiles.find(
-    (profile) => profile.account.id === currentUser.id
-  )?.account.followers;
+  const followerCount = getProfileConnections({
+    targetId: currentUser.id,
+    viewer: toConnectionViewer(currentUser),
+    followedUserIds
+  }).followers.length;
 
   function updateDraft(next: AccountNameSettings) {
     setDraft(next);
@@ -230,12 +236,9 @@ function AccountSettings() {
                     Creators have a large following and have earned the right
                     to keep a pseudonym.
                   </p>
-                  {typeof followerCount === "number" ? (
-                    <p className="account-settings-followers">
-                      {followerCount.toLocaleString("en-US")} followers
-                      {hasLargeFollowing(followerCount) ? " · Large following" : ""}
-                    </p>
-                  ) : null}
+                  <p className="account-settings-followers">
+                    {followerCount.toLocaleString("en-US")} followers
+                  </p>
                 </div>
               </div>
 

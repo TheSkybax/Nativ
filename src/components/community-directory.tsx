@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import {
+  getCommunitiesVisibleToViewer,
   getCommunityVisibilityLabel,
-  isCommunityVisibleInDirectory,
   type ManagedCommunity
 } from "@/lib/community-admin";
 import {
@@ -85,21 +85,22 @@ function getSearchStatus(hasFilters: boolean, count: number) {
 }
 
 export function CommunityDirectory() {
-  const { communities } = useCommunityStore();
+  const { communities, ready: communitiesReady } = useCommunityStore();
   const { joinedIds } = useCommunityMembership();
-  const { user } = useAuth();
+  const { user, ready: authReady } = useAuth();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLDivElement | null>(null);
   useRootBackdrop(headingRef);
   const [query, setQuery] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const normalizedQuery = normalizeCommunitySearchQuery(query);
+  const viewerReady = authReady && communitiesReady;
   const visibleCommunities = useMemo(
     () =>
-      communities.filter((community) =>
-        isCommunityVisibleInDirectory(community, user?.id ?? null, joinedIds)
-      ),
-    [communities, joinedIds, user?.id]
+      viewerReady
+        ? getCommunitiesVisibleToViewer(communities, user?.id ?? null, joinedIds)
+        : [],
+    [communities, joinedIds, user?.id, viewerReady]
   );
   const popularTags = useMemo(
     () => getPopularCommunityTags(visibleCommunities),
@@ -109,6 +110,14 @@ export function CommunityDirectory() {
     () => filterCommunitiesBySearch(visibleCommunities, query, selectedTags),
     [query, selectedTags, visibleCommunities]
   );
+
+  if (!viewerReady) {
+    return (
+      <section className="empty-state" aria-busy="true">
+        <p className="muted">Loading communities…</p>
+      </section>
+    );
+  }
 
   function toggleSelectedTag(tag: string) {
     setSelectedTags((current) =>

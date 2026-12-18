@@ -12,6 +12,10 @@ import {
   demoUsers
 } from "./demo-data";
 import {
+  extraDiscoveryPosts,
+  type ExtraDiscoveryPost
+} from "./discovery-seed-posts";
+import {
   buildProfileCustomization,
   getAccountAgeDays,
   getProfileBadges,
@@ -29,10 +33,6 @@ export type ProfileAccount = {
   avatar: string;
   createdAt: string;
   joinedLabel: string;
-  followers: number;
-  verifiedFollowers?: number;
-  following: number;
-  posts: number;
 };
 
 export type ProfileBadge = ReturnType<typeof getProfileBadges>[number];
@@ -47,27 +47,20 @@ export type ProfileRecord = {
 };
 
 type ProfileDetails = {
-  followers: number;
-  verifiedFollowers?: number;
-  following: number;
   customization: Partial<ProfileCustomization>;
 };
 
 /**
- * Profile-only fixture data, kept separate from the feed fixtures. Follower
- * counts and customization are hand-written demo values; post totals come from
- * demoPostCounts so the profile header and badge rules always agree.
+ * Profile-only fixture data, kept separate from the feed fixtures. Profile
+ * post history and connection counts are live: posts come from the fixture
+ * posts below and follower and following counts come from the follow graph.
+ * Badge rules still use demoPostCounts as their demo activity history.
  */
 const profileDetails: Record<string, ProfileDetails> = {
   "user-1": {
-    followers: 12,
-    verifiedFollowers: 8,
-    following: 73,
     customization: demoProfileCustomization
   },
   "user-2": {
-    followers: 248,
-    following: 91,
     customization: {
       theme: "sunset",
       background: "sunset",
@@ -76,9 +69,6 @@ const profileDetails: Record<string, ProfileDetails> = {
     }
   },
   "user-3": {
-    followers: 1204,
-    verifiedFollowers: 415,
-    following: 64,
     customization: {
       theme: "forest",
       background: "aurora",
@@ -87,9 +77,6 @@ const profileDetails: Record<string, ProfileDetails> = {
     }
   },
   "user-4": {
-    followers: 86,
-    verifiedFollowers: 0,
-    following: 112,
     customization: {
       theme: "forest",
       background: "gradient-green",
@@ -98,9 +85,6 @@ const profileDetails: Record<string, ProfileDetails> = {
     }
   },
   "user-5": {
-    followers: 3421,
-    verifiedFollowers: 1580,
-    following: 48,
     customization: {
       theme: "lilac",
       background: "gradient-blue",
@@ -109,9 +93,6 @@ const profileDetails: Record<string, ProfileDetails> = {
     }
   },
   "user-6": {
-    followers: 214,
-    verifiedFollowers: 0,
-    following: 33,
     customization: {
       theme: "midnight",
       background: "gradient-purple",
@@ -131,15 +112,19 @@ function joinedLabel(createdAt: string) {
   return `Joined ${joinedFormatter.format(new Date(createdAt))}`;
 }
 
-function toProfilePost(
-  post: (typeof demoPosts)[number] | (typeof demoDiscoveryPosts)[number]
-): FeedPost {
+type ProfilePostFixture =
+  | (typeof demoPosts)[number]
+  | (typeof demoDiscoveryPosts)[number]
+  | ExtraDiscoveryPost;
+
+function toProfilePost(post: ProfilePostFixture): FeedPost {
   const mapped: FeedPost = {
     id: post.id,
     authorId: post.authorId,
     text: post.text ?? "",
     createdAt: post.createdAt,
     visibility: post.visibility,
+    communityId: "communityId" in post ? post.communityId : undefined,
     isAd: "isAd" in post ? post.isAd : undefined,
     contentType: "poll" in post ? "poll" : "text",
     poll: "poll" in post ? post.poll : undefined,
@@ -159,10 +144,12 @@ function toProfilePost(
 }
 
 function postsFor(userId: string) {
-  return [...demoPosts, ...demoDiscoveryPosts]
+  return [...demoPosts, ...demoDiscoveryPosts, ...extraDiscoveryPosts]
     .filter(
       (post) =>
-        post.authorId === userId && !("isAd" in post && post.isAd)
+        post.authorId === userId &&
+        !("isAd" in post && post.isAd) &&
+        !("communityId" in post && post.communityId)
     )
     .map(toProfilePost)
     .sort(
@@ -183,10 +170,10 @@ export const demoProfiles: ProfileRecord[] = demoUsers.flatMap((user) => {
     return [];
   }
 
-  const postCount = demoPostCounts[user.id] ?? 0;
+  const badgePostCount = demoPostCounts[user.id] ?? 0;
   const badges = getProfileBadges({
     createdAt: user.createdAt,
-    postCount,
+    postCount: badgePostCount,
     assignedBadgeSlugs: demoBadgeAssignments[user.id],
     now: new Date(demoBadgeAsOf)
   });
@@ -194,11 +181,7 @@ export const demoProfiles: ProfileRecord[] = demoUsers.flatMap((user) => {
   return [{
     account: {
       ...user,
-      joinedLabel: joinedLabel(user.createdAt),
-      followers: details.followers,
-      verifiedFollowers: details.verifiedFollowers,
-      following: details.following,
-      posts: postCount
+      joinedLabel: joinedLabel(user.createdAt)
     },
     customization: buildProfileCustomization({ ...details.customization }),
     badges,
@@ -225,11 +208,7 @@ export function createKnownPersonProfile(person: DemoPerson): ProfileRecord {
       bio: "Nativ community member.",
       avatar: person.avatar,
       createdAt,
-      joinedLabel: joinedLabel(createdAt),
-      followers: person.followers ?? 0,
-      verifiedFollowers: 0,
-      following: 0,
-      posts: 0
+      joinedLabel: joinedLabel(createdAt)
     },
     customization: buildProfileCustomization({ musicMood: "none" }),
     badges: [],
@@ -248,11 +227,7 @@ export function createDerivedProfile(user: AuthSession): ProfileRecord {
     account: {
       ...user,
       createdAt: new Date().toISOString(),
-      joinedLabel: "Joined this month",
-      followers: 0,
-      verifiedFollowers: 0,
-      following: 0,
-      posts: 0
+      joinedLabel: "Joined this month"
     },
     customization: buildProfileCustomization({ musicMood: "none" }),
     badges: [],
@@ -260,18 +235,6 @@ export function createDerivedProfile(user: AuthSession): ProfileRecord {
     posts: [],
     accountAgeDays: 0
   };
-}
-
-/**
- * The following total saved on a seeded profile. Accounts without a seeded
- * profile (new email-only members) start at zero.
- */
-export function getSeededFollowingTotal(userId: string | null | undefined) {
-  if (!userId) {
-    return 0;
-  }
-
-  return demoProfiles.find((profile) => profile.account.id === userId)?.account.following ?? 0;
 }
 
 /**
