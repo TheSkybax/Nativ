@@ -440,9 +440,90 @@ export function SocialShell({
     });
   }
 
+  function renderDailyPictureTeaser(className?: string) {
+    return (
+      <section
+        className={`panel daily-picture-teaser${className ? ` ${className}` : ""}`}
+      >
+        <p className="panel-label">Daily Picture</p>
+        {dailyPicture.ready ? (
+          <>
+            <Link className="daily-picture-teaser-link" href="/daily-picture">
+              <h3>
+                {dailyPicture.isOpen
+                  ? dailyPicture.todayPost
+                    ? "Today's picture is in."
+                    : "It's time for today's picture."
+                  : `Today's picture opens at ${formatDailyPictureTime(dailyPicture.opensAt)}.`}
+              </h3>
+            </Link>
+            <p className="muted">
+              {dailyPicture.isOpen
+                ? dailyPicture.todayPost
+                  ? followedTodayResponses.length
+                    ? "See how people you follow responded."
+                    : "A new time is picked tomorrow."
+                  : viewer
+                    ? "Take a picture from wherever you are."
+                    : "Sign in to take today's picture."
+                : followedYesterdayPictures.length
+                  ? `${followedYesterdayPictures.length} ${followedYesterdayPictures.length === 1 ? "person you follow shared" : "people you follow shared"} yesterday.`
+                  : "See yesterday's pictures while you wait."}
+            </p>
+            {followedDailyPreview.length ? (
+              <>
+                <ul
+                  className="daily-picture-teaser-list"
+                  aria-label={
+                    dailyPicture.isOpen
+                      ? "Captions from people you follow today"
+                      : "Captions from people you follow yesterday"
+                  }
+                >
+                  {followedDailyPreview.slice(0, 2).map((picture) => (
+                    <li key={picture.id}>
+                      <strong><PersonLink userId={picture.userId}>{picture.displayName}</PersonLink></strong>
+                      <span><LinkedText text={picture.caption} /></span>
+                      <small className="daily-picture-teaser-time">
+                        Posted {formatMinutesAfterNotification(picture.minutesAfterNotification)} after the notification.
+                      </small>
+                    </li>
+                  ))}
+                </ul>
+                {followedDailyPreview.length > 2 ? (
+                  <p className="daily-picture-teaser-more">
+                    +{followedDailyPreview.length - 2} more
+                  </p>
+                ) : null}
+                {dailyPicture.isOpen && !dailyPicture.todayPost ? (
+                  <p className="daily-picture-teaser-hint">
+                    Their photos stay hidden until you post yours.
+                  </p>
+                ) : null}
+              </>
+            ) : dailyPicture.isOpen && viewer ? (
+              <p className="daily-picture-teaser-hint">
+                Follow people to see their captions here.
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <p className="muted">Finding today&apos;s time...</p>
+        )}
+        <Link className="text-button daily-picture-teaser-action" href="/daily-picture">
+          {dailyPicture.ready && dailyPicture.isOpen
+            ? dailyPicture.todayPost
+              ? "See today's pictures →"
+              : "Take today's picture →"
+            : "See yesterday's pictures →"}
+        </Link>
+      </section>
+    );
+  }
+
   return (
     <AppShell>
-      <main className="layout">
+      <main className={isDiscovery ? "layout layout-discovery" : "layout"}>
         <aside className="rail left-rail">
           {isDiscovery ? (
             <>
@@ -590,6 +671,10 @@ export function SocialShell({
             )
           ) : null}
 
+          {!isDiscovery
+            ? renderDailyPictureTeaser("daily-picture-teaser-mobile")
+            : null}
+
           {isDiscovery ? (
             <DiscoveryFeed
               posts={discoveryFeedPosts}
@@ -680,80 +765,7 @@ export function SocialShell({
             </>
           ) : (
             <>
-              <section className="panel daily-picture-teaser">
-                <p className="panel-label">Daily Picture</p>
-                {dailyPicture.ready ? (
-                  <>
-                    <Link className="daily-picture-teaser-link" href="/daily-picture">
-                      <h3>
-                        {dailyPicture.isOpen
-                          ? dailyPicture.todayPost
-                            ? "Today's picture is in."
-                            : "It's time for today's picture."
-                          : `Today's picture opens at ${formatDailyPictureTime(dailyPicture.opensAt)}.`}
-                      </h3>
-                    </Link>
-                    <p className="muted">
-                      {dailyPicture.isOpen
-                        ? dailyPicture.todayPost
-                          ? followedTodayResponses.length
-                            ? "See how people you follow responded."
-                            : "A new time is picked tomorrow."
-                          : viewer
-                            ? "Take a picture from wherever you are."
-                            : "Sign in to take today's picture."
-                        : followedYesterdayPictures.length
-                          ? `${followedYesterdayPictures.length} ${followedYesterdayPictures.length === 1 ? "person you follow shared" : "people you follow shared"} yesterday.`
-                          : "See yesterday's pictures while you wait."}
-                    </p>
-                    {followedDailyPreview.length ? (
-                      <>
-                        <ul
-                          className="daily-picture-teaser-list"
-                          aria-label={
-                            dailyPicture.isOpen
-                              ? "Captions from people you follow today"
-                              : "Captions from people you follow yesterday"
-                          }
-                        >
-                          {followedDailyPreview.slice(0, 2).map((picture) => (
-                            <li key={picture.id}>
-                              <strong><PersonLink userId={picture.userId}>{picture.displayName}</PersonLink></strong>
-                              <span><LinkedText text={picture.caption} /></span>
-                              <small className="daily-picture-teaser-time">
-                                Posted {formatMinutesAfterNotification(picture.minutesAfterNotification)} after the notification.
-                              </small>
-                            </li>
-                          ))}
-                        </ul>
-                        {followedDailyPreview.length > 2 ? (
-                          <p className="daily-picture-teaser-more">
-                            +{followedDailyPreview.length - 2} more
-                          </p>
-                        ) : null}
-                        {dailyPicture.isOpen && !dailyPicture.todayPost ? (
-                          <p className="daily-picture-teaser-hint">
-                            Their photos stay hidden until you post yours.
-                          </p>
-                        ) : null}
-                      </>
-                    ) : dailyPicture.isOpen && viewer ? (
-                      <p className="daily-picture-teaser-hint">
-                        Follow people to see their captions here.
-                      </p>
-                    ) : null}
-                  </>
-                ) : (
-                  <p className="muted">Finding today&apos;s time...</p>
-                )}
-                <Link className="text-button daily-picture-teaser-action" href="/daily-picture">
-                  {dailyPicture.ready && dailyPicture.isOpen
-                    ? dailyPicture.todayPost
-                      ? "See today's pictures →"
-                      : "Take today's picture →"
-                    : "See yesterday's pictures →"}
-                </Link>
-              </section>
+              {renderDailyPictureTeaser("daily-picture-teaser-desktop")}
               <SidebarAd placement="following-right" />
             </>
           )}

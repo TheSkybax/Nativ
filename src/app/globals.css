@@ -9096,3 +9096,47 @@ button.comment-signin-note:focus-visible {
     transform: none;
   }
 }
+
+/* Mobile placement for the Daily Picture teaser and page ads. */
+.daily-picture-teaser-mobile {
+  display: none;
+}
+
+@media (max-width: 980px) {
+  .daily-picture-teaser-mobile {
+    display: block;
+  }
+
+  .daily-picture-teaser-desktop {
+    display: none;
+  }
+
+  /* Discovery already has an ad above the feed. Remove the bottom ad so people
+     do not reach another ad far below the posts. */
+  .banner-ad-discovery-right {
+    display: none;
+  }
+
+  /* On railed pages, put one ad above the main content and keep one at the
+     bottom after the content. */
+  .page-ad-rail-left {
+    order: 0;
+    padding-top: 0;
+  }
+
+  .page-ad-main {
+    order: 1;
+  }
+
+  .page-ad-rail-right {
+    order: 2;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Small screens already hide the Discovery right-rail panels, so remove the
+     empty rail as well. Larger single-column widths keep those panels. */
+  .layout-discovery > .right-rail {
+    display: none;
+  }
+}
