@@ -9376,6 +9376,20 @@ button.comment-signin-note:focus-visible {
   .page-ad-rail-right {
     order: 2;
   }
+
+  /* Drop the page's bottom margin and the rail's top padding so the 24px grid
+     gap is the only space before the bottom ad on these pages. */
+  .page-ad-rails:has(> .page-ad-main > .directory-page) > .page-ad-rail-right,
+  .page-ad-rails:has(> .page-ad-main > .daily-picture-page) > .page-ad-rail-right,
+  .page-ad-rails:has(> .page-ad-main > .profile-page:not(.profile-posts-page):not(.post-link-page):not(.account-settings-page)) > .page-ad-rail-right {
+    padding-top: 0;
+  }
+
+  .page-ad-main > .directory-page,
+  .page-ad-main > .daily-picture-page,
+  .page-ad-main > .profile-page:not(.profile-posts-page):not(.post-link-page):not(.account-settings-page) {
+    margin-bottom: 0;
+  }
 }
 
 @media (max-width: 640px) {
