@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BadgeIcon } from "@/components/badge-icon";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { ProfileMusicChoices } from "@/components/profile-music-choices";
 import { VerifiedSeal } from "@/components/verified-seal";
 import {
@@ -284,7 +285,11 @@ export function ProfileCustomizationDialog({
               aria-label={`Profile header preview for ${account.displayName}`}
             >
               <div className="customization-header-identity">
-                <span className="customization-preview-avatar">{account.avatar}</span>
+                <ProfileAvatar
+                  className="customization-preview-avatar"
+                  image={account.avatarImage}
+                  fallback={account.avatar}
+                />
                 <span className="customization-preview-name">
                   <strong style={{ color: nameColor }}>{account.displayName}</strong>
                   {account.verified ? (

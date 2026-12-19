@@ -51,6 +51,7 @@ import { FeedPostCard, type FeedPost } from "./feed-post-card";
 import { LinkedText } from "./linked-text";
 import { PersonLink } from "./person-link";
 import { PostComposer, type ComposerPostDraft } from "./post-composer";
+import { ProfileAvatar } from "./profile-avatar";
 import { useProfileAppearance } from "./profile-appearance-provider";
 import { usePostMutations } from "./post-mutations-provider";
 import { useRootBackdrop } from "./use-root-backdrop";
@@ -68,7 +69,7 @@ export function AppShell({
   children: ReactNode;
   adFree?: boolean;
 }) {
-  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
+  const { nameColor, displayName: profileDisplayName, avatarImage: profileAvatarImage } = useProfileAppearance();
   const { user: viewer, signOut } = useAuth();
   // The profile editor's shared name only applies while that person is signed
   // in; otherwise a signed-out header would keep the last account's name.
@@ -94,7 +95,11 @@ export function AppShell({
             <div className="header-account">
               <ThemeToggle />
               <Link className="user-pill user-profile-link" href="/profile">
-                <span className="nav-avatar">{viewer.avatar ?? viewerName?.slice(0, 2) ?? "NA"}</span>
+                <ProfileAvatar
+                  className="nav-avatar"
+                  image={profileAvatarImage}
+                  fallback={viewer.avatar ?? viewerName?.slice(0, 2) ?? "NA"}
+                />
                 <span style={{ color: profileNameColorStyles[nameColor] }}>
                   {viewerName || viewer.displayName || "Member"}
                 </span>
@@ -234,7 +239,7 @@ export function SocialShell({
   const { followedUserIds, isFollowing, toggleFollow } = useFollow();
   const { communities, ready: communitiesReady } = useCommunityStore();
   const { joinedIds: joinedCommunityIds } = useCommunityMembership();
-  const { displayName: profileDisplayName } = useProfileAppearance();
+  const { displayName: profileDisplayName, avatarImage: profileAvatarImage } = useProfileAppearance();
   const dailyPicture = useDailyPicture();
   const isDiscovery = mode === "discovery";
   const [audience, setAudience] = useState<"all" | "people" | "communities">("all");
@@ -661,6 +666,7 @@ export function SocialShell({
                 idPrefix="composer"
                 resetKey={viewer.id}
                 avatar={(viewer.avatar ?? (profileDisplayName ?? viewer.displayName).slice(0, 2)).toUpperCase()}
+                avatarImage={profileAvatarImage}
                 heading="Share something with your network"
                 textareaLabel="Create a post"
                 placeholder="What is on your mind?"

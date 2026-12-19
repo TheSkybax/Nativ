@@ -4,8 +4,11 @@ import { createProfileEditState, profileEditReducer } from "./profile-edit";
 const savedProfile = {
   displayName: "Calvin M.",
   bio: "Photographer, maker, and weekend walker.",
+  avatarImage: null,
   visibleBadgeSlugs: ["founder", "one-year", "first-post", "first-conversation"]
 };
+
+const savedPicture = "data:image/webp;base64,UklGRg==";
 
 describe("profile editing", () => {
   it("opens with the saved display name and About text", () => {
@@ -181,5 +184,61 @@ describe("profile editing", () => {
       draft: savedProfile,
       editing: false
     });
+  });
+
+  it("saves an uploaded profile picture and can remove it later", () => {
+    const editing = profileEditReducer(createProfileEditState(savedProfile), { type: "open" });
+    const withPicture = profileEditReducer(editing, {
+      type: "set-avatar-image",
+      image: savedPicture
+    });
+
+    expect(withPicture.draft.avatarImage).toBe(savedPicture);
+    const saved = profileEditReducer(withPicture, { type: "save" });
+    expect(saved.saved.avatarImage).toBe(savedPicture);
+    expect(saved.editing).toBe(false);
+
+    const reopened = profileEditReducer(saved, { type: "open" });
+    expect(reopened.draft.avatarImage).toBe(savedPicture);
+    const removed = profileEditReducer(reopened, {
+      type: "set-avatar-image",
+      image: null
+    });
+    expect(profileEditReducer(removed, { type: "save" }).saved.avatarImage).toBeNull();
+  });
+
+  it("discards an unsaved profile picture when cancelled", () => {
+    const editing = profileEditReducer(createProfileEditState(savedProfile), { type: "open" });
+    const changed = profileEditReducer(editing, {
+      type: "set-avatar-image",
+      image: savedPicture
+    });
+
+    expect(profileEditReducer(changed, { type: "cancel" })).toEqual({
+      saved: savedProfile,
+      draft: savedProfile,
+      editing: false
+    });
+  });
+
+  it("ignores picture changes while not editing", () => {
+    const state = createProfileEditState(savedProfile);
+
+    expect(profileEditReducer(state, {
+      type: "set-avatar-image",
+      image: savedPicture
+    })).toBe(state);
+  });
+
+  it("keeps a stored browser picture in step with the saved profile", () => {
+    const state = createProfileEditState(savedProfile);
+    const synced = profileEditReducer(state, {
+      type: "sync-avatar-image",
+      image: savedPicture
+    });
+
+    expect(synced.saved.avatarImage).toBe(savedPicture);
+    expect(synced.draft.avatarImage).toBe(savedPicture);
+    expect(synced.editing).toBe(false);
   });
 });

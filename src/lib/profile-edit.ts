@@ -1,6 +1,7 @@
 export type EditableProfileDetails = {
   displayName: string;
   bio: string;
+  avatarImage: string | null;
   visibleBadgeSlugs: string[];
 };
 
@@ -13,7 +14,9 @@ export type ProfileEditState = {
 export type ProfileEditAction =
   | { type: "open" }
   | { type: "change"; field: "displayName" | "bio"; value: string }
+  | { type: "set-avatar-image"; image: string | null }
   | { type: "sync-display-name"; displayName: string }
+  | { type: "sync-avatar-image"; image: string | null }
   | { type: "toggle-badge"; slug: string; visible: boolean }
   | { type: "reorder-badge"; slug: string; targetIndex: number }
   | { type: "restore-badge-order"; slugs: string[] }
@@ -47,6 +50,15 @@ export function profileEditReducer(state: ProfileEditState, action: ProfileEditA
         ...state,
         draft: { ...state.draft, [action.field]: action.value }
       };
+    case "set-avatar-image":
+      if (!state.editing || state.draft.avatarImage === action.image) {
+        return state;
+      }
+
+      return {
+        ...state,
+        draft: { ...state.draft, avatarImage: action.image }
+      };
     case "sync-display-name": {
       if (state.saved.displayName === action.displayName) {
         return state;
@@ -58,6 +70,19 @@ export function profileEditReducer(state: ProfileEditState, action: ProfileEditA
         draft: state.editing
           ? state.draft
           : { ...state.draft, displayName: action.displayName }
+      };
+    }
+    case "sync-avatar-image": {
+      if (state.saved.avatarImage === action.image) {
+        return state;
+      }
+
+      return {
+        ...state,
+        saved: { ...state.saved, avatarImage: action.image },
+        draft: state.editing
+          ? state.draft
+          : { ...state.draft, avatarImage: action.image }
       };
     }
     case "toggle-badge":
@@ -125,6 +150,7 @@ export function profileEditReducer(state: ProfileEditState, action: ProfileEditA
       const unchanged =
         state.draft.displayName === state.saved.displayName &&
         state.draft.bio === state.saved.bio &&
+        state.draft.avatarImage === state.saved.avatarImage &&
         state.draft.visibleBadgeSlugs.length === state.saved.visibleBadgeSlugs.length &&
         state.draft.visibleBadgeSlugs.every((slug, index) => slug === state.saved.visibleBadgeSlugs[index]);
       const saved = unchanged ? state.saved : state.draft;

@@ -18,7 +18,7 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 
 - Owner and visitor profile views with profile details, bio, posts, follower counts, badges, and verified seals. Posts, Following, and Followers counts are live: they come from the account's existing posts and the follow graph, and update when posts, reposts, deletions, follows, or unfollows change.
 - Follow and unfollow buttons on profiles and the discovery people list update follower and following counts, verified follower counts, and connection lists for the demo session.
-- Profile editing for display name and bio, with save and cancel behavior.
+- Profile editing for display name, bio, and a profile picture, with save and cancel behavior. The picture is cropped to a square, previews in edit mode, and can be changed or removed before saving. Saved pictures stay in this browser and also show in the header, post composer, and the account's own posts and comments.
 - Earned badges can be selected for display and reordered by dragging; accessible move controls are also available.
 - Profile customization previews name colors, header gradients, and profile panel colors.
 - The signed-in profile name color is shared across supported profile, post, and comment surfaces.
@@ -74,7 +74,7 @@ The UI login is separate from those handlers and works on the static export. `/l
 ## Prototype boundaries
 
 - Demo accounts, feed content, community membership, yesterday's Daily Picture photos, today's demo Daily Picture responses, and badge assignments are used throughout the app. Profile post history includes the seeded Discovery posts for each account, so the Posts count covers all of that account's content. Verified Creator large-following eligibility uses seeded demo follower audiences, separate from the live profile follower counts. The profile's Show more posts button loads another page automatically when it reaches the viewport while the page is open and online.
-- Mail is stored in this browser and stays through reloads. Accounts that sign in on the same browser can exchange mail, but it is not delivered to real email addresses.
+- Mail and uploaded profile pictures are stored in this browser and stay through reloads. Accounts that sign in on the same browser can exchange mail and see their own saved profile picture, but mail is not delivered to real email addresses and pictures do not leave this browser.
 - Interactive post and profile changes are client-side prototype state; they reset on refresh and are not synchronized across users. A Daily Picture post belongs to one account and day, stays while you move between pages, and resets on refresh. Follows and community joins persist per account in this browser tab, and follows reset on sign-out.
 - The API login and registration endpoints are not connected to a durable identity system. The `/login` page is a client-side prototype session, so the stored email is not a security boundary and should not be treated as authentication.
 - Community creation, moderation, access requests, event tracking, background push notifications, and production recommendation infrastructure are not implemented. Daily Picture reminders appear in the app while it is open; they do not arrive when the app is closed.

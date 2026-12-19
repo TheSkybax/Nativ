@@ -13,15 +13,22 @@ import {
   type AccountNameSettings
 } from "@/lib/account-settings";
 import type { NameColor } from "@/lib/personalization";
+import {
+  readProfileAvatarImage,
+  writeProfileAvatarImage
+} from "@/lib/profile-avatar";
 
 type ProfileAppearanceContextValue = {
   nameColor: NameColor;
   setNameColor: (nameColor: NameColor) => void;
   // The public name shown in the header and used for the viewer's activity.
   displayName: string | null;
+  // The uploaded square picture saved for this account in this browser.
+  avatarImage: string | null;
   // The verified-person, creator, or member name settings for this account.
   accountNameSettings: AccountNameSettings | null;
   saveAccountNameSettings: (settings: AccountNameSettings) => void;
+  saveProfileAvatar: (image: string | null) => boolean;
 };
 
 type OwnedValue<T> = {
@@ -42,18 +49,27 @@ export function ProfileAppearanceProvider({ children }: { children: ReactNode })
     ownerId: null,
     value: null
   });
+  const [avatarState, setAvatarState] = useState<OwnedValue<string | null>>({
+    ownerId: null,
+    value: null
+  });
 
   // Account name choices are stored per account in this browser. Reload the
   // saved choice whenever the signed-in account changes.
   useEffect(() => {
     if (!user) {
       setStoredSettingsState({ ownerId: null, value: null });
+      setAvatarState({ ownerId: null, value: null });
       return;
     }
 
     setStoredSettingsState({
       ownerId: user.id,
       value: readAccountNameSettings(user.id, user)
+    });
+    setAvatarState({
+      ownerId: user.id,
+      value: readProfileAvatarImage(user.id)
     });
   }, [user]);
 
@@ -63,6 +79,7 @@ export function ProfileAppearanceProvider({ children }: { children: ReactNode })
   const nameColor = nameColorState.ownerId === ownerId ? nameColorState.value : "nativ";
   const savedSettings =
     storedSettingsState.ownerId === ownerId ? storedSettingsState.value : null;
+  const avatarImage = avatarState.ownerId === ownerId ? avatarState.value : null;
   const defaultSettings = useMemo(
     () => (user ? buildDefaultAccountNameSettings(user) : null),
     [user]
@@ -89,19 +106,36 @@ export function ProfileAppearanceProvider({ children }: { children: ReactNode })
     setStoredSettingsState({ ownerId, value: normalized });
   }, [ownerId, user]);
 
+  const saveProfileAvatar = useCallback((image: string | null) => {
+    if (!ownerId) {
+      return false;
+    }
+
+    if (!writeProfileAvatarImage(ownerId, image)) {
+      return false;
+    }
+
+    setAvatarState({ ownerId, value: image });
+    return true;
+  }, [ownerId]);
+
   const contextValue = useMemo(
     () => ({
       nameColor,
       setNameColor,
       displayName,
+      avatarImage,
       accountNameSettings,
-      saveAccountNameSettings
+      saveAccountNameSettings,
+      saveProfileAvatar
     }),
     [
       accountNameSettings,
+      avatarImage,
       displayName,
       nameColor,
       saveAccountNameSettings,
+      saveProfileAvatar,
       setNameColor
     ]
   );

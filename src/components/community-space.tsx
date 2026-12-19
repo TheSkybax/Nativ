@@ -168,7 +168,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
   const { hasJoined, joinedIds, getJoinedUserIds, removeMembership } = useCommunityMembership();
   const { localPosts, addPost, resolvePost, isDeleted } = usePostMutations();
   const { user, ready: authReady } = useAuth();
-  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
+  const { nameColor, displayName: profileDisplayName, avatarImage: profileAvatarImage } = useProfileAppearance();
   const [activeTab, setActiveTab] = useState<CommunityTabId>("overview");
   const [peopleList, setPeopleList] = useState<PeopleListKind | null>(null);
   const peopleTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -792,6 +792,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
                     idPrefix="community-composer"
                     resetKey={`${user?.id ?? "guest"}:${community.id}`}
                     avatar={viewer?.avatar ?? "NA"}
+                    avatarImage={profileAvatarImage}
                     heading={`Post in ${community.name}`}
                     textareaLabel={`Write a post for ${community.name}`}
                     placeholder={`Share something with ${community.name}...`}

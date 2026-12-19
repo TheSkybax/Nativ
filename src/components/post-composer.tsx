@@ -17,6 +17,7 @@ import {
 } from "../lib/post-tag-suggestions";
 import { submitOnEnter } from "../lib/enter-submit";
 import { EmotePicker } from "./emote-picker";
+import { ProfileAvatar } from "./profile-avatar";
 
 export type ComposerAudience = "everyone" | "verified-only" | "followers";
 
@@ -64,6 +65,7 @@ export function PostComposer({
   idPrefix,
   resetKey,
   avatar,
+  avatarImage,
   heading,
   textareaLabel,
   placeholder,
@@ -79,6 +81,7 @@ export function PostComposer({
   idPrefix: string;
   resetKey: string;
   avatar: string;
+  avatarImage?: string | null;
   heading: ReactNode;
   textareaLabel: string;
   placeholder: string;
@@ -307,7 +310,7 @@ export function PostComposer({
       }}
     >
       <div className="composer-head">
-        <div className="avatar">{avatar}</div>
+        <ProfileAvatar className="avatar" image={avatarImage} fallback={avatar} />
         <span>{heading}</span>
       </div>
       <div className="composer-input">

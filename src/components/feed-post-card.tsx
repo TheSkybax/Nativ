@@ -56,6 +56,7 @@ import {
 import { EmotePicker } from "./emote-picker";
 import { LinkedText } from "./linked-text";
 import { PersonLink } from "./person-link";
+import { ProfileAvatar } from "./profile-avatar";
 import { useFollow } from "./follow-provider";
 import { PostImageViewer } from "./post-image-viewer";
 import { CommentLikeControl, PostLikeControl } from "./post-likes";
@@ -525,7 +526,7 @@ function CommentItem({
   interactionsLocked?: boolean;
 }) {
   const { user } = useAuth();
-  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
+  const { nameColor, displayName: profileDisplayName, avatarImage: profileAvatarImage } = useProfileAppearance();
   const { updateComment, deleteComment } = usePostComments();
   const viewerId = user?.id;
   const viewerDisplayName = user
@@ -634,7 +635,11 @@ function CommentItem({
   return (
     <div ref={itemRef} className="comment-item">
       <Link href={getProfileHref(comment.userId)} className="avatar-link" aria-label={`View ${comment.displayName}'s profile`}>
-        <div className="mini-avatar">{comment.avatar}</div>
+        <ProfileAvatar
+          className="mini-avatar"
+          image={isOwn ? profileAvatarImage : null}
+          fallback={comment.avatar}
+        />
       </Link>
       <div>
         <span className="comment-author-line">
@@ -743,7 +748,7 @@ export function FeedPostCard({
   const { user: sessionUser } = useAuth();
   const { communities, kickMember, banMember, logDeletedPost } = useCommunityStore();
   const { joinedIds, removeMembership } = useCommunityMembership();
-  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
+  const { nameColor, displayName: profileDisplayName, avatarImage: profileAvatarImage } = useProfileAppearance();
   const viewerDisplayName = sessionUser
     ? profileDisplayName ?? sessionUser.displayName ?? "You"
     : null;
@@ -1296,7 +1301,11 @@ export function FeedPostCard({
           </a>
         ) : (
           <Link href={getProfileHref(currentPost.authorId)} className="avatar-link" aria-label={`View ${currentPost.author?.displayName ?? "user"}'s profile`}>
-            <div className="avatar">{currentPost.author?.avatar ?? "NA"}</div>
+            <ProfileAvatar
+              className="avatar"
+              image={currentPost.authorId === sessionUser?.id ? profileAvatarImage : null}
+              fallback={currentPost.author?.avatar ?? "NA"}
+            />
           </Link>
         )}
         <div className="post-identity">

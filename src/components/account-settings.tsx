@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth-provider";
 import { useFollow } from "@/components/follow-provider";
 import { SignInPrompt } from "@/components/sign-in-prompt";
 import { VerifiedSeal } from "@/components/verified-seal";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { PersonLink } from "@/components/person-link";
 import {
@@ -61,7 +62,7 @@ export function AccountSettingsSession() {
 function AccountSettings() {
   const { user } = useAuth();
   const { followedUserIds } = useFollow();
-  const { accountNameSettings, saveAccountNameSettings } = useProfileAppearance();
+  const { accountNameSettings, saveAccountNameSettings, avatarImage } = useProfileAppearance();
   const [draft, setDraft] = useState<AccountNameSettings | null>(accountNameSettings);
   const [attempted, setAttempted] = useState(false);
   const [savedMessage, setSavedMessage] = useState("");
@@ -137,7 +138,7 @@ function AccountSettings() {
         </p>
 
         <div className="account-settings-identity">
-          <div className="avatar">{user.avatar}</div>
+          <ProfileAvatar className="avatar" image={avatarImage} fallback={user.avatar} />
           <div>
             <strong><PersonLink userId={user.id}>{previewName}</PersonLink></strong>
             {mode !== "member" ? (

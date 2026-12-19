@@ -31,6 +31,8 @@ export type ProfileAccount = {
   verificationType?: VerificationSealVariant;
   bio: string;
   avatar: string;
+  /** Uploaded picture stored in this browser. Missing means initials. */
+  avatarImage?: string | null;
   createdAt: string;
   joinedLabel: string;
 };

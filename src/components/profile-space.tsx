@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
-import type { CSSProperties, PointerEvent } from "react";
+import type { ChangeEvent, CSSProperties, PointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import { BadgeIcon } from "@/components/badge-icon";
 import { DailyPicturePhotoView } from "@/components/daily-picture-photo";
 import { useDailyPicture } from "@/components/daily-picture-provider";
 import { useFollow } from "@/components/follow-provider";
 import { PeopleDialog } from "@/components/people-dialog";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { ProfileCustomizationDialog } from "@/components/profile-customization-dialog";
 import { ProfileMusicPlayer } from "@/components/profile-music-player";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
@@ -34,6 +35,7 @@ import {
   writeProfileMusicPreference
 } from "@/lib/profile-music-storage";
 import { getAccountNameMode } from "@/lib/account-settings";
+import { prepareProfileAvatarImage } from "@/lib/profile-avatar";
 import { createProfileEditState, profileEditReducer } from "@/lib/profile-edit";
 import {
   getProfileConnections,
@@ -173,7 +175,9 @@ export function ProfileSpace({
   const {
     nameColor: sharedNameColor,
     setNameColor: setSharedNameColor,
-    displayName: sharedDisplayName
+    displayName: sharedDisplayName,
+    avatarImage: sharedAvatarImage,
+    saveProfileAvatar
   } = useProfileAppearance();
   const {
     followedUserIds,
@@ -232,21 +236,31 @@ export function ProfileSpace({
   const [activeBadgeSlug, setActiveBadgeSlug] = useState<string | null>(null);
   const [hoveredBadgeSlug, setHoveredBadgeSlug] = useState<string | null>(null);
   const [isBadgePopupClosing, setIsBadgePopupClosing] = useState(false);
+  const [profilePictureError, setProfilePictureError] = useState("");
+  const [profilePictureStatus, setProfilePictureStatus] = useState("");
+  const [preparingProfilePicture, setPreparingProfilePicture] = useState(false);
   const [profileEdit, dispatchProfileEdit] = useReducer(
     profileEditReducer,
     {
       displayName: sharedDisplayName ?? viewerProfile.account.displayName,
       bio: viewerProfile.account.bio,
+      avatarImage: sharedAvatarImage ?? viewerProfile.account.avatarImage ?? null,
       visibleBadgeSlugs: viewerProfile.badges.map((badge) => badge.slug)
     },
     createProfileEditState
   );
   const profileEditRef = useRef(profileEdit);
   profileEditRef.current = profileEdit;
+  const profilePictureRequestRef = useRef(0);
   const { editing } = profileEdit;
   const account = isOwner
     ? { ...viewerProfile.account, ...profileEdit.saved }
     : viewedProfile.account;
+  const headerAvatarImage = isOwner
+    ? editing
+      ? profileEdit.draft.avatarImage
+      : profileEdit.saved.avatarImage
+    : viewedProfile.account.avatarImage ?? null;
   const profileDailyPhoto = getProfileDailyPhoto({
     isOpen: daily.isOpen,
     isOwner,
@@ -406,6 +420,10 @@ export function ProfileSpace({
     setDeveloperCatalogVisible(false);
     setDeveloperPreviewCustomization({});
     setMusicPromptActive(false);
+    setProfilePictureError("");
+    setProfilePictureStatus("");
+    setPreparingProfilePicture(false);
+    profilePictureRequestRef.current += 1;
     pendingBadgeDragRef.current = null;
     suppressBadgeClickRef.current = false;
   }, [viewedProfile.account.id]);
@@ -478,12 +496,92 @@ export function ProfileSpace({
     router.push("/profile");
   }
 
+  function openProfileEdit() {
+    setProfilePictureError("");
+    setProfilePictureStatus("");
+    dispatchProfileEdit({ type: "open" });
+  }
+
+  function cancelProfileEdit() {
+    profilePictureRequestRef.current += 1;
+    setPreparingProfilePicture(false);
+    setProfilePictureError("");
+    setProfilePictureStatus("");
+    dispatchProfileEdit({ type: "cancel" });
+  }
+
   function saveProfileEdit() {
     if (!isOwner) {
       return;
     }
 
+    const { draft, saved } = profileEditRef.current;
+    if (draft.avatarImage !== saved.avatarImage && !saveProfileAvatar(draft.avatarImage)) {
+      setProfilePictureStatus("");
+      setProfilePictureError(
+        "The profile picture could not be saved in this browser. Try a smaller picture or remove it."
+      );
+      return;
+    }
+
+    profilePictureRequestRef.current += 1;
+    setPreparingProfilePicture(false);
+    setProfilePictureError("");
+    setProfilePictureStatus("");
     dispatchProfileEdit({ type: "save" });
+  }
+
+  async function changeProfilePicture(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    // Clear the picker so choosing the same file again still fires a change.
+    event.target.value = "";
+    if (!file || !profileEditRef.current.editing) {
+      return;
+    }
+
+    const requestId = profilePictureRequestRef.current + 1;
+    profilePictureRequestRef.current = requestId;
+    setPreparingProfilePicture(true);
+    setProfilePictureError("");
+    setProfilePictureStatus("");
+
+    try {
+      const image = await prepareProfileAvatarImage(file);
+      if (
+        requestId !== profilePictureRequestRef.current ||
+        !profileEditRef.current.editing
+      ) {
+        return;
+      }
+      dispatchProfileEdit({ type: "set-avatar-image", image });
+      setProfilePictureStatus("Picture ready. Select Save to keep it.");
+    } catch (error) {
+      if (
+        requestId !== profilePictureRequestRef.current ||
+        !profileEditRef.current.editing
+      ) {
+        return;
+      }
+      setProfilePictureError(
+        error instanceof Error
+          ? error.message
+          : "That picture could not be read. Try another file."
+      );
+    } finally {
+      if (requestId === profilePictureRequestRef.current) {
+        setPreparingProfilePicture(false);
+      }
+    }
+  }
+
+  function removeProfilePicture() {
+    if (!profileEditRef.current.editing) {
+      return;
+    }
+
+    dispatchProfileEdit({ type: "set-avatar-image", image: null });
+    setProfilePictureError("");
+    setProfilePictureStatus("Picture removed. Select Save to keep this change.");
   }
 
   function closeConnections() {
@@ -755,6 +853,16 @@ export function ProfileSpace({
     dispatchProfileEdit({ type: "sync-display-name", displayName: sharedDisplayName });
   }, [isOwner, sharedDisplayName]);
 
+  // The browser stores one picture per account, so load it into saved edits
+  // after mount and keep the page in step when the account changes.
+  useEffect(() => {
+    if (!isOwner) {
+      return;
+    }
+
+    dispatchProfileEdit({ type: "sync-avatar-image", image: sharedAvatarImage });
+  }, [isOwner, sharedAvatarImage]);
+
   useEffect(() => {
     if (!activeBadgeSlug) {
       return;
@@ -822,7 +930,11 @@ export function ProfileSpace({
           style={{ background: bannerBackground }}
         >
           <div className="profile-header">
-            <div className="avatar large">{account.avatar}</div>
+            <ProfileAvatar
+              className="avatar large"
+              image={headerAvatarImage}
+              fallback={account.avatar}
+            />
             <div className="profile-heading-copy">
               <p className="eyebrow">{isOwner ? "My profile" : "Public profile"}</p>
               <h1 style={{ color: nameColor }}>
@@ -837,9 +949,16 @@ export function ProfileSpace({
               {isOwner ? (
                 <>
                   {editing ? (
-                    <button className="profile-action light-action" type="button" onClick={saveProfileEdit}>Save</button>
+                    <button
+                      className="profile-action light-action"
+                      type="button"
+                      disabled={preparingProfilePicture}
+                      onClick={saveProfileEdit}
+                    >
+                      Save
+                    </button>
                   ) : (
-                    <button className="profile-action light-action" type="button" onClick={() => dispatchProfileEdit({ type: "open" })}>Edit profile</button>
+                    <button className="profile-action light-action" type="button" onClick={openProfileEdit}>Edit profile</button>
                   )}
                   <button
                     ref={customizeButtonRef}
@@ -945,6 +1064,64 @@ export function ProfileSpace({
             <div className="profile-section-heading"><h2>About</h2>{isOwner && editing ? <span className="tag">Editing</span> : null}</div>
             {isOwner && editing ? (
               <>
+                <div className="profile-picture-edit">
+                  <span className="profile-edit-label">Profile picture</span>
+                  <div className="profile-picture-edit-row">
+                    <ProfileAvatar
+                      className="avatar profile-picture-preview"
+                      image={profileEdit.draft.avatarImage}
+                      fallback={account.avatar}
+                    />
+                    <div className="profile-picture-edit-copy">
+                      <p className="profile-picture-hint" id="profile-picture-hint">
+                        Upload a picture up to 20 MB. It is cropped to a square and saved in this browser.
+                      </p>
+                      <div className="profile-picture-edit-actions">
+                        <input
+                          id="profile-picture-input"
+                          className="sr-only profile-picture-input"
+                          type="file"
+                          accept="image/*"
+                          disabled={preparingProfilePicture}
+                          aria-label="Upload profile picture"
+                          aria-describedby={profilePictureError ? "profile-picture-hint profile-picture-error" : "profile-picture-hint"}
+                          onChange={changeProfilePicture}
+                        />
+                        <label
+                          className="profile-action light-action profile-picture-upload"
+                          htmlFor="profile-picture-input"
+                          aria-disabled={preparingProfilePicture || undefined}
+                        >
+                          {preparingProfilePicture
+                            ? "Preparing picture…"
+                            : profileEdit.draft.avatarImage
+                              ? "Change picture"
+                              : "Upload picture"}
+                        </label>
+                        {profileEdit.draft.avatarImage ? (
+                          <button
+                            className="profile-action subtle-action"
+                            type="button"
+                            disabled={preparingProfilePicture}
+                            onClick={removeProfilePicture}
+                          >
+                            Remove picture
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                  {profilePictureError ? (
+                    <p className="profile-picture-error" id="profile-picture-error" role="alert">
+                      {profilePictureError}
+                    </p>
+                  ) : null}
+                  {profilePictureStatus ? (
+                    <p className="profile-picture-status" role="status">
+                      {profilePictureStatus}
+                    </p>
+                  ) : null}
+                </div>
                 <div className="profile-edit-name-locked">
                   <span className="profile-edit-label">
                     {ownerNameMode === "creator" ? "Creator name" : "Public name"}
@@ -976,8 +1153,15 @@ export function ProfileSpace({
                   />
                 </label>
                 <div className="profile-edit-actions">
-                  <button className="profile-action light-action" type="button" onClick={saveProfileEdit}>Save</button>
-                  <button className="profile-action subtle-action" type="button" onClick={() => dispatchProfileEdit({ type: "cancel" })}>Cancel</button>
+                  <button
+                    className="profile-action light-action"
+                    type="button"
+                    disabled={preparingProfilePicture}
+                    onClick={saveProfileEdit}
+                  >
+                    Save
+                  </button>
+                  <button className="profile-action subtle-action" type="button" onClick={cancelProfileEdit}>Cancel</button>
                 </div>
               </>
             ) : (
