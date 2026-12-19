@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
@@ -20,7 +19,6 @@ import {
   formatCalendarDate,
   formatDailyPictureTime,
   formatMinutesAfterNotification,
-  formatTimeRemaining,
   getFollowedDailyPictures,
   getMinutesAfterNotification,
   todayResponses,
@@ -48,16 +46,12 @@ function DailyPictureHeading({ status }: { status?: string }) {
 }
 
 function FollowedResponsesSection({
-  isOpen,
   isShared,
   signedIn,
-  timeLabel,
   responses
 }: {
-  isOpen: boolean;
   isShared: boolean;
   signedIn: boolean;
-  timeLabel: string;
   responses: DailyPicturePhoto[];
 }) {
   return (
@@ -70,18 +64,14 @@ function FollowedResponsesSection({
           <p className="eyebrow">People you follow</p>
           <h2 id="daily-picture-responses-heading">How they responded</h2>
         </div>
-        {isOpen && signedIn && responses.length ? (
+        {signedIn && responses.length ? (
           <span className="muted">
             {responses.length} {responses.length === 1 ? "response" : "responses"}
           </span>
         ) : null}
       </div>
 
-      {!isOpen ? (
-        <p className="daily-picture-responses-empty">
-          Today&apos;s responses appear after {timeLabel}.
-        </p>
-      ) : !signedIn ? (
+      {!signedIn ? (
         <p className="daily-picture-responses-empty">
           Sign in to see how people you follow responded.
         </p>
@@ -150,7 +140,6 @@ export function DailyPictureExperience() {
   const { user, ready: authReady } = useAuth();
   const { followedUserIds } = useFollow();
   const daily = useDailyPicture();
-  const [now, setNow] = useState<Date | null>(null);
   const [photo, setPhoto] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [caption, setCaption] = useState("");
@@ -163,28 +152,6 @@ export function DailyPictureExperience() {
 
   useEffect(() => {
     setMobileDevice(detectMobileDevice());
-  }, []);
-
-  useEffect(() => {
-    function update() {
-      setNow(new Date());
-    }
-
-    update();
-    const interval = window.setInterval(update, 15_000);
-
-    function handleVisibilityChange() {
-      if (document.visibilityState === "visible") {
-        update();
-      }
-    }
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    return () => {
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
   }, []);
 
   useEffect(() => {
@@ -210,12 +177,6 @@ export function DailyPictureExperience() {
     setSharedPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [daily.todayPost]);
-
-  // Keep the countdown in step when the page switches between yesterday's
-  // gallery and today's capture, including at midnight.
-  useEffect(() => {
-    setNow(new Date());
-  }, [daily.dateKey, daily.isOpen]);
 
   // A picture and caption belong to the account and day that started them.
   useEffect(() => {
@@ -288,23 +249,13 @@ export function DailyPictureExperience() {
       <div className="daily-picture-page">
         <DailyPictureHeading />
         <section className="panel daily-picture-loading" role="status">
-          Finding today&apos;s notification time...
+          Getting today&apos;s picture ready...
         </section>
       </div>
     );
   }
 
   const timeLabel = formatDailyPictureTime(daily.opensAt);
-  const opensAt = new Date(daily.opensAt);
-  const millisecondsRemaining = now
-    ? Math.max(0, opensAt.getTime() - now.getTime())
-    : null;
-  const remainingCopy =
-    millisecondsRemaining === null
-      ? ""
-      : millisecondsRemaining > 0
-        ? `Opens in ${formatTimeRemaining(millisecondsRemaining)}.`
-        : "Opening now.";
   const displayName = profileDisplayName ?? user?.displayName ?? "";
   const todayPost = daily.todayPost;
   const isShared = todayPost !== null;
@@ -316,7 +267,7 @@ export function DailyPictureExperience() {
     ? isShared
       ? "Shared today"
       : "Open now"
-    : `Opens ${timeLabel}`;
+    : undefined;
 
   return (
     <div className="daily-picture-page">
@@ -433,34 +384,15 @@ export function DailyPictureExperience() {
             </button>
           </section>
         )
-      ) : (
-        <section className="panel daily-picture-waiting">
-          <div className="daily-picture-waiting-icon" aria-hidden="true">
-            <DailyPictureCameraIcon size={26} />
-          </div>
-          <div>
-            <p className="panel-label">Today&apos;s notification</p>
-            <h2>{timeLabel}</h2>
-            <p className="muted">
-              {remainingCopy ? `${remainingCopy} ` : ""}
-              Yesterday&apos;s pictures stay here until today&apos;s time.
-            </p>
-            {!user ? (
-              <p className="daily-picture-waiting-signin">
-                <Link href="/login">Sign in</Link> to take today&apos;s picture when it opens.
-              </p>
-            ) : null}
-          </div>
-        </section>
-      )}
+      ) : null}
 
-      <FollowedResponsesSection
-        isOpen={daily.isOpen}
-        isShared={isShared}
-        signedIn={Boolean(user)}
-        timeLabel={timeLabel}
-        responses={followedResponses}
-      />
+      {daily.isOpen ? (
+        <FollowedResponsesSection
+          isShared={isShared}
+          signedIn={Boolean(user)}
+          responses={followedResponses}
+        />
+      ) : null}
 
       {!daily.isOpen ? (
         <section className="daily-picture-gallery" aria-labelledby="yesterday-pictures-heading">

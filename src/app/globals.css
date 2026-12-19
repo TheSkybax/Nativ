@@ -4160,53 +4160,6 @@ a.post-community-badge:focus-visible {
   color: var(--muted);
 }
 
-.daily-picture-waiting {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  border-color: rgba(57, 197, 178, 0.36);
-}
-
-.daily-picture-waiting-icon {
-  display: grid;
-  flex: 0 0 auto;
-  width: 56px;
-  height: 56px;
-  place-items: center;
-  border-radius: 17px;
-  background: linear-gradient(135deg, var(--brand-teal-deep), var(--brand-teal));
-  color: #ffffff;
-}
-
-.daily-picture-waiting .panel-label {
-  margin: 0;
-}
-
-.daily-picture-waiting h2 {
-  margin-top: 4px;
-  font-size: clamp(1.6rem, 3vw, 2.1rem);
-  line-height: 1.1;
-}
-
-.daily-picture-waiting .muted {
-  margin-top: 6px;
-  line-height: 1.45;
-}
-
-.daily-picture-waiting-signin {
-  margin-top: 8px;
-  color: var(--muted);
-  font-size: 0.82rem;
-  line-height: 1.45;
-}
-
-.daily-picture-waiting-signin a {
-  color: var(--brand-teal-soft);
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 .daily-picture-gallery {
   display: grid;
   gap: 16px;
@@ -4652,10 +4605,6 @@ a.post-community-badge:focus-visible {
 
   .daily-picture-response-grid {
     grid-template-columns: 1fr;
-  }
-
-  .daily-picture-waiting {
-    align-items: flex-start;
   }
 
   .daily-picture-grid {
@@ -5575,13 +5524,8 @@ a.post-community-badge:focus-visible {
   box-shadow: var(--shadow);
 }
 
-[data-theme="light"] .daily-picture-waiting {
-  border-color: rgba(10, 93, 98, 0.34);
-}
-
 [data-theme="light"] .daily-picture-picker-icon,
-[data-theme="light"] .daily-picture-reminder-label,
-[data-theme="light"] .daily-picture-waiting-signin a {
+[data-theme="light"] .daily-picture-reminder-label {
   color: var(--brand-teal-deep);
 }
 

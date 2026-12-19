@@ -7,7 +7,6 @@ import type { ReactNode } from "react";
 import { getCommunityHref } from "@/lib/communities";
 import { getCommunitiesVisibleToViewer } from "@/lib/community-admin";
 import {
-  formatDailyPictureTime,
   formatMinutesAfterNotification,
   getFollowedDailyPictures,
   todayResponses,
@@ -468,7 +467,7 @@ export function SocialShell({
                   ? dailyPicture.todayPost
                     ? "Today's picture is in."
                     : "It's time for today's picture."
-                  : `Today's picture opens at ${formatDailyPictureTime(dailyPicture.opensAt)}.`}
+                  : "Yesterday's pictures are here."}
               </h3>
             </Link>
             <p className="muted">
@@ -482,7 +481,7 @@ export function SocialShell({
                     : "Sign in to take today's picture."
                 : followedYesterdayPictures.length
                   ? `${followedYesterdayPictures.length} ${followedYesterdayPictures.length === 1 ? "person you follow shared" : "people you follow shared"} yesterday.`
-                  : "See yesterday's pictures while you wait."}
+                  : "See what people shared yesterday."}
             </p>
             {followedDailyPreview.length ? (
               <>
@@ -522,7 +521,7 @@ export function SocialShell({
             ) : null}
           </>
         ) : (
-          <p className="muted">Finding today&apos;s time...</p>
+          <p className="muted">Getting today&apos;s picture ready...</p>
         )}
         <Link className="text-button daily-picture-teaser-action" href="/daily-picture">
           {dailyPicture.ready && dailyPicture.isOpen
