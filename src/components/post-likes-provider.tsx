@@ -4,7 +4,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useState
 } from "react";
@@ -13,7 +12,6 @@ import {
   getDemoLikersForComment,
   getDemoLikersForPost,
   isOwnLikeTarget,
-  toggleLiker,
   type LikeAccount
 } from "@/lib/post-likes";
 import { useAuth } from "./auth-provider";
@@ -26,6 +24,13 @@ type PostLikesContextValue = {
   toggleCommentLike: (commentId: string, authorId: string) => void;
 };
 
+type LikeOverlayEntry = {
+  liked: boolean;
+  liker: LikeAccount;
+};
+
+type LikeOverlayState = Record<string, Record<string, LikeOverlayEntry>>;
+
 const PostLikesContext = createContext<PostLikesContextValue | null>(null);
 
 function getInitials(value: string) {
@@ -37,26 +42,21 @@ function getInitials(value: string) {
   return value.slice(0, 2).toUpperCase() || "NA";
 }
 
+function createLikeEventId() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export function PostLikesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { displayName: profileDisplayName } = useProfileAppearance();
   const viewerId = user?.id ?? null;
-  const [likeState, setLikeState] = useState<{
-    viewerId: string | null;
-    overrides: Record<string, LikeAccount[]>;
-  }>(() => ({ viewerId, overrides: {} }));
+  // Toggles belong to the target, not the current viewer, so a like made in
+  // this browser session is visible to other accounts and can notify the
+  // owner of the post or comment.
+  const [overlays, setOverlays] = useState<LikeOverlayState>({});
   // Seeded lists are generated once per account, so timestamps and order stay
   // stable while every copy of a post reads the same data.
   const seededCache = useMemo(() => new Map<string, LikeAccount[]>(), [viewerId]);
-  const overrides = likeState.viewerId === viewerId ? likeState.overrides : {};
-
-  useEffect(() => {
-    setLikeState((current) =>
-      current.viewerId === viewerId
-        ? current
-        : { viewerId, overrides: {} }
-    );
-  }, [viewerId]);
 
   const getSeededLikers = useCallback(
     (key: string, id: string, seed: (id: string) => LikeAccount[]) => {
@@ -72,27 +72,54 @@ export function PostLikesProvider({ children }: { children: ReactNode }) {
     [seededCache, viewerId]
   );
 
+  const applyOverlays = useCallback(
+    (key: string, seeded: readonly LikeAccount[]) => {
+      const overlay = overlays[key];
+      if (!overlay) {
+        return seeded as LikeAccount[];
+      }
+
+      let likers = [...seeded];
+      for (const entry of Object.values(overlay)) {
+        if (entry.liked) {
+          likers = [
+            entry.liker,
+            ...likers.filter((liker) => liker.userId !== entry.liker.userId)
+          ];
+        } else {
+          likers = likers.filter((liker) => liker.userId !== entry.liker.userId);
+        }
+      }
+
+      return likers;
+    },
+    [overlays]
+  );
+
   const getLikers = useCallback(
-    (postId: string) =>
-      overrides[`post:${postId}`] ??
-      getSeededLikers(`post:${postId}`, postId, getDemoLikersForPost),
-    [getSeededLikers, overrides]
+    (postId: string) => {
+      const key = `post:${postId}`;
+      return applyOverlays(
+        key,
+        getSeededLikers(key, postId, getDemoLikersForPost)
+      );
+    },
+    [applyOverlays, getSeededLikers]
   );
 
   const getCommentLikers = useCallback(
-    (commentId: string) =>
-      overrides[`comment:${commentId}`] ??
-      getSeededLikers(`comment:${commentId}`, commentId, getDemoLikersForComment),
-    [getSeededLikers, overrides]
+    (commentId: string) => {
+      const key = `comment:${commentId}`;
+      return applyOverlays(
+        key,
+        getSeededLikers(key, commentId, getDemoLikersForComment)
+      );
+    },
+    [applyOverlays, getSeededLikers]
   );
 
   const toggleTarget = useCallback(
-    (
-      key: string,
-      id: string,
-      authorId: string,
-      seed: (id: string) => LikeAccount[]
-    ) => {
+    (key: string, authorId: string) => {
       // The like control opens the sign-in gate for guests; likes must never
       // be recorded without a session, and nobody can like their own content.
       if (!user || isOwnLikeTarget(user.id, authorId)) {
@@ -108,41 +135,34 @@ export function PostLikesProvider({ children }: { children: ReactNode }) {
         avatar: user.avatar ?? getInitials(displayName),
         verified: user.verified,
         verificationType: user.verificationType,
-        likedAt: new Date().toISOString()
+        likedAt: new Date().toISOString(),
+        eventId: createLikeEventId()
       };
 
-      setLikeState((current) => {
-        const currentOverrides =
-          current.viewerId === viewerId ? current.overrides : {};
-        const likers =
-          currentOverrides[key] ?? getSeededLikers(key, id, seed);
-
+      setOverlays((current) => {
+        const targetEntries = current[key] ?? {};
+        const liked = !targetEntries[user.id]?.liked;
         return {
-          viewerId,
-          overrides: {
-            ...currentOverrides,
-            [key]: toggleLiker(likers, viewerLiker)
+          ...current,
+          [key]: {
+            ...targetEntries,
+            [user.id]: { liked, liker: viewerLiker }
           }
         };
       });
     },
-    [getSeededLikers, profileDisplayName, user, viewerId]
+    [profileDisplayName, user]
   );
 
   const toggleLike = useCallback(
     (postId: string, authorId: string) =>
-      toggleTarget(`post:${postId}`, postId, authorId, getDemoLikersForPost),
+      toggleTarget(`post:${postId}`, authorId),
     [toggleTarget]
   );
 
   const toggleCommentLike = useCallback(
     (commentId: string, authorId: string) =>
-      toggleTarget(
-        `comment:${commentId}`,
-        commentId,
-        authorId,
-        getDemoLikersForComment
-      ),
+      toggleTarget(`comment:${commentId}`, authorId),
     [toggleTarget]
   );
 

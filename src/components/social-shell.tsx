@@ -55,6 +55,7 @@ import { useProfileAppearance } from "./profile-appearance-provider";
 import { usePostMutations } from "./post-mutations-provider";
 import { useRootBackdrop } from "./use-root-backdrop";
 import { NativLogo } from "./nativ-logo";
+import { NotificationsButton } from "./notifications-button";
 import { SignInPrompt } from "./sign-in-prompt";
 import { ThemeToggle } from "./theme-toggle";
 import { VerifiedSeal } from "./verified-seal";
@@ -104,6 +105,7 @@ export function AppShell({
                   />
                 ) : null}
               </Link>
+              <NotificationsButton />
               <Link
                 className="account-settings-link"
                 href="/settings"

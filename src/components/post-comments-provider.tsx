@@ -30,11 +30,14 @@ export function PostCommentsProvider({ children }: { children: ReactNode }) {
   );
 
   const addComment = useCallback((postId: string, comment: PostComment) => {
+    const stampedComment = comment.createdAt
+      ? comment
+      : { ...comment, createdAt: new Date().toISOString() };
     setOverrides((current) => ({
       ...current,
       added: {
         ...current.added,
-        [postId]: [...(current.added[postId] ?? []), comment]
+        [postId]: [...(current.added[postId] ?? []), stampedComment]
       }
     }));
   }, []);

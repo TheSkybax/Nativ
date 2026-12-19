@@ -5,6 +5,8 @@ import { getSeededComment } from "./post-comments";
 
 export type LikeAccount = DemoPerson & {
   likedAt: string;
+  /** Set for a like made in this browser session, not for seeded likes. */
+  eventId?: string;
 };
 
 const demoAccounts = demoPeople.filter((person) => person.hasProfile);

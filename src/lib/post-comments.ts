@@ -10,6 +10,7 @@ export type PostComment = {
   text: string;
   verified: boolean;
   verificationType?: VerificationSealVariant;
+  createdAt?: string;
 };
 
 const commentsByPost: Record<string, readonly PostComment[]> = {
