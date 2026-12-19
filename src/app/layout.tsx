@@ -5,6 +5,7 @@ import { CommunityStoreProvider } from "@/components/community-store-provider";
 import { DailyPictureProvider } from "@/components/daily-picture-provider";
 import { DailyPictureReminder } from "@/components/daily-picture-reminder";
 import { FollowProvider } from "@/components/follow-provider";
+import { MailProvider } from "@/components/mail-provider";
 import { NotificationsProvider } from "@/components/notifications-provider";
 import { PostCommentsProvider } from "@/components/post-comments-provider";
 import { PostLikesProvider } from "@/components/post-likes-provider";
@@ -40,7 +41,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                     <PostLikesProvider>
                       <PostCommentsProvider>
                         <PostMutationsProvider>
-                          <NotificationsProvider>{children}</NotificationsProvider>
+                          <NotificationsProvider>
+                            <MailProvider>{children}</MailProvider>
+                          </NotificationsProvider>
                         </PostMutationsProvider>
                       </PostCommentsProvider>
                     </PostLikesProvider>

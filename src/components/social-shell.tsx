@@ -55,6 +55,7 @@ import { useProfileAppearance } from "./profile-appearance-provider";
 import { usePostMutations } from "./post-mutations-provider";
 import { useRootBackdrop } from "./use-root-backdrop";
 import { NativLogo } from "./nativ-logo";
+import { MailLink } from "./mail-link";
 import { NotificationsButton } from "./notifications-button";
 import { SignInPrompt } from "./sign-in-prompt";
 import { ThemeToggle } from "./theme-toggle";
@@ -89,9 +90,9 @@ export function AppShell({
         </nav>
 
         <div className="header-user-controls">
-          <ThemeToggle />
           {viewer ? (
             <div className="header-account">
+              <ThemeToggle />
               <Link className="user-pill user-profile-link" href="/profile">
                 <span className="nav-avatar">{viewer.avatar ?? viewerName?.slice(0, 2) ?? "NA"}</span>
                 <span style={{ color: profileNameColorStyles[nameColor] }}>
@@ -105,21 +106,27 @@ export function AppShell({
                   />
                 ) : null}
               </Link>
-              <NotificationsButton />
-              <Link
-                className="account-settings-link"
-                href="/settings"
-                aria-label="Account settings"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                  <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-                  <circle cx="12" cy="12" r="3" />
-                </svg>
-              </Link>
+              <div className="header-account-actions">
+                <NotificationsButton />
+                <MailLink />
+                <Link
+                  className="account-settings-link"
+                  href="/settings"
+                  aria-label="Account settings"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                </Link>
+              </div>
               <button className="sign-out-button" type="button" onClick={signOut}>Sign out</button>
             </div>
           ) : (
-            <Link className="sign-in-link" href="/login">Sign in</Link>
+            <>
+              <ThemeToggle />
+              <Link className="sign-in-link" href="/login">Sign in</Link>
+            </>
           )}
         </div>
         </header>

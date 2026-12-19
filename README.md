@@ -31,6 +31,10 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 - Community directory with search, topic categories, joined and discover sections, and sample community pages. Each community has its own composer with the same emoji, image, poll, and tag tools as the Following composer, plus its own post feed. Community posts appear on the community page and in Following for community members only; in Following they carry a community badge, and they never appear on Discovery.
 - Community creation page is currently a draft UI; it does not create or persist a community.
 
+### Mail
+
+- Private mail with Inbox and Sent folders. A new letter starts a long thread with one member, replies stay in that thread, and unread counts show on the header mail icon. The To box searches the people you follow by name or username. Threads show the newest letter at the top, with a post-style message composer above the letters that has an emote picker, image attachments, and tags but no polls. Seeded demo accounts have sample threads.
+
 ### Shared experience
 
 - Responsive navigation across Following, Discovery, Communities, and Daily Picture.
@@ -46,6 +50,7 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 | `/discovery` | Interest-ranked discovery feed |
 | `/profile` | Your profile; use `?user=<id-or-username>` to view a demo profile (for example, `/profile?user=user-4` for Field Notes) |
 | `/login` | Client-side demo sign-in; the email chooses a verified or unverified account |
+| `/mail` | Private mail inbox, sent letters, and long threads |
 | `/communities` | Searchable community directory |
 | `/communities/new` | Community creation draft |
 | `/communities/[slug]` | Sample community detail page |
@@ -69,6 +74,7 @@ The UI login is separate from those handlers and works on the static export. `/l
 ## Prototype boundaries
 
 - Demo accounts, feed content, community membership, yesterday's Daily Picture photos, today's demo Daily Picture responses, and badge assignments are used throughout the app. Profile post history includes the seeded Discovery posts for each account, so the Posts count covers all of that account's content. Verified Creator large-following eligibility uses seeded demo follower audiences, separate from the live profile follower counts. The profile's Show more posts button loads another page automatically when it reaches the viewport while the page is open and online.
+- Mail is stored in this browser and stays through reloads. Accounts that sign in on the same browser can exchange mail, but it is not delivered to real email addresses.
 - Interactive post and profile changes are client-side prototype state; they reset on refresh and are not synchronized across users. A Daily Picture post belongs to one account and day, stays while you move between pages, and resets on refresh. Follows and community joins persist per account in this browser tab, and follows reset on sign-out.
 - The API login and registration endpoints are not connected to a durable identity system. The `/login` page is a client-side prototype session, so the stored email is not a security boundary and should not be treated as authentication.
 - Community creation, moderation, access requests, event tracking, background push notifications, and production recommendation infrastructure are not implemented. Daily Picture reminders appear in the app while it is open; they do not arrive when the app is closed.
