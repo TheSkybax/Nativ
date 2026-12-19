@@ -69,7 +69,7 @@ export function AppShell({
   children: ReactNode;
   adFree?: boolean;
 }) {
-  const { nameColor, displayName: profileDisplayName, avatarImage: profileAvatarImage } = useProfileAppearance();
+  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
   const { user: viewer, signOut } = useAuth();
   // The profile editor's shared name only applies while that person is signed
   // in; otherwise a signed-out header would keep the last account's name.
@@ -97,7 +97,7 @@ export function AppShell({
               <Link className="user-pill user-profile-link" href="/profile">
                 <ProfileAvatar
                   className="nav-avatar"
-                  image={profileAvatarImage}
+                  userId={viewer.id}
                   fallback={viewer.avatar ?? viewerName?.slice(0, 2) ?? "NA"}
                 />
                 <span style={{ color: profileNameColorStyles[nameColor] }}>

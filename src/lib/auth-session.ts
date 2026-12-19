@@ -1,9 +1,11 @@
 import type { VerificationSealVariant } from "@/components/verified-seal";
 import { getVerificationBadgeTitle } from "./verification";
 
-// The prototype has no account backend: the browser keeps only the signed-in
-// email and derives the demo identity from it on every visit.
+// The prototype has no account backend: the browser keeps the signed-in email
+// and any created account identities, and derives the demo session from them.
 export const SESSION_STORAGE_KEY = "nativ-demo-session";
+export const USERNAME_MIN_LENGTH = 3;
+export const USERNAME_MAX_LENGTH = 20;
 export const VERIFIED_DEMO_EMAIL = "skybax14@gmail.com";
 export const VERIFIED_PERSON_DEMO_EMAIL = "maya@nativ.app";
 export const VERIFIED_CREATOR_DEMO_EMAIL = "studio@nativ.app";
@@ -57,7 +59,14 @@ export type SignInResult =
   | { ok: true; user: AuthSession }
   | { ok: false; errors: SignInErrors };
 
+/** The username and display name chosen when an account is created. */
+export type AccountNameProfile = {
+  username: string;
+  displayName: string;
+};
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const USERNAME_PATTERN = /^[a-z0-9_]+$/;
 
 export function normalizeEmail(value: string) {
   return value.trim().toLowerCase();
@@ -83,6 +92,23 @@ function deriveUsername(email: string) {
   return localPart || "member";
 }
 
+export function normalizeUsername(value: string) {
+  return value.trim().replace(/^@+/, "").toLowerCase();
+}
+
+export function normalizeDisplayName(value: string) {
+  return value.trim().replace(/\s+/g, " ");
+}
+
+export function isValidUsername(value: string) {
+  const username = normalizeUsername(value);
+  return (
+    username.length >= USERNAME_MIN_LENGTH &&
+    username.length <= USERNAME_MAX_LENGTH &&
+    USERNAME_PATTERN.test(username)
+  );
+}
+
 function deriveAvatar(displayName: string) {
   const words = displayName.split(/\s+/).filter(Boolean);
   if (words.length >= 2) {
@@ -93,10 +119,13 @@ function deriveAvatar(displayName: string) {
 
 /**
  * Turns an email into the demo identity it should sign in as. The verified
- * account is the founder profile that owns the demo posts; every other email
- * gets a fresh unverified account so both experiences can be tested.
+ * accounts keep their seeded identities; every other email gets an unverified
+ * account, using the username and display name chosen at creation when present.
  */
-export function buildSession(email: string): AuthSession {
+export function buildSession(
+  email: string,
+  createdAccount?: AccountNameProfile | null
+): AuthSession {
   const normalizedEmail = normalizeEmail(email);
 
   if (normalizedEmail === VERIFIED_DEMO_EMAIL) {
@@ -140,8 +169,15 @@ export function buildSession(email: string): AuthSession {
     };
   }
 
-  const displayName = deriveDisplayName(normalizedEmail);
-  const username = deriveUsername(normalizedEmail);
+  const fallbackUsername = deriveUsername(normalizedEmail);
+  const fallbackDisplayName = deriveDisplayName(normalizedEmail);
+  const username =
+    createdAccount && isValidUsername(createdAccount.username)
+      ? normalizeUsername(createdAccount.username)
+      : fallbackUsername;
+  const displayName = createdAccount
+    ? normalizeDisplayName(createdAccount.displayName) || fallbackDisplayName
+    : fallbackDisplayName;
 
   return {
     id: `demo-${username}`,
@@ -155,13 +191,7 @@ export function buildSession(email: string): AuthSession {
   };
 }
 
-/**
- * The password is deliberately accepted as typed and never stored. Only the
- * email decides the account and verification state.
- */
-export function signInWithCredentials(
-  { email, password }: SignInCredentials
-): SignInResult {
+export function validateCredentials({ email, password }: SignInCredentials) {
   const errors: SignInErrors = {};
 
   if (!normalizeEmail(email)) {
@@ -174,11 +204,24 @@ export function signInWithCredentials(
     errors.password = "Enter a password.";
   }
 
+  return errors;
+}
+
+/**
+ * The password is deliberately accepted as typed and never stored. Only the
+ * email decides the account and verification state.
+ */
+export function signInWithCredentials(
+  credentials: SignInCredentials,
+  createdAccount?: AccountNameProfile | null
+): SignInResult {
+  const errors = validateCredentials(credentials);
+
   if (errors.email || errors.password) {
     return { ok: false, errors };
   }
 
-  return { ok: true, user: buildSession(email) };
+  return { ok: true, user: buildSession(credentials.email, createdAccount) };
 }
 
 export function serializeSession(user: AuthSession) {

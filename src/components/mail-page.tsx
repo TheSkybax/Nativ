@@ -11,6 +11,7 @@ import {
 import type { FocusEvent as ReactFocusEvent, KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { useFollow } from "@/components/follow-provider";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { SignInPrompt } from "@/components/sign-in-prompt";
 import { VerifiedSeal } from "@/components/verified-seal";
@@ -176,7 +177,7 @@ function Mailbox({ viewer }: { viewer: AuthSession }) {
     markThreadRead
   } = useMail();
   const { followedUserIds } = useFollow();
-  const { displayName: profileDisplayName } = useProfileAppearance();
+  const { displayName: profileDisplayName, avatarImage: profileAvatarImage } = useProfileAppearance();
   const [folder, setFolder] = useState<MailFolder>("inbox");
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
@@ -821,12 +822,12 @@ function Mailbox({ viewer }: { viewer: AuthSession }) {
                   >
                     {selectedRecipient ? (
                       <span className="mail-recipient-chip">
-                        <span
+                        <ProfileAvatar
                           className="mail-recipient-chip-avatar"
-                          aria-hidden="true"
-                        >
-                          {selectedRecipient.avatar}
-                        </span>
+                          userId={selectedRecipient.id}
+                          fallback={selectedRecipient.avatar}
+                          ariaHidden
+                        />
                         <span className="mail-recipient-chip-text">
                           <strong>{selectedRecipient.displayName}</strong>
                           <span>@{selectedRecipient.username}</span>
@@ -907,12 +908,12 @@ function Mailbox({ viewer }: { viewer: AuthSession }) {
                                 onMouseEnter={() => setToActiveIndex(index)}
                                 onClick={() => chooseRecipient(account)}
                               >
-                                <span
+                                <ProfileAvatar
                                   className="mail-recipient-avatar"
-                                  aria-hidden="true"
-                                >
-                                  {account.avatar}
-                                </span>
+                                  userId={account.id}
+                                  fallback={account.avatar}
+                                  ariaHidden
+                                />
                                 <span className="mail-recipient-option-text">
                                   <strong>{account.displayName}</strong>
                                   <span>@{account.username}</span>
@@ -981,6 +982,7 @@ function Mailbox({ viewer }: { viewer: AuthSession }) {
                 <MailMessageComposer
                   idPrefix="mail-compose"
                   avatar={viewerAvatar}
+                  avatarImage={profileAvatarImage}
                   heading={
                     selectedRecipient ? (
                       <>
@@ -1065,6 +1067,7 @@ function Mailbox({ viewer }: { viewer: AuthSession }) {
                   key={selectedThread.id}
                   idPrefix="mail-reply"
                   avatar={viewerAvatar}
+                  avatarImage={profileAvatarImage}
                   heading={
                     <>
                       Replying to <strong>{replyTargetName}</strong>
@@ -1129,9 +1132,12 @@ function Mailbox({ viewer }: { viewer: AuthSession }) {
                       className={`mail-letter${isOwn ? " is-own" : ""}`}
                     >
                       <div className="mail-letter-head">
-                        <span className="mail-letter-avatar" aria-hidden="true">
-                          {sender.avatar}
-                        </span>
+                        <ProfileAvatar
+                          className="mail-letter-avatar"
+                          userId={sender.id}
+                          fallback={sender.avatar}
+                          ariaHidden
+                        />
                         <div className="mail-letter-who">
                           <span className="mail-letter-from">
                             <strong>

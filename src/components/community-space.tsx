@@ -51,6 +51,7 @@ import { PersonLink } from "./person-link";
 import { CommunityMemberActionDialog } from "./community-member-action-dialog";
 import { PeopleDialog } from "./people-dialog";
 import { PostComposer, type ComposerPostDraft } from "./post-composer";
+import { ProfileAvatar } from "./profile-avatar";
 import { usePostMutations } from "./post-mutations-provider";
 import { useProfileAppearance } from "./profile-appearance-provider";
 import { useCommunityKickCooldown } from "./use-community-kick-cooldown";
@@ -1097,9 +1098,12 @@ export function CommunitySpace({ slug }: { slug: string }) {
               <h2 className="community-section-title">Admin and moderators</h2>
               <ul className="community-people-list">
                 <li className="community-person">
-                  <span className="community-person-avatar" aria-hidden="true">
-                    {founder.avatar}
-                  </span>
+                  <ProfileAvatar
+                    className="community-person-avatar"
+                    userId={community.founderId}
+                    fallback={founder.avatar}
+                    ariaHidden
+                  />
                   <span className="community-person-copy">
                     <span className="community-person-name">
                       <PersonLink userId={community.founderId}>{founder.name}</PersonLink>
@@ -1111,9 +1115,12 @@ export function CommunitySpace({ slug }: { slug: string }) {
                 </li>
                 {moderators.map((moderator) => (
                   <li className="community-person" key={moderator.userId}>
-                    <span className="community-person-avatar" aria-hidden="true">
-                      {moderator.avatar}
-                    </span>
+                    <ProfileAvatar
+                      className="community-person-avatar"
+                      userId={moderator.userId}
+                      fallback={moderator.avatar}
+                      ariaHidden
+                    />
                     <span className="community-person-copy">
                       <span className="community-person-name"><PersonLink userId={moderator.userId}>{moderator.name}</PersonLink></span>
                       <small>Moderator · trusted by the admin</small>
@@ -1229,9 +1236,12 @@ export function CommunitySpace({ slug }: { slug: string }) {
 
                       return (
                         <li className="community-person" key={person.userId}>
-                          <span className="community-person-avatar" aria-hidden="true">
-                            {person.avatar}
-                          </span>
+                          <ProfileAvatar
+                            className="community-person-avatar"
+                            userId={person.userId}
+                            fallback={person.avatar}
+                            ariaHidden
+                          />
                           <span className="community-person-copy">
                             <span className="community-person-name">
                               <PersonLink userId={person.userId}>{person.displayName}</PersonLink>
@@ -1295,9 +1305,12 @@ export function CommunitySpace({ slug }: { slug: string }) {
                       const reason = getLatestBanReason(community, person.userId);
                       return (
                         <li className="community-person" key={person.userId}>
-                          <span className="community-person-avatar" aria-hidden="true">
-                            {person.avatar}
-                          </span>
+                          <ProfileAvatar
+                            className="community-person-avatar"
+                            userId={person.userId}
+                            fallback={person.avatar}
+                            ariaHidden
+                          />
                           <span className="community-person-copy">
                             <span className="community-person-name">
                               <PersonLink userId={person.userId}>{person.displayName}</PersonLink>
@@ -1353,9 +1366,12 @@ export function CommunitySpace({ slug }: { slug: string }) {
                       const joined = hasJoined(person.userId, community.id);
                       return (
                         <li className="community-person" key={person.userId}>
-                          <span className="community-person-avatar" aria-hidden="true">
-                            {person.avatar}
-                          </span>
+                          <ProfileAvatar
+                            className="community-person-avatar"
+                            userId={person.userId}
+                            fallback={person.avatar}
+                            ariaHidden
+                          />
                           <span className="community-person-copy">
                             <span className="community-person-name">
                               <PersonLink userId={person.userId}>@{person.username}</PersonLink>

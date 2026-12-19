@@ -57,6 +57,22 @@ describe("demo session identities", () => {
     expect(session.verificationType).toBeUndefined();
   });
 
+  it("uses the saved username and display name for a created account", () => {
+    const session = buildSession("river@example.com", {
+      username: "riverstone",
+      displayName: "River Stone"
+    });
+
+    expect(session).toMatchObject({
+      id: "demo-riverstone",
+      email: "river@example.com",
+      username: "riverstone",
+      displayName: "River Stone",
+      avatar: "RS",
+      verified: false
+    });
+  });
+
   it("does not treat lookalike addresses as the verified account", () => {
     const session = buildSession("skybax14@gmail.com.example.com");
 
@@ -72,6 +88,24 @@ describe("demo sign-in validation", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.user.verified).toBe(false);
+    }
+  });
+
+  it("signs in a created account with its saved username and display name", () => {
+    const result = signInWithCredentials(
+      { email: "river@example.com", password: "x" },
+      { username: "riverstone", displayName: "River Stone" }
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.user).toMatchObject({
+        id: "demo-riverstone",
+        username: "riverstone",
+        displayName: "River Stone",
+        avatar: "RS",
+        verified: false
+      });
     }
   });
 

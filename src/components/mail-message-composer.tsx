@@ -12,6 +12,7 @@ import { prepareMailImage } from "@/lib/mail-images";
 import { getImageFileError } from "@/lib/post-images";
 import { getTagSuggestions, parsePostTags } from "@/lib/post-tag-suggestions";
 import { EmotePicker } from "./emote-picker";
+import { ProfileAvatar } from "./profile-avatar";
 
 /**
  * The message box in Mail. It uses the same emote picker, image attachments,
@@ -21,6 +22,7 @@ import { EmotePicker } from "./emote-picker";
 export function MailMessageComposer({
   idPrefix,
   avatar,
+  avatarImage,
   heading,
   textareaLabel,
   placeholder,
@@ -44,6 +46,7 @@ export function MailMessageComposer({
 }: {
   idPrefix: string;
   avatar: string;
+  avatarImage?: string | null;
   heading: ReactNode;
   textareaLabel: string;
   placeholder: string;
@@ -207,9 +210,12 @@ export function MailMessageComposer({
   return (
     <div className="mail-message-composer composer">
       <div className="composer-head">
-        <div className="avatar" aria-hidden="true">
-          {avatar}
-        </div>
+        <ProfileAvatar
+          className="avatar"
+          image={avatarImage}
+          fallback={avatar}
+          ariaHidden
+        />
         <span>{heading}</span>
       </div>
       <div className="composer-input">

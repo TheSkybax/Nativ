@@ -323,7 +323,11 @@ function PostPollBlock({
                         onPointerLeave={scheduleVoterTooltipHide}
                         onPointerCancel={hideVoterTooltip}
                       >
-                        {voter.avatar}
+                        <ProfileAvatar
+                          className="post-poll-voter-avatar"
+                          userId={voter.userId}
+                          fallback={voter.avatar}
+                        />
                       </span>
                     ))}
                   </span>
@@ -526,7 +530,7 @@ function CommentItem({
   interactionsLocked?: boolean;
 }) {
   const { user } = useAuth();
-  const { nameColor, displayName: profileDisplayName, avatarImage: profileAvatarImage } = useProfileAppearance();
+  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
   const { updateComment, deleteComment } = usePostComments();
   const viewerId = user?.id;
   const viewerDisplayName = user
@@ -637,7 +641,7 @@ function CommentItem({
       <Link href={getProfileHref(comment.userId)} className="avatar-link" aria-label={`View ${comment.displayName}'s profile`}>
         <ProfileAvatar
           className="mini-avatar"
-          image={isOwn ? profileAvatarImage : null}
+          userId={comment.userId}
           fallback={comment.avatar}
         />
       </Link>
@@ -748,7 +752,7 @@ export function FeedPostCard({
   const { user: sessionUser } = useAuth();
   const { communities, kickMember, banMember, logDeletedPost } = useCommunityStore();
   const { joinedIds, removeMembership } = useCommunityMembership();
-  const { nameColor, displayName: profileDisplayName, avatarImage: profileAvatarImage } = useProfileAppearance();
+  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
   const viewerDisplayName = sessionUser
     ? profileDisplayName ?? sessionUser.displayName ?? "You"
     : null;
@@ -1303,7 +1307,7 @@ export function FeedPostCard({
           <Link href={getProfileHref(currentPost.authorId)} className="avatar-link" aria-label={`View ${currentPost.author?.displayName ?? "user"}'s profile`}>
             <ProfileAvatar
               className="avatar"
-              image={currentPost.authorId === sessionUser?.id ? profileAvatarImage : null}
+              userId={currentPost.authorId}
               fallback={currentPost.author?.avatar ?? "NA"}
             />
           </Link>

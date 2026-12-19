@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef } from "react";
 import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { VerifiedSeal } from "@/components/verified-seal";
 import {
   getDemoPersonProfileHref,
@@ -21,19 +22,26 @@ export function PersonAvatar({
 }) {
   if (!href) {
     return (
-      <span className={className} aria-hidden="true">
-        {person.avatar}
-      </span>
+      <ProfileAvatar
+        className={className}
+        userId={person.userId}
+        fallback={person.avatar}
+        ariaHidden
+      />
     );
   }
 
   return (
     <Link
-      className={`${className} like-avatar-link`}
+      className="like-avatar-link"
       href={href}
       aria-label={`View ${person.displayName}'s profile`}
     >
-      {person.avatar}
+      <ProfileAvatar
+        className={className}
+        userId={person.userId}
+        fallback={person.avatar}
+      />
     </Link>
   );
 }

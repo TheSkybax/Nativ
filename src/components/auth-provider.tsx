@@ -3,7 +3,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
+  commitCreatedAccount,
+  CREATED_ACCOUNTS_STORAGE_KEY,
+  createAccountWithCredentials,
+  readCreatedAccounts,
+  type CreateAccountCredentials,
+  type CreateAccountResult
+} from "@/lib/account-creation";
+import {
   buildSession,
+  normalizeEmail,
   readStoredSessionEmail,
   serializeSession,
   SESSION_STORAGE_KEY,
@@ -17,14 +26,24 @@ type AuthContextValue = {
   user: AuthSession | null;
   ready: boolean;
   signIn: (credentials: SignInCredentials) => SignInResult;
+  createAccount: (credentials: CreateAccountCredentials) => CreateAccountResult;
   signOut: () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function buildStoredSession(email: string | null) {
+  if (!email) {
+    return null;
+  }
+
+  const created = readCreatedAccounts()[normalizeEmail(email)];
+  return buildSession(email, created ?? null);
+}
+
 function readSessionFromStorage() {
   const email = readStoredSessionEmail(window.localStorage.getItem(SESSION_STORAGE_KEY));
-  return email ? buildSession(email) : null;
+  return buildStoredSession(email);
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -41,12 +60,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     function syncSession(event: StorageEvent) {
-      if (event.key !== SESSION_STORAGE_KEY && event.key !== null) {
+      if (
+        event.key !== SESSION_STORAGE_KEY &&
+        event.key !== CREATED_ACCOUNTS_STORAGE_KEY &&
+        event.key !== null
+      ) {
         return;
       }
 
-      const email = readStoredSessionEmail(event.newValue);
-      setUser(email ? buildSession(email) : null);
+      const email = readStoredSessionEmail(
+        event.key === SESSION_STORAGE_KEY
+          ? event.newValue
+          : window.localStorage.getItem(SESSION_STORAGE_KEY)
+      );
+      setUser(buildStoredSession(email));
       setReady(true);
     }
 
@@ -55,7 +82,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signIn = useCallback((credentials: SignInCredentials) => {
-    const result = signInWithCredentials(credentials);
+    const createdAccount =
+      readCreatedAccounts()[normalizeEmail(credentials.email)] ?? null;
+    const result = signInWithCredentials(credentials, createdAccount);
     if (!result.ok) {
       return result;
     }
@@ -66,6 +95,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result;
   }, []);
 
+  const createAccount = useCallback(
+    (credentials: CreateAccountCredentials): CreateAccountResult => {
+      const result = createAccountWithCredentials(credentials, readCreatedAccounts());
+      if (!result.ok) {
+        return result;
+      }
+
+      if (
+        !commitCreatedAccount(
+          result.user.email,
+          {
+            username: result.user.username,
+            displayName: result.user.displayName
+          },
+          result.user
+        )
+      ) {
+        return {
+          ok: false,
+          errors: { form: "The account could not be saved in this browser. Try again." }
+        };
+      }
+
+      setUser(result.user);
+      setReady(true);
+      return result;
+    },
+    []
+  );
+
   const signOut = useCallback(() => {
     window.localStorage.removeItem(SESSION_STORAGE_KEY);
     setUser(null);
@@ -73,8 +132,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, ready, signIn, signOut }),
-    [ready, signIn, signOut, user]
+    () => ({ user, ready, signIn, createAccount, signOut }),
+    [createAccount, ready, signIn, signOut, user]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

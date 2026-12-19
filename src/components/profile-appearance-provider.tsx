@@ -13,9 +13,13 @@ import {
   type AccountNameSettings
 } from "@/lib/account-settings";
 import type { NameColor } from "@/lib/personalization";
+import { ProfileAvatarContext } from "./profile-avatar-context";
 import {
-  readProfileAvatarImage,
-  writeProfileAvatarImage
+  PROFILE_AVATAR_STORAGE_KEY,
+  parseProfileAvatarMap,
+  readProfileAvatarMap,
+  writeProfileAvatarImage,
+  type ProfileAvatarMap
 } from "@/lib/profile-avatar";
 
 type ProfileAppearanceContextValue = {
@@ -25,6 +29,8 @@ type ProfileAppearanceContextValue = {
   displayName: string | null;
   // The uploaded square picture saved for this account in this browser.
   avatarImage: string | null;
+  // Resolves any account's saved picture, so visitors see the same profile picture.
+  getAvatarImage: (accountId: string) => string | null;
   // The verified-person, creator, or member name settings for this account.
   accountNameSettings: AccountNameSettings | null;
   saveAccountNameSettings: (settings: AccountNameSettings) => void;
@@ -49,27 +55,37 @@ export function ProfileAppearanceProvider({ children }: { children: ReactNode })
     ownerId: null,
     value: null
   });
-  const [avatarState, setAvatarState] = useState<OwnedValue<string | null>>({
-    ownerId: null,
-    value: null
-  });
+  const [avatarMap, setAvatarMap] = useState<ProfileAvatarMap>({});
+
+  // Saved pictures are keyed by account, so they apply to profiles and posts
+  // seen by every local account. Another tab can change them at any time.
+  useEffect(() => {
+    setAvatarMap(readProfileAvatarMap());
+
+    function handleStorage(event: StorageEvent) {
+      if (event.key !== PROFILE_AVATAR_STORAGE_KEY && event.key !== null) {
+        return;
+      }
+      setAvatarMap(
+        event.key === null ? {} : parseProfileAvatarMap(event.newValue)
+      );
+    }
+
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
 
   // Account name choices are stored per account in this browser. Reload the
   // saved choice whenever the signed-in account changes.
   useEffect(() => {
     if (!user) {
       setStoredSettingsState({ ownerId: null, value: null });
-      setAvatarState({ ownerId: null, value: null });
       return;
     }
 
     setStoredSettingsState({
       ownerId: user.id,
       value: readAccountNameSettings(user.id, user)
-    });
-    setAvatarState({
-      ownerId: user.id,
-      value: readProfileAvatarImage(user.id)
     });
   }, [user]);
 
@@ -79,7 +95,7 @@ export function ProfileAppearanceProvider({ children }: { children: ReactNode })
   const nameColor = nameColorState.ownerId === ownerId ? nameColorState.value : "nativ";
   const savedSettings =
     storedSettingsState.ownerId === ownerId ? storedSettingsState.value : null;
-  const avatarImage = avatarState.ownerId === ownerId ? avatarState.value : null;
+  const avatarImage = ownerId ? avatarMap[ownerId] ?? null : null;
   const defaultSettings = useMemo(
     () => (user ? buildDefaultAccountNameSettings(user) : null),
     [user]
@@ -115,9 +131,26 @@ export function ProfileAppearanceProvider({ children }: { children: ReactNode })
       return false;
     }
 
-    setAvatarState({ ownerId, value: image });
+    setAvatarMap((current) => {
+      if (image === null) {
+        if (!(ownerId in current)) {
+          return current;
+        }
+        const next = { ...current };
+        delete next[ownerId];
+        return next;
+      }
+      return current[ownerId] === image
+        ? current
+        : { ...current, [ownerId]: image };
+    });
     return true;
   }, [ownerId]);
+
+  const getAvatarImage = useCallback(
+    (accountId: string) => avatarMap[accountId] ?? null,
+    [avatarMap]
+  );
 
   const contextValue = useMemo(
     () => ({
@@ -125,6 +158,7 @@ export function ProfileAppearanceProvider({ children }: { children: ReactNode })
       setNameColor,
       displayName,
       avatarImage,
+      getAvatarImage,
       accountNameSettings,
       saveAccountNameSettings,
       saveProfileAvatar
@@ -133,6 +167,7 @@ export function ProfileAppearanceProvider({ children }: { children: ReactNode })
       accountNameSettings,
       avatarImage,
       displayName,
+      getAvatarImage,
       nameColor,
       saveAccountNameSettings,
       saveProfileAvatar,
@@ -142,7 +177,9 @@ export function ProfileAppearanceProvider({ children }: { children: ReactNode })
 
   return (
     <ProfileAppearanceContext.Provider value={contextValue}>
-      {children}
+      <ProfileAvatarContext.Provider value={getAvatarImage}>
+        {children}
+      </ProfileAvatarContext.Provider>
     </ProfileAppearanceContext.Provider>
   );
 }

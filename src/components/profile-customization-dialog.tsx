@@ -287,7 +287,7 @@ export function ProfileCustomizationDialog({
               <div className="customization-header-identity">
                 <ProfileAvatar
                   className="customization-preview-avatar"
-                  image={account.avatarImage}
+                  userId={account.id}
                   fallback={account.avatar}
                 />
                 <span className="customization-preview-name">

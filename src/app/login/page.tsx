@@ -10,7 +10,12 @@ import { NativLogo } from "@/components/nativ-logo";
 import { PersonLink } from "@/components/person-link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { VerifiedSeal } from "@/components/verified-seal";
-import { DEMO_SIGN_IN_ACCOUNTS, type SignInErrors } from "@/lib/auth-session";
+import { MAX_DISPLAY_NAME_LENGTH } from "@/lib/account-settings";
+import { type CreateAccountErrors } from "@/lib/account-creation";
+import {
+  DEMO_SIGN_IN_ACCOUNTS,
+  USERNAME_MAX_LENGTH
+} from "@/lib/auth-session";
 import { getVerificationBadgeTitle } from "@/lib/verification";
 
 const loginPoints = [
@@ -30,15 +35,19 @@ const loginPoints = [
 
 export default function LoginPage() {
   const router = useRouter();
-  const { user, ready, signIn, signOut } = useAuth();
+  const { user, ready, signIn, createAccount, signOut } = useAuth();
   const { displayName: profileDisplayName } = useProfileAppearance();
   const accountDisplayName = user ? profileDisplayName ?? user.displayName : null;
+  const [username, setUsername] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [errors, setErrors] = useState<SignInErrors>({});
+  const [errors, setErrors] = useState<CreateAccountErrors>({});
   const [attempted, setAttempted] = useState(false);
   const [creating, setCreating] = useState(false);
+  const usernameRef = useRef<HTMLInputElement>(null);
+  const displayNameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
@@ -52,10 +61,25 @@ export default function LoginPage() {
     event.preventDefault();
     setAttempted(true);
 
-    const result = signIn({ email, password });
+    const result = creating
+      ? createAccount({ username, displayName, email, password })
+      : signIn({ email, password });
     if (!result.ok) {
-      setErrors(result.errors);
-      (result.errors.email ? emailRef : passwordRef).current?.focus();
+      const nextErrors: CreateAccountErrors = result.errors;
+      setErrors(nextErrors);
+      if (creating) {
+        if (nextErrors.username) {
+          usernameRef.current?.focus();
+        } else if (nextErrors.displayName) {
+          displayNameRef.current?.focus();
+        } else if (nextErrors.email) {
+          emailRef.current?.focus();
+        } else if (nextErrors.password) {
+          passwordRef.current?.focus();
+        }
+      } else {
+        (nextErrors.email ? emailRef : passwordRef).current?.focus();
+      }
       return;
     }
 
@@ -63,26 +87,46 @@ export default function LoginPage() {
     router.replace("/");
   }
 
+  function clearFieldError(field: "username" | "displayName" | "email" | "password") {
+    setErrors((current) =>
+      current[field] || current.form
+        ? { ...current, [field]: undefined, form: undefined }
+        : current
+    );
+  }
+
+  function changeUsername(value: string) {
+    setUsername(value);
+    clearFieldError("username");
+  }
+
+  function changeDisplayName(value: string) {
+    setDisplayName(value);
+    clearFieldError("displayName");
+  }
+
   function changeEmail(value: string) {
     setEmail(value);
-    if (errors.email) {
-      setErrors((current) => ({ ...current, email: undefined }));
-    }
+    clearFieldError("email");
   }
 
   function changePassword(value: string) {
     setPassword(value);
-    if (errors.password) {
-      setErrors((current) => ({ ...current, password: undefined }));
-    }
+    clearFieldError("password");
+  }
+
+  function switchMode(nextCreating: boolean) {
+    setCreating(nextCreating);
+    setErrors({});
+    setAttempted(false);
+    const path = window.location.pathname;
+    window.history.replaceState(null, "", nextCreating ? `${path}?new=1` : path);
   }
 
   function chooseDemoAccount(email: string) {
-    setCreating(false);
+    switchMode(false);
     setEmail(email);
     setPassword("demo");
-    setErrors({});
-    setAttempted(false);
     emailRef.current?.focus();
   }
 
@@ -127,7 +171,7 @@ export default function LoginPage() {
                       />
                     ) : null}
                   </h3>
-                  <p className="muted">{user.email}</p>
+                  <p className="muted">@{user.username} · {user.email}</p>
                 </div>
               </div>
               <span className={`pill soft login-status${user.verified ? " verified" : ""}`}>
@@ -146,6 +190,8 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => {
                   signOut();
+                  setUsername("");
+                  setDisplayName("");
                   setEmail("");
                   setPassword("");
                   setShowPassword(false);
@@ -162,36 +208,97 @@ export default function LoginPage() {
               <h1>{creating ? "Create your Nativ account" : "Sign in to Nativ"}</h1>
               <p className="muted login-intro">
                 {creating
-                  ? "Enter any email and any password to create this demo account. The email you use decides whether the account is verified."
+                  ? "Pick a username and display name, then enter any new email and any password. Accounts you create here start unverified."
                   : "Enter any email and any password. The email you use decides whether this session is verified."}
               </p>
 
-              <div className="login-demo-accounts" aria-label="Demo accounts">
-                <p className="panel-label">Try a demo account</p>
-                <div className="login-demo-account-list">
-                  {DEMO_SIGN_IN_ACCOUNTS.map((account) => (
-                    <button
-                      key={account.email}
-                      className="login-demo-account"
-                      type="button"
-                      onClick={() => chooseDemoAccount(account.email)}
-                    >
-                      <span>
-                        <strong>{account.displayName}</strong>
-                        <small>{account.role}</small>
-                      </span>
-                      <span className="login-demo-email">{account.email}</span>
-                    </button>
-                  ))}
+              {!creating ? (
+                <div className="login-demo-accounts" aria-label="Demo accounts">
+                  <p className="panel-label">Try a demo account</p>
+                  <div className="login-demo-account-list">
+                    {DEMO_SIGN_IN_ACCOUNTS.map((account) => (
+                      <button
+                        key={account.email}
+                        className="login-demo-account"
+                        type="button"
+                        onClick={() => chooseDemoAccount(account.email)}
+                      >
+                        <span>
+                          <strong>{account.displayName}</strong>
+                          <small>{account.role}</small>
+                        </span>
+                        <span className="login-demo-email">{account.email}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <p className="login-demo-note">Pick an account to fill in its email. Any password works.</p>
                 </div>
-                <p className="login-demo-note">Pick an account to fill in its email. Any password works.</p>
-              </div>
+              ) : null}
 
               <form className="login-form" method="post" onSubmit={handleSubmit} noValidate>
-                {attempted && (errors.email || errors.password) ? (
+                {attempted && (errors.username || errors.displayName || errors.email || errors.password || errors.form) ? (
                   <p className="auth-form-alert" role="alert">
-                    Check the highlighted fields and try again.
+                    {errors.form ?? "Check the highlighted fields and try again."}
                   </p>
+                ) : null}
+
+                {creating ? (
+                  <>
+                    <div className="auth-field">
+                      <label htmlFor="login-username">Username</label>
+                      <input
+                        ref={usernameRef}
+                        id="login-username"
+                        name="username"
+                        type="text"
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        required
+                        maxLength={USERNAME_MAX_LENGTH}
+                        placeholder="yourname"
+                        value={username}
+                        onChange={(event) => changeUsername(event.target.value)}
+                        aria-invalid={Boolean(errors.username)}
+                        aria-describedby={errors.username
+                          ? "login-username-hint login-username-error"
+                          : "login-username-hint"}
+                      />
+                      <span className="auth-field-hint" id="login-username-hint">
+                        Your username cannot be changed after you create your account.
+                      </span>
+                    </div>
+                    {errors.username ? (
+                      <p className="auth-field-error" id="login-username-error">{errors.username}</p>
+                    ) : null}
+
+                    <div className="auth-field">
+                      <label htmlFor="login-display-name">Display name</label>
+                      <input
+                        ref={displayNameRef}
+                        id="login-display-name"
+                        name="displayName"
+                        type="text"
+                        autoComplete="nickname"
+                        required
+                        maxLength={MAX_DISPLAY_NAME_LENGTH}
+                        placeholder="How your name appears"
+                        value={displayName}
+                        onChange={(event) => changeDisplayName(event.target.value)}
+                        aria-invalid={Boolean(errors.displayName)}
+                        aria-describedby={errors.displayName
+                          ? "login-display-name-hint login-display-name-error"
+                          : "login-display-name-hint"}
+                      />
+                      <span className="auth-field-hint" id="login-display-name-hint">
+                        You can change your display name only until you verify your account.
+                      </span>
+                    </div>
+                    {errors.displayName ? (
+                      <p className="auth-field-error" id="login-display-name-error">{errors.displayName}</p>
+                    ) : null}
+                  </>
                 ) : null}
 
                 <div className="auth-field">
@@ -223,7 +330,7 @@ export default function LoginPage() {
                       id="login-password"
                       name="password"
                       type={showPassword ? "text" : "password"}
-                      autoComplete="current-password"
+                      autoComplete={creating ? "new-password" : "current-password"}
                       required
                       placeholder="Any password"
                       value={password}
@@ -251,10 +358,36 @@ export default function LoginPage() {
                 </button>
               </form>
 
+              <p className="auth-switch">
+                {creating ? (
+                  <>
+                    Already have a Nativ account?{" "}
+                    <button
+                      className="auth-switch-button"
+                      type="button"
+                      onClick={() => switchMode(false)}
+                    >
+                      Sign in
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    New to Nativ?{" "}
+                    <button
+                      className="auth-switch-button"
+                      type="button"
+                      onClick={() => switchMode(true)}
+                    >
+                      Create account
+                    </button>
+                  </>
+                )}
+              </p>
+
               <p className="auth-legal">
                 Demo only: credentials never leave this browser and no password is
-                stored. Accounts are unverified unless their email is on the
-                verified list.
+                stored. Signing in with a verified demo email opens that verified
+                account. Accounts you create here start unverified.
               </p>
             </div>
           )}
@@ -282,8 +415,9 @@ export default function LoginPage() {
           </ul>
 
           <p className="login-story-footnote">
-            Prototype sign-in. Any password works; the email decides which demo
-            account you enter.
+            {creating
+              ? "Prototype account creation. Pick a username and display name; accounts created here are unverified and stay in this browser."
+              : "Prototype sign-in. Any password works; the email decides which demo account you enter."}
           </p>
         </section>
       </main>

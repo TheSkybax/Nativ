@@ -252,15 +252,18 @@ export function ProfileSpace({
   const profileEditRef = useRef(profileEdit);
   profileEditRef.current = profileEdit;
   const profilePictureRequestRef = useRef(0);
+  const profilePictureInputRef = useRef<HTMLInputElement | null>(null);
+  const restoreProfilePictureFocusRef = useRef(false);
   const { editing } = profileEdit;
   const account = isOwner
     ? { ...viewerProfile.account, ...profileEdit.saved }
     : viewedProfile.account;
+  // Visitors resolve the viewed account's picture by id inside ProfileAvatar.
   const headerAvatarImage = isOwner
     ? editing
       ? profileEdit.draft.avatarImage
       : profileEdit.saved.avatarImage
-    : viewedProfile.account.avatarImage ?? null;
+    : undefined;
   const profileDailyPhoto = getProfileDailyPhoto({
     isOpen: daily.isOpen,
     isOwner,
@@ -424,6 +427,7 @@ export function ProfileSpace({
     setProfilePictureStatus("");
     setPreparingProfilePicture(false);
     profilePictureRequestRef.current += 1;
+    restoreProfilePictureFocusRef.current = false;
     pendingBadgeDragRef.current = null;
     suppressBadgeClickRef.current = false;
   }, [viewedProfile.account.id]);
@@ -497,6 +501,7 @@ export function ProfileSpace({
   }
 
   function openProfileEdit() {
+    restoreProfilePictureFocusRef.current = false;
     setProfilePictureError("");
     setProfilePictureStatus("");
     dispatchProfileEdit({ type: "open" });
@@ -504,6 +509,7 @@ export function ProfileSpace({
 
   function cancelProfileEdit() {
     profilePictureRequestRef.current += 1;
+    restoreProfilePictureFocusRef.current = false;
     setPreparingProfilePicture(false);
     setProfilePictureError("");
     setProfilePictureStatus("");
@@ -525,6 +531,7 @@ export function ProfileSpace({
     }
 
     profilePictureRequestRef.current += 1;
+    restoreProfilePictureFocusRef.current = false;
     setPreparingProfilePicture(false);
     setProfilePictureError("");
     setProfilePictureStatus("");
@@ -541,6 +548,7 @@ export function ProfileSpace({
 
     const requestId = profilePictureRequestRef.current + 1;
     profilePictureRequestRef.current = requestId;
+    restoreProfilePictureFocusRef.current = true;
     setPreparingProfilePicture(true);
     setProfilePictureError("");
     setProfilePictureStatus("");
@@ -863,6 +871,20 @@ export function ProfileSpace({
     dispatchProfileEdit({ type: "sync-avatar-image", image: sharedAvatarImage });
   }, [isOwner, sharedAvatarImage]);
 
+  // The picker can return focus to the page body. Put it back on the upload
+  // control only when nothing else has taken focus.
+  useEffect(() => {
+    if (preparingProfilePicture || !editing || !restoreProfilePictureFocusRef.current) {
+      return;
+    }
+
+    restoreProfilePictureFocusRef.current = false;
+    const active = document.activeElement;
+    if (!active || active === document.body) {
+      profilePictureInputRef.current?.focus();
+    }
+  }, [editing, preparingProfilePicture]);
+
   useEffect(() => {
     if (!activeBadgeSlug) {
       return;
@@ -932,6 +954,7 @@ export function ProfileSpace({
           <div className="profile-header">
             <ProfileAvatar
               className="avatar large"
+              userId={account.id}
               image={headerAvatarImage}
               fallback={account.avatar}
             />
@@ -1078,11 +1101,11 @@ export function ProfileSpace({
                       </p>
                       <div className="profile-picture-edit-actions">
                         <input
+                          ref={profilePictureInputRef}
                           id="profile-picture-input"
                           className="sr-only profile-picture-input"
                           type="file"
                           accept="image/*"
-                          disabled={preparingProfilePicture}
                           aria-label="Upload profile picture"
                           aria-describedby={profilePictureError ? "profile-picture-hint profile-picture-error" : "profile-picture-hint"}
                           onChange={changeProfilePicture}

@@ -62,7 +62,7 @@ export function AccountSettingsSession() {
 function AccountSettings() {
   const { user } = useAuth();
   const { followedUserIds } = useFollow();
-  const { accountNameSettings, saveAccountNameSettings, avatarImage } = useProfileAppearance();
+  const { accountNameSettings, saveAccountNameSettings } = useProfileAppearance();
   const [draft, setDraft] = useState<AccountNameSettings | null>(accountNameSettings);
   const [attempted, setAttempted] = useState(false);
   const [savedMessage, setSavedMessage] = useState("");
@@ -138,7 +138,7 @@ function AccountSettings() {
         </p>
 
         <div className="account-settings-identity">
-          <ProfileAvatar className="avatar" image={avatarImage} fallback={user.avatar} />
+          <ProfileAvatar className="avatar" userId={user.id} fallback={user.avatar} />
           <div>
             <strong><PersonLink userId={user.id}>{previewName}</PersonLink></strong>
             {mode !== "member" ? (
@@ -149,6 +149,7 @@ function AccountSettings() {
               />
             ) : null}
             <p className="muted">@{user.username} · {user.email}</p>
+            <p className="muted account-settings-username-rule">Usernames cannot be changed.</p>
           </div>
         </div>
 
@@ -283,7 +284,7 @@ function AccountSettings() {
                   onChange={(event) => updateDraft({ mode: "member", displayName: event.target.value })}
                 />
                 <span className="account-settings-hint" id="account-display-name-hint">
-                  You can change this name at any time while your account is unverified.
+                  You can change your display name only until you verify your account.
                 </span>
               </label>
               {attempted && errors.displayName ? (

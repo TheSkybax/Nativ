@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth-provider";
 import { useFollow } from "@/components/follow-provider";
 import { LinkedText } from "@/components/linked-text";
 import { PersonLink } from "@/components/person-link";
+import { ProfileAvatar } from "@/components/profile-avatar";
 import { DailyPictureCameraIcon } from "@/components/daily-picture-icon";
 import { DailyPictureCaptureDialog } from "@/components/daily-picture-capture-dialog";
 import { DailyPicturePhotoView } from "@/components/daily-picture-photo";
@@ -112,7 +113,11 @@ function FollowedResponsesSection({
                     />
                   ) : null}
                   <div className="daily-picture-card-body">
-                    <div className="avatar daily-picture-avatar">{picture.avatar}</div>
+                    <ProfileAvatar
+                      className="avatar daily-picture-avatar"
+                      userId={picture.userId}
+                      fallback={picture.avatar}
+                    />
                     <div className="daily-picture-card-copy">
                       <div className="daily-picture-author-line">
                         <strong><PersonLink userId={picture.userId}>{picture.displayName}</PersonLink></strong>
@@ -483,9 +488,11 @@ export function DailyPictureExperience() {
                     loading="lazy"
                   />
                   <div className="daily-picture-card-body">
-                    <div className="avatar daily-picture-avatar">
-                      {isViewer && user ? user.avatar : picture.avatar}
-                    </div>
+                    <ProfileAvatar
+                      className="avatar daily-picture-avatar"
+                      userId={picture.userId}
+                      fallback={isViewer && user ? user.avatar : picture.avatar}
+                    />
                     <div className="daily-picture-card-copy">
                       <div className="daily-picture-author-line">
                         <strong
