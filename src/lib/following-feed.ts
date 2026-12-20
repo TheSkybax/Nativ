@@ -58,7 +58,8 @@ export function getFollowingFeedPosts(
       if (getPostCommunityId(post)) {
         return canViewCommunityPost(post, options.viewer, options.communities, options.joinedIds, {
           requireMembership: true,
-          followed: options.followed
+          followed: options.followed,
+          blocks: options.blocks
         });
       }
 

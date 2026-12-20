@@ -13,7 +13,10 @@ import {
   getSeededCommunityFeedPosts
 } from "@/lib/community-posts";
 import { hasDeletedPostInChain } from "@/lib/post-reposts";
-import { isPostFromBlockedUser } from "@/lib/social-rules";
+import {
+  canViewCommunityPostAuthor,
+  isCommunityOwnerBlocked
+} from "@/lib/community-blocks";
 import { filterPostsBySearch } from "@/lib/post-search";
 import {
   canModerateCommunityMember,
@@ -197,6 +200,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
     user?.id ?? null
   );
   const isAdmin = role === "admin";
+  const isStaffViewer = isAdmin || role === "moderator";
   const visibleTabIds = useMemo(() => getCommunityVisibleTabs(role), [role]);
   const viewer = useMemo(
     () => user
@@ -240,8 +244,12 @@ export function CommunitySpace({ slug }: { slug: string }) {
 
     return [...uniquePosts.values()]
       .filter((post) => !hasDeletedPostInChain(post, isDeleted))
-      .filter((post) => !isPostFromBlockedUser(post, user?.id, blockedPairs))
-      .filter((post) => canViewCommunityPost(post, postViewer, communities, joinedIds))
+      .filter((post) => canViewCommunityPostAuthor(community, post, user?.id, blockedPairs))
+      .filter((post) =>
+        canViewCommunityPost(post, postViewer, communities, joinedIds, {
+          blocks: blockedPairs
+        })
+      )
       .sort((first, second) => Date.parse(second.createdAt) - Date.parse(first.createdAt));
   }, [blockedPairs, communities, community, isDeleted, joinedIds, localPosts, resolvePost, user]);
 
@@ -280,10 +288,10 @@ export function CommunitySpace({ slug }: { slug: string }) {
       return [];
     }
 
-    return getCommunityLeadershipIds(community)
-      .filter((userId) => !isBlocked(userId))
-      .map((userId) => resolveDemoPerson(userId, viewer));
-  }, [community, isBlocked, viewer]);
+    return getCommunityLeadershipIds(community).map((userId) =>
+      resolveDemoPerson(userId, viewer)
+    );
+  }, [community, viewer]);
 
   const memberPeople = useMemo(() => {
     if (!community) {
@@ -295,16 +303,21 @@ export function CommunitySpace({ slug }: { slug: string }) {
     const seen = new Set<string>();
     const removed = (userId: string) =>
       community.bannedUserIds.includes(userId) || community.kickedUserIds.includes(userId);
-    const add = (userId: string | null | undefined) => {
-      if (!userId || seen.has(userId) || isBlocked(userId)) {
+    // Moderators stay in the roster because their posts stay visible in the
+    // community. Staff also keep seeing blocked members for moderation.
+    const add = (userId: string | null | undefined, keepBlocked = false) => {
+      if (!userId || seen.has(userId)) {
+        return;
+      }
+      if (isBlocked(userId) && !keepBlocked && !isStaffViewer) {
         return;
       }
       seen.add(userId);
       ids.push(userId);
     };
 
-    add(community.founderId);
-    community.moderatorIds.forEach(add);
+    add(community.founderId, true);
+    community.moderatorIds.forEach((userId) => add(userId, true));
 
     // Seeded spaces show a small sample of demo members instead of inventing
     // thousands of accounts to match the headline count.
@@ -327,7 +340,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
     }
 
     return ids.map((userId) => resolveDemoPerson(userId, listViewer));
-  }, [community, getJoinedUserIds, isBlocked, joinedIds, user, viewer]);
+  }, [community, getJoinedUserIds, isBlocked, isStaffViewer, joinedIds, user, viewer]);
 
   const filteredMemberPeople = useMemo(() => {
     const query = memberSearch.trim().toLowerCase().replace(/^@+/, "");
@@ -346,10 +359,10 @@ export function CommunitySpace({ slug }: { slug: string }) {
     () =>
       community
         ? community.bannedUserIds
-            .filter((userId) => !isBlocked(userId))
+            .filter((userId) => isStaffViewer || !isBlocked(userId))
             .map((userId) => resolveDemoPerson(userId, viewer))
         : [],
-    [community, isBlocked, viewer]
+    [community, isBlocked, isStaffViewer, viewer]
   );
 
   const auditEntries = useMemo(
@@ -438,6 +451,21 @@ export function CommunitySpace({ slug }: { slug: string }) {
     );
   }
 
+  if (user && isCommunityOwnerBlocked(community, user.id, blockedPairs)) {
+    return (
+      <div className="community-space-page">
+        <section className="panel community-missing-panel" role="alert">
+          <p className="eyebrow">Community unavailable</p>
+          <h1>This community isn&apos;t available</h1>
+          <p className="muted">This community is hidden from your experience.</p>
+          <Link className="primary-action" href="/communities">
+            Browse communities
+          </Link>
+        </section>
+      </div>
+    );
+  }
+
   if (user && isCommunityBanned(community, user.id)) {
     return (
       <div className="community-space-page">
@@ -456,12 +484,10 @@ export function CommunitySpace({ slug }: { slug: string }) {
   }
 
   const founder = resolveCommunityPerson(community.founderId, viewer);
-  const moderators = community.moderatorIds
-    .filter((userId) => !isBlocked(userId))
-    .map((userId) => ({
-      userId,
-      ...resolveCommunityPerson(userId, viewer)
-    }));
+  const moderators = community.moderatorIds.map((userId) => ({
+    userId,
+    ...resolveCommunityPerson(userId, viewer)
+  }));
   const founderIsViewer = user?.id === community.founderId;
   const invited = Boolean(
     user && community.invites.some((invite) => invite.userId === user.id)
@@ -631,12 +657,8 @@ export function CommunitySpace({ slug }: { slug: string }) {
               </div>
               <p className="community-started-line">
                 Started by{" "}
-                {isBlocked(community.founderId) ? (
-                  "a community member"
-                ) : (
-                  <PersonLink userId={community.founderId}>{founder.name}</PersonLink>
-                )}{" "}
-                · {formatCommunityDate(community.createdAt)}
+                <PersonLink userId={community.founderId}>{founder.name}</PersonLink> ·{" "}
+                {formatCommunityDate(community.createdAt)}
               </p>
             </div>
           ) : null}
@@ -862,6 +884,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
                         viewerVerificationType={user?.verificationType ?? "standard"}
                         canRepost={false}
                         showCommunityBadge={false}
+                        allowBlockedCommunityPost
                       />
                     ))}
                   </div>

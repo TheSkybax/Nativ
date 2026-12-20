@@ -1,3 +1,6 @@
+import { canViewCommunityPostAuthor } from "./community-blocks";
+import { normalizeBlockKey } from "./social-rules";
+
 export type CommunityVisibility = "public" | "private" | "restricted";
 export type CommunityMemberRole = "member" | "moderator" | "admin";
 
@@ -9,6 +12,8 @@ export type CommunityDefinition = {
   requiresVerification?: boolean;
   membersOnlyPosting?: boolean;
   verifiedOnlyParticipation?: boolean;
+  founderId?: string;
+  moderatorIds?: readonly string[];
   moderators?: Set<string>;
   bannedUsers?: Set<string>;
   blockedUsers?: Set<string>;
@@ -100,9 +105,21 @@ export function filterCommunityPosts(
   posts: CommunityPost[],
   options: {
     viewerId: string;
-    community: Pick<CommunityDefinition, "id" | "visibility" | "bannedUsers" | "blockedUsers">;
+    community: Pick<CommunityDefinition, "id" | "visibility" | "bannedUsers" | "blockedUsers"> &
+      Partial<Pick<CommunityDefinition, "founderId" | "moderatorIds">>;
   }
 ) {
+  // Older callers stored pair keys in either order; normalize them for the shared rule.
+  const blocks = new Set<string>();
+  for (const key of options.community.blockedUsers ?? []) {
+    const [first, second, ...rest] = key.split(":");
+    blocks.add(!first || !second || rest.length ? key : normalizeBlockKey(first, second));
+  }
+  const staff = {
+    founderId: options.community.founderId ?? "",
+    moderatorIds: options.community.moderatorIds ?? []
+  };
+
   return posts.filter((post) => {
     if (post.communityId !== options.community.id) {
       return false;
@@ -112,13 +129,6 @@ export function filterCommunityPosts(
       return false;
     }
 
-    if (
-      options.community.blockedUsers?.has(`${post.authorId}:${options.viewerId}`) ||
-      options.community.blockedUsers?.has(`${options.viewerId}:${post.authorId}`)
-    ) {
-      return false;
-    }
-
-    return true;
+    return canViewCommunityPostAuthor(staff, post, options.viewerId, blocks);
   });
 }

@@ -190,6 +190,48 @@ describe("Following feed distribution", () => {
     ).toEqual(["community-post-3", "post-3"]);
   });
 
+  it("hides a community from Following when the viewer is blocked with its owner", () => {
+    const posts = [
+      makePost({
+        id: "community-public",
+        authorId: "user-4",
+        communityId: "comm-1"
+      })
+    ];
+
+    expect(
+      getFollowingFeedPosts(
+        posts,
+        options({
+          joinedIds: new Set(["comm-1"]),
+          blocks: new Set(["new-user:user-1"])
+        })
+      ).map((post) => post.id)
+    ).toEqual([]);
+  });
+
+  it("hides a blocked moderator's community post in Following", () => {
+    const posts = [
+      makePost({
+        id: "moderator-post",
+        authorId: "user-2",
+        communityId: "comm-3"
+      })
+    ];
+
+    expect(
+      getFollowingFeedPosts(
+        posts,
+        options({
+          viewer: { id: "new-user", verified: true },
+          followed: new Set(["user-2"]),
+          joinedIds: new Set(["comm-3"]),
+          blocks: new Set(["new-user:user-2"])
+        })
+      ).map((post) => post.id)
+    ).toEqual([]);
+  });
+
   it("hides blocked authors and reposts that carry their posts", () => {
     const posts = [
       makePost({ id: "blocked-author", authorId: "user-2", visibility: "everyone" }),

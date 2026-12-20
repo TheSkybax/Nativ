@@ -14,6 +14,7 @@ import {
   normalizeCommunitySearchQuery
 } from "@/lib/communities";
 import { useAuth } from "./auth-provider";
+import { useBlocks } from "./block-provider";
 import { useCommunityMembership } from "./community-membership-provider";
 import { useCommunityStore } from "./community-store-provider";
 import { useRootBackdrop } from "./use-root-backdrop";
@@ -88,6 +89,7 @@ export function CommunityDirectory() {
   const { communities, ready: communitiesReady } = useCommunityStore();
   const { joinedIds } = useCommunityMembership();
   const { user, ready: authReady } = useAuth();
+  const { blockedPairs } = useBlocks();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLDivElement | null>(null);
   useRootBackdrop(headingRef);
@@ -98,9 +100,14 @@ export function CommunityDirectory() {
   const visibleCommunities = useMemo(
     () =>
       viewerReady
-        ? getCommunitiesVisibleToViewer(communities, user?.id ?? null, joinedIds)
+        ? getCommunitiesVisibleToViewer(
+            communities,
+            user?.id ?? null,
+            joinedIds,
+            blockedPairs
+          )
         : [],
-    [communities, joinedIds, user?.id, viewerReady]
+    [blockedPairs, communities, joinedIds, user?.id, viewerReady]
   );
   const popularTags = useMemo(
     () => getPopularCommunityTags(visibleCommunities),

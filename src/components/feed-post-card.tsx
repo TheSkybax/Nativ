@@ -731,7 +731,8 @@ export function FeedPostCard({
   viewerVerificationType = "standard",
   relatedPosts,
   visibilityLabel,
-  nested = false
+  nested = false,
+  allowBlockedCommunityPost = false
 }: {
   post: FeedPost;
   footer?: ReactNode;
@@ -749,6 +750,8 @@ export function FeedPostCard({
   visibilityLabel?: string;
   /** A card inside a repost: hide its own owner actions and share action. */
   nested?: boolean;
+  /** The community page already applied its role-aware block rules. */
+  allowBlockedCommunityPost?: boolean;
 }) {
   const { user: sessionUser } = useAuth();
   const { blockedPairs } = useBlocks();
@@ -761,6 +764,11 @@ export function FeedPostCard({
   const { resolvePost, isDeleted, updatePost, deletePost, localPosts } = usePostMutations();
   const { getComments, addComment } = usePostComments();
   const currentPost = resolvePost(post);
+  const postFromBlockedUser = isPostFromBlockedUser(
+    currentPost,
+    viewerId ?? sessionUser?.id,
+    blockedPairs
+  );
   const comments = getComments(post.id);
   const postImages = currentPost.images ?? [];
   const [commenting, setCommenting] = useState(false);
@@ -887,13 +895,7 @@ export function FeedPostCard({
   }
 
   // Blocking hides the blocked person's posts and any repost that carries them.
-  if (
-    isPostFromBlockedUser(
-      currentPost,
-      viewerId ?? sessionUser?.id,
-      blockedPairs
-    )
-  ) {
+  if (!allowBlockedCommunityPost && postFromBlockedUser) {
     return null;
   }
 
@@ -1127,7 +1129,11 @@ export function FeedPostCard({
               {reposted ? "✓ Reposted" : "↻ Repost"}
             </button>
           ) : null}
-          {!nested && !currentPost.ad ? <PostCopyLinkButton postId={currentPost.id} /> : null}
+          {!nested &&
+          !currentPost.ad &&
+          !(allowBlockedCommunityPost && postFromBlockedUser) ? (
+            <PostCopyLinkButton postId={currentPost.id} />
+          ) : null}
         </div>
         {communityInteractionLocked ? (
           <p className="post-interaction-note">{communityInteractionMessage}</p>

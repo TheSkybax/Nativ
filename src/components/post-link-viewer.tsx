@@ -95,7 +95,8 @@ export function PostLinkViewer() {
     ? !postCommunityId ||
       canViewCommunityPost(candidate, viewer, communities, joinedIds, {
         requireMembership: postCommunity?.visibility === "private",
-        followed: followedUserIds
+        followed: followedUserIds,
+        blocks: blockedPairs
       })
     : false;
   const post =

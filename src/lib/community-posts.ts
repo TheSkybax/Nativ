@@ -1,4 +1,5 @@
 import type { FeedPost } from "@/components/feed-post-card";
+import { isCommunityOwnerBlocked } from "./community-blocks";
 import type { PostImage } from "./post-images";
 import type { PostPoll } from "./post-poll";
 import {
@@ -239,6 +240,8 @@ export function canViewCommunityPost(
   options: {
     requireMembership?: boolean;
     followed?: ReadonlySet<string>;
+    /** Blocks that involve the viewer; an admin block removes access. */
+    blocks?: ReadonlySet<string>;
   } = {}
 ) {
   const communityId = getPostCommunityId(post);
@@ -250,6 +253,17 @@ export function canViewCommunityPost(
 
   // Banned people cannot see the community or any of its posts.
   if (community && isCommunityBanned(community, viewer?.id)) {
+    return false;
+  }
+
+  // A block with the admin removes the community and its posts from the
+  // viewer's experience, in both directions.
+  if (
+    community &&
+    viewer &&
+    options.blocks &&
+    isCommunityOwnerBlocked(community, viewer.id, options.blocks)
+  ) {
     return false;
   }
 
@@ -304,11 +318,13 @@ export function canViewCommunityPostInFollowing(
   viewer: { id: string; verified: boolean } | null,
   communities: readonly CommunityAccessShape[],
   joinedIds: ReadonlySet<string>,
-  followed: ReadonlySet<string> = new Set()
+  followed: ReadonlySet<string> = new Set(),
+  blocks: ReadonlySet<string> = new Set()
 ) {
   return canViewCommunityPost(post, viewer, communities, joinedIds, {
     requireMembership: true,
-    followed
+    followed,
+    blocks
   });
 }
 

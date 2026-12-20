@@ -151,4 +151,24 @@ describe("phase 3 communities", () => {
 
     expect(filtered.map((post) => post.id)).toEqual(["p-1"]);
   });
+
+  it("keeps a blocked moderator's community post for a member", () => {
+    const posts = [
+      { id: "p-1", authorId: "user-1", communityId: "c-1", createdAt: "2026-08-01T00:00:00Z" },
+      { id: "p-2", authorId: "user-3", communityId: "c-1", createdAt: "2026-08-03T00:00:00Z" }
+    ];
+
+    const filtered = filterCommunityPosts(posts, {
+      viewerId: "user-2",
+      community: {
+        id: "c-1",
+        visibility: "public",
+        founderId: "user-1",
+        moderatorIds: ["user-3"],
+        blockedUsers: new Set(["user-2:user-3"])
+      }
+    });
+
+    expect(filtered.map((post) => post.id)).toEqual(["p-1", "p-2"]);
+  });
 });

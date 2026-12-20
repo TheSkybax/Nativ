@@ -22,7 +22,9 @@ import {
   getCommunitiesVisibleToViewer,
   isCommunityBanned
 } from "@/lib/community-admin";
+import { isCommunityOwnerBlocked } from "@/lib/community-blocks";
 import { useAuth } from "./auth-provider";
+import { useBlocks } from "./block-provider";
 import { useCommunityMembership } from "./community-membership-provider";
 import { useCommunityStore } from "./community-store-provider";
 import { SimilarCommunityDialog } from "./similar-community-dialog";
@@ -40,6 +42,7 @@ export function CommunityCreateForm() {
   const { user } = useAuth();
   const { communities, ready, createCommunity } = useCommunityStore();
   const { join, joinedIds } = useCommunityMembership();
+  const { blockedPairs } = useBlocks();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [tagsInput, setTagsInput] = useState("");
@@ -95,9 +98,13 @@ export function CommunityCreateForm() {
     if (!nextErrors.name) {
       const exactMatch = findExactCommunityMatch(draft.name, communities);
       if (exactMatch) {
-        // Do not reveal the name or link of a community this person is banned from.
+        // Do not reveal the name or link of a community this person cannot access.
         const exactCommunity = communities.find((community) => community.id === exactMatch.id);
-        if (exactCommunity && isCommunityBanned(exactCommunity, user.id)) {
+        if (
+          exactCommunity &&
+          (isCommunityBanned(exactCommunity, user.id) ||
+            isCommunityOwnerBlocked(exactCommunity, user.id, blockedPairs))
+        ) {
           setNotice("That community name is not available. Choose another name.");
           return;
         }
@@ -115,7 +122,8 @@ export function CommunityCreateForm() {
     const visibleCommunities = getCommunitiesVisibleToViewer(
       communities,
       user.id,
-      joinedIds
+      joinedIds,
+      blockedPairs
     );
     const similar = findSimilarCommunities(draft, visibleCommunities);
     if (similar.length) {

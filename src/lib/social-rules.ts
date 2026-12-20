@@ -137,6 +137,24 @@ export function isBlockedPair(
   return blocks.has(normalizeBlockKey(viewerId, targetId));
 }
 
+/** Every author and reposter in a post chain, newest layer first. */
+export function getPostParticipantIds(post: BlockablePost | null | undefined): string[] {
+  const ids: string[] = [];
+  let current = post;
+
+  while (current) {
+    if (current.authorId) {
+      ids.push(current.authorId);
+    }
+    if (current.repostedBy?.id) {
+      ids.push(current.repostedBy.id);
+    }
+    current = current.originalPost;
+  }
+
+  return ids;
+}
+
 /**
  * A blocked person's post is hidden from the other person, and so is a repost
  * that carries their original post or was shared by them.
@@ -150,17 +168,9 @@ export function isPostFromBlockedUser(
     return false;
   }
 
-  if (post.authorId && isBlockedPair(viewerId, post.authorId, blocks)) {
-    return true;
-  }
-
-  if (post.repostedBy && isBlockedPair(viewerId, post.repostedBy.id, blocks)) {
-    return true;
-  }
-
-  return post.originalPost
-    ? isPostFromBlockedUser(post.originalPost, viewerId, blocks)
-    : false;
+  return getPostParticipantIds(post).some((userId) =>
+    isBlockedPair(viewerId, userId, blocks)
+  );
 }
 
 export function canAccessProfile(

@@ -1,4 +1,5 @@
 import { buildSession, isValidEmail, normalizeEmail } from "./auth-session";
+import { isCommunityOwnerBlocked } from "./community-blocks";
 import type { CommunityCard } from "./communities";
 import { demoPeople, type DemoPerson } from "./demo-people";
 import type { CommunityVisibility } from "./community-rules";
@@ -294,6 +295,8 @@ export function canReadCommunityPosts(
 }
 
 /** Banned people cannot find a community. Private spaces stay hidden from strangers. */
+const noBlocks: ReadonlySet<string> = new Set();
+
 export function isCommunityVisibleInDirectory(
   community: Pick<
     ManagedCommunity,
@@ -301,9 +304,15 @@ export function isCommunityVisibleInDirectory(
   > &
     Partial<Pick<ManagedCommunity, "bannedUserIds">>,
   viewerId: string | null,
-  joinedIds: ReadonlySet<string>
+  joinedIds: ReadonlySet<string>,
+  blocks: ReadonlySet<string> = noBlocks
 ) {
   if (isCommunityBanned(community, viewerId)) {
+    return false;
+  }
+
+  // A block between the viewer and the admin hides the community completely.
+  if (isCommunityOwnerBlocked(community, viewerId, blocks)) {
     return false;
   }
 
@@ -328,10 +337,11 @@ export function getCommunitiesVisibleToViewer<
 >(
   communities: readonly T[],
   viewerId: string | null,
-  joinedIds: ReadonlySet<string>
+  joinedIds: ReadonlySet<string>,
+  blocks: ReadonlySet<string> = noBlocks
 ): T[] {
   return communities.filter((community) =>
-    isCommunityVisibleInDirectory(community, viewerId, joinedIds)
+    isCommunityVisibleInDirectory(community, viewerId, joinedIds, blocks)
   );
 }
 
