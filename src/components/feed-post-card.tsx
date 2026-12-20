@@ -47,7 +47,7 @@ import { submitOnEnter } from "@/lib/enter-submit";
 import { canRepostPost, getPostAudience, hasDeletedPostInChain, hasRepostByViewer } from "@/lib/post-reposts";
 import type { PostComment } from "@/lib/post-comments";
 import { getProfileHref } from "@/lib/profile-href";
-import { isHiddenFromUnverifiedViewer } from "@/lib/social-rules";
+import { isHiddenFromUnverifiedViewer, isPostFromBlockedUser } from "@/lib/social-rules";
 import { useCommunityMembership } from "./community-membership-provider";
 import {
   CommunityMemberActionDialog,
@@ -58,6 +58,7 @@ import { LinkedText } from "./linked-text";
 import { PersonLink } from "./person-link";
 import { ProfileAvatar } from "./profile-avatar";
 import { useFollow } from "./follow-provider";
+import { useBlocks } from "./block-provider";
 import { PostImageViewer } from "./post-image-viewer";
 import { CommentLikeControl, PostLikeControl } from "./post-likes";
 import { usePostComments } from "./post-comments-provider";
@@ -750,6 +751,7 @@ export function FeedPostCard({
   nested?: boolean;
 }) {
   const { user: sessionUser } = useAuth();
+  const { blockedPairs } = useBlocks();
   const { communities, kickMember, banMember, logDeletedPost } = useCommunityStore();
   const { joinedIds, removeMembership } = useCommunityMembership();
   const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
@@ -881,6 +883,17 @@ export function FeedPostCard({
 
   // The original's visibility remains authoritative inside a repost.
   if (isHiddenFromUnverifiedViewer(currentPost, Boolean(sessionUser?.verified))) {
+    return null;
+  }
+
+  // Blocking hides the blocked person's posts and any repost that carries them.
+  if (
+    isPostFromBlockedUser(
+      currentPost,
+      viewerId ?? sessionUser?.id,
+      blockedPairs
+    )
+  ) {
     return null;
   }
 

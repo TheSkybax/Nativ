@@ -8,6 +8,8 @@ import { BadgeIcon } from "@/components/badge-icon";
 import { DailyPicturePhotoView } from "@/components/daily-picture-photo";
 import { useDailyPicture } from "@/components/daily-picture-provider";
 import { useFollow } from "@/components/follow-provider";
+import { useBlocks } from "@/components/block-provider";
+import { BlockUserDialog } from "@/components/block-user-dialog";
 import { PeopleDialog } from "@/components/people-dialog";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { ProfileCustomizationDialog } from "@/components/profile-customization-dialog";
@@ -52,7 +54,11 @@ import {
 import { hasDeletedPostInChain, isRepostByViewer } from "@/lib/post-reposts";
 import { getPostCommunityId } from "@/lib/post-community";
 import type { ProfileAccount, ProfileBadge, ProfileRecord } from "@/lib/demo-profiles";
-import { canViewPostForViewer } from "@/lib/social-rules";
+import {
+  canAccessProfile,
+  canViewPostForViewer,
+  isPostFromBlockedUser
+} from "@/lib/social-rules";
 type ProfilePostFilter = "posts" | "reposts" | "all";
 type ActiveBadgeDrag = {
   slug: BadgeSlug;
@@ -184,6 +190,7 @@ export function ProfileSpace({
     isFollowing,
     toggleFollow
   } = useFollow();
+  const { blockedPairs, hasBlocked, blockUser } = useBlocks();
   const daily = useDailyPicture();
   const viewerProfile =
     profiles.find((profile) => profile.account.id === viewer.id) ?? profiles[0];
@@ -192,9 +199,12 @@ export function ProfileSpace({
     profiles.find((profile) => profile.account.id === viewedAccountId) ??
     viewerProfile;
   const isOwner = viewedProfile.account.id === viewer.id;
+  const blockedFromProfile =
+    !isOwner && !canAccessProfile(viewer.id, viewedProfile.account.id, blockedPairs);
   const followsViewedProfile = !isOwner && isFollowing(viewedProfile.account.id);
   const [followerCountExpanded, setFollowerCountExpanded] = useState(false);
   const [connectionList, setConnectionList] = useState<"following" | "followers" | null>(null);
+  const [blockDialogOpen, setBlockDialogOpen] = useState(false);
   const [isCustomizing, setIsCustomizing] = useState(false);
   const [developerCatalogVisible, setDeveloperCatalogVisible] = useState(false);
   const [profileCustomization, setProfileCustomization] = useState(
@@ -210,6 +220,8 @@ export function ProfileSpace({
   const [visibleProfilePostCount, setVisibleProfilePostCount] = useState(PROFILE_POSTS_PAGE_SIZE);
   const [ownDailyPhotoUrl, setOwnDailyPhotoUrl] = useState<string | null>(null);
   const customizeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const blockTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const blockedPanelRef = useRef<HTMLElement | null>(null);
   const loadMoreProfilePostsRef = useRef<HTMLButtonElement | null>(null);
   const followingStatRef = useRef<HTMLButtonElement | null>(null);
   const followersStatRef = useRef<HTMLButtonElement | null>(null);
@@ -291,7 +303,8 @@ export function ProfileSpace({
   const existingProfilePosts = (isOwner ? [...localPosts, ...viewerProfile.posts] : viewedProfile.posts)
     .filter((post) => !getPostCommunityId(post))
     .map((post) => postMutations.resolvePost(post))
-    .filter((post) => !hasDeletedPostInChain(post, postMutations.isDeleted));
+    .filter((post) => !hasDeletedPostInChain(post, postMutations.isDeleted))
+    .filter((post) => !isPostFromBlockedUser(post, viewer.id, blockedPairs));
   const profilePostsWithVisibility = existingProfilePosts
     .filter((post) => canViewPostForViewer(post, viewer, followedUserIds));
   const displayedPostCount = existingProfilePosts.length;
@@ -366,12 +379,14 @@ export function ProfileSpace({
         targetId: viewedProfile.account.id,
         viewer: viewerConnectionPerson,
         followedUserIds,
+        blocks: blockedPairs,
         extraPeople: connectionPeoplePool
       }),
     [
       viewedProfile.account.id,
       viewerConnectionPerson,
       followedUserIds,
+      blockedPairs,
       connectionPeoplePool
     ]
   );
@@ -418,6 +433,7 @@ export function ProfileSpace({
     setHoveredBadgeSlug(null);
     setIsBadgePopupClosing(false);
     setActiveBadgeDrag(null);
+    setBlockDialogOpen(false);
     setBadgeReorderAnnouncement("");
     setIsCustomizing(false);
     setDeveloperCatalogVisible(false);
@@ -923,6 +939,52 @@ export function ProfileSpace({
     return () => document.removeEventListener("click", dismissOnOutsideClick);
   }, [activeBadgeSlug]);
 
+  useEffect(() => {
+    if (blockedFromProfile) {
+      blockedPanelRef.current?.focus();
+    }
+  }, [blockedFromProfile, viewedProfile.account.id]);
+
+  if (blockedFromProfile) {
+    const viewerBlockedAccount = hasBlocked(account.id);
+
+    return (
+      <div className="profile-page">
+        <section
+          ref={blockedPanelRef}
+          className="panel profile-blocked-panel"
+          role={viewerBlockedAccount ? "status" : "alert"}
+          aria-labelledby="profile-blocked-heading"
+          tabIndex={-1}
+        >
+          <p className="eyebrow">
+            {viewerBlockedAccount ? "Blocked account" : "Profile unavailable"}
+          </p>
+          <h1 id="profile-blocked-heading">
+            {viewerBlockedAccount
+              ? `You blocked @${account.username}`
+              : "This profile isn't available"}
+          </h1>
+          <p className="muted">
+            {viewerBlockedAccount
+              ? "Neither of you can see the other's posts, comments, or profile. You also cannot send mail or follow each other. Unblock this account in Settings to restore access."
+              : "You cannot view this profile right now."}
+          </p>
+          <div className="profile-blocked-actions">
+            {viewerBlockedAccount ? (
+              <Link className="primary-action" href="/settings">
+                Open settings
+              </Link>
+            ) : null}
+            <button className="text-button" type="button" onClick={goToOwnProfile}>
+              Back to my profile
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="profile-page">
       {isOwner && !viewer.verified ? (
@@ -1004,7 +1066,15 @@ export function ProfileSpace({
                   >
                     {followsViewedProfile ? "Following" : "Follow"}
                   </button>
-                  <button className="profile-action subtle-action" type="button">More</button>
+                  <button
+                    ref={blockTriggerRef}
+                    className="profile-action subtle-action block-action"
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => setBlockDialogOpen(true)}
+                  >
+                    Block
+                  </button>
                 </>
               )}
             </div>
@@ -1472,6 +1542,24 @@ export function ProfileSpace({
           viewerNameColor={profileNameColorStyles[sharedNameColor]}
           emptyMessage={connectionEmptyMessage}
           onClose={closeConnections}
+        />
+      ) : null}
+
+      {!isOwner && blockDialogOpen ? (
+        <BlockUserDialog
+          target={{
+            userId: account.id,
+            displayName: account.displayName,
+            username: account.username
+          }}
+          onCancel={() => {
+            setBlockDialogOpen(false);
+            blockTriggerRef.current?.focus();
+          }}
+          onConfirm={() => {
+            blockUser(account.id);
+            setBlockDialogOpen(false);
+          }}
         />
       ) : null}
     </div>

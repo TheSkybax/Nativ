@@ -70,6 +70,26 @@ describe("notifications", () => {
     expect(new Set(notifications.map((entry) => entry.id)).size).toBe(notifications.length);
   });
 
+  it("drops notifications from blocked people and blocked posts", () => {
+    const notifications = buildNotifications({
+      viewerId: "user-1",
+      posts: getNotificationSeedPosts(),
+      isBlockedUser: (userId) => userId === "user-3",
+      getComments: getDemoCommentsForPost,
+      getPostLikers: getDemoLikersForPost,
+      getCommentLikers: getDemoLikersForComment
+    });
+
+    expect(notifications.length).toBeGreaterThan(0);
+    expect(notifications.some((entry) => entry.actor.userId === "user-3")).toBe(false);
+    expect(notifications.some((entry) => entry.postId === "post-3")).toBe(false);
+    expect(
+      notifications.some(
+        (entry) => entry.kind === "post-comment" && entry.actor.displayName === "Maya H."
+      )
+    ).toBe(false);
+  });
+
   it("keeps only other people's activity on the viewer's posts and comments", () => {
     const posts: NotificationPost[] = [
       { id: "own-post", authorId: "viewer", text: "My post", createdAt: "2026-12-19T09:00:00.000Z" },

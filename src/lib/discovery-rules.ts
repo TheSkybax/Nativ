@@ -3,7 +3,7 @@ export type DiscoveryViewer = {
   verified: boolean;
 };
 
-import { canViewPostForViewer } from "./social-rules";
+import { canViewPostForViewer, isPostFromBlockedUser } from "./social-rules";
 import { getPostCommunityId } from "./post-community";
 
 export type DiscoveryPost = {
@@ -16,6 +16,13 @@ export type DiscoveryPost = {
   contentType?: "text" | "photo" | "video" | "poll";
   tags?: ReadonlyArray<string>;
   communityId?: string;
+  repostedBy?: {
+    id: string;
+    displayName: string;
+    avatar: string;
+    verified?: boolean;
+    verificationType?: "founder" | "standard" | "creator";
+  };
   originalPost?: DiscoveryPost;
   author?: {
     displayName?: string;
@@ -39,20 +46,12 @@ export type RankedDiscoveryPost = DiscoveryPost & {
 
 export type DiscoveryOptions = {
   followed?: ReadonlySet<string>;
-  blocks?: Set<string>;
+  blocks?: ReadonlySet<string>;
   limit?: number;
   engagement?: Readonly<Record<string, PostEngagement>>;
   /** Viewer-owned reposts allowed into the trending list. */
   allowedOwnPostIds?: ReadonlySet<string>;
 };
-
-function isBlockedPair(viewerId: string, targetId: string, blocks: Set<string>) {
-  if (viewerId === targetId) {
-    return false;
-  }
-
-  return blocks.has([viewerId, targetId].sort().join(":"));
-}
 
 function validCount(value: number | undefined) {
   return value !== undefined && Number.isFinite(value) && value > 0
@@ -88,7 +87,7 @@ export function buildDiscoveryFeed(
         return false;
       }
 
-      if (isBlockedPair(viewer.id, post.authorId, blocks)) {
+      if (isPostFromBlockedUser(post, viewer.id, blocks)) {
         return false;
       }
 

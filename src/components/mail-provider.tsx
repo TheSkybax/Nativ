@@ -40,6 +40,7 @@ import {
   type MailThread
 } from "@/lib/mail";
 import { useAuth } from "./auth-provider";
+import { useBlocks } from "./block-provider";
 import { useProfileAppearance } from "./profile-appearance-provider";
 
 type SendMailResult =
@@ -90,6 +91,7 @@ function readLatestStoredState(fallback: MailState): MailState {
 
 export function MailProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const { isBlocked } = useBlocks();
   const { displayName: profileDisplayName } = useProfileAppearance();
   const viewerId = user?.id ?? null;
   const [state, setState] = useState<MailState>(() => createEmptyMailState());
@@ -163,14 +165,14 @@ export function MailProvider({ children }: { children: ReactNode }) {
   const recipients = useMemo(
     () =>
       mergedAccounts
-        .filter((account) => account.id !== viewerId)
+        .filter((account) => account.id !== viewerId && !isBlocked(account.id))
         .sort(
           (left, right) =>
             left.displayName.localeCompare(right.displayName, "en", {
               sensitivity: "base"
             }) || left.id.localeCompare(right.id)
         ),
-    [mergedAccounts, viewerId]
+    [isBlocked, mergedAccounts, viewerId]
   );
 
   const mergedMessages = useMemo(
@@ -187,9 +189,10 @@ export function MailProvider({ children }: { children: ReactNode }) {
       viewerId,
       messages: mergedMessages,
       readIds: state.reads[viewerId] ?? [],
-      accounts: mergedAccounts
+      accounts: mergedAccounts,
+      isBlockedUser: isBlocked
     });
-  }, [mergedAccounts, mergedMessages, state.reads, viewerId]);
+  }, [isBlocked, mergedAccounts, mergedMessages, state.reads, viewerId]);
 
   const sendMail = useCallback(
     (draft: MailDraft): SendMailResult => {
@@ -200,8 +203,15 @@ export function MailProvider({ children }: { children: ReactNode }) {
       const latest = readLatestStoredState(stateRef.current);
       const latestAccounts = mergeMailAccounts(latest.accounts);
       const knownAccounts = getKnownMailAccounts(latestAccounts);
+      const recipientId = draft.toId.trim();
+      if (recipientId && isBlocked(recipientId)) {
+        return {
+          ok: false,
+          errors: { toId: "You cannot send mail to this member." }
+        };
+      }
       const recipientIds = knownAccounts
-        .filter((account) => account.id !== user.id)
+        .filter((account) => account.id !== user.id && !isBlocked(account.id))
         .map((account) => account.id);
       const errors = validateMailDraft(draft, {
         viewerId: user.id,
@@ -211,7 +221,6 @@ export function MailProvider({ children }: { children: ReactNode }) {
         return { ok: false, errors };
       }
 
-      const recipientId = draft.toId.trim();
       const recipientAccount =
         knownAccounts.find((account) => account.id === recipientId) ?? null;
       const message: MailMessage = {
@@ -246,7 +255,7 @@ export function MailProvider({ children }: { children: ReactNode }) {
 
       return { ok: true, threadId: message.threadId };
     },
-    [accountForUser, applyUpdate, user]
+    [accountForUser, applyUpdate, isBlocked, user]
   );
 
   const sendReply = useCallback(
@@ -274,6 +283,9 @@ export function MailProvider({ children }: { children: ReactNode }) {
       const partnerId = getThreadPartnerId(threadMessages, user.id);
       if (!partnerId) {
         return { ok: false, error: "This thread is no longer available." };
+      }
+      if (isBlocked(partnerId)) {
+        return { ok: false, error: "You cannot reply to this member." };
       }
 
       const subject = sortMailMessages(threadMessages)[0]?.subject ?? "";
@@ -306,7 +318,7 @@ export function MailProvider({ children }: { children: ReactNode }) {
 
       return { ok: true };
     },
-    [accountForUser, applyUpdate, user]
+    [accountForUser, applyUpdate, isBlocked, user]
   );
 
   const markThreadRead = useCallback(

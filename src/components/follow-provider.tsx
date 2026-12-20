@@ -10,12 +10,14 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { useAuth } from "./auth-provider";
+import { useBlocks } from "./block-provider";
 import {
   createDemoFollowState,
   parseStoredDemoFollowState,
   toggleDemoFollow,
   type DemoFollowState
 } from "@/lib/follow-graph";
+import { isBlockedPair } from "@/lib/social-rules";
 
 type FollowContextValue = {
   followedUserIds: ReadonlySet<string>;
@@ -63,6 +65,7 @@ function writeStoredFollowState(state: DemoFollowState) {
  */
 export function FollowProvider({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth();
+  const { blockedPairs } = useBlocks();
   const viewerId = user?.id ?? null;
   // The browser's stored graph is available before the auth effect runs, so a
   // reload does not paint the seed state for a frame before the saved state.
@@ -104,15 +107,50 @@ export function FollowProvider({ children }: { children: ReactNode }) {
     writeStoredFollowState(seeded);
   }, [ready, viewerId]);
 
+  // Blocking severs the follow on both sides. Drop blocked accounts from the
+  // saved follows too, so unblocking later does not bring the follow back.
+  useEffect(() => {
+    if (!ready || !viewerId || state.viewerId !== viewerId) {
+      return;
+    }
+
+    if (
+      !state.followedUserIds.some((id) =>
+        isBlockedPair(viewerId, id, blockedPairs)
+      )
+    ) {
+      return;
+    }
+
+    const next = {
+      viewerId,
+      followedUserIds: state.followedUserIds.filter(
+        (id) => !isBlockedPair(viewerId, id, blockedPairs)
+      )
+    };
+    setState(next);
+    writeStoredFollowState(next);
+  }, [blockedPairs, ready, state, viewerId]);
+
   // Between an account change and the reset effect, render the new account's
-  // seed rather than briefly showing the previous viewer's follows.
-  const activeState = useMemo(
-    () =>
+  // seed rather than briefly showing the previous viewer's follows. Blocked
+  // accounts never count as followed while the block is active.
+  const activeState = useMemo(() => {
+    const base =
       state.viewerId === viewerId
         ? state
-        : createDemoFollowState(viewerId),
-    [state, viewerId]
-  );
+        : createDemoFollowState(viewerId);
+    if (!viewerId) {
+      return base;
+    }
+
+    const followedUserIds = base.followedUserIds.filter(
+      (id) => !isBlockedPair(viewerId, id, blockedPairs)
+    );
+    return followedUserIds.length === base.followedUserIds.length
+      ? base
+      : { ...base, followedUserIds };
+  }, [blockedPairs, state, viewerId]);
   const followedUserIds = useMemo(
     () => new Set(activeState.followedUserIds),
     [activeState]
@@ -124,6 +162,10 @@ export function FollowProvider({ children }: { children: ReactNode }) {
   );
   const toggleFollow = useCallback(
     (userId: string) => {
+      if (!viewerId || isBlockedPair(viewerId, userId, blockedPairs)) {
+        return;
+      }
+
       const next = toggleDemoFollow(activeState, userId);
       if (next === activeState) {
         return;
@@ -132,7 +174,7 @@ export function FollowProvider({ children }: { children: ReactNode }) {
       setState(next);
       writeStoredFollowState(next);
     },
-    [activeState]
+    [activeState, blockedPairs, viewerId]
   );
   const value = useMemo(
     () => ({

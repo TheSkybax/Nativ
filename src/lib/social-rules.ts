@@ -111,6 +111,14 @@ export type PostLike = {
   createdAt: string;
   isAd?: boolean;
   text?: string;
+  repostedBy?: { id: string };
+  originalPost?: PostLike;
+};
+
+export type BlockablePost = {
+  authorId?: string;
+  repostedBy?: { id: string };
+  originalPost?: BlockablePost;
 };
 
 export function normalizeBlockKey(a: string, b: string) {
@@ -120,7 +128,7 @@ export function normalizeBlockKey(a: string, b: string) {
 export function isBlockedPair(
   viewerId: string,
   targetId: string,
-  blocks: Set<string>
+  blocks: ReadonlySet<string>
 ) {
   if (viewerId === targetId) {
     return false;
@@ -129,10 +137,36 @@ export function isBlockedPair(
   return blocks.has(normalizeBlockKey(viewerId, targetId));
 }
 
+/**
+ * A blocked person's post is hidden from the other person, and so is a repost
+ * that carries their original post or was shared by them.
+ */
+export function isPostFromBlockedUser(
+  post: BlockablePost,
+  viewerId: string | null | undefined,
+  blocks: ReadonlySet<string>
+): boolean {
+  if (!viewerId) {
+    return false;
+  }
+
+  if (post.authorId && isBlockedPair(viewerId, post.authorId, blocks)) {
+    return true;
+  }
+
+  if (post.repostedBy && isBlockedPair(viewerId, post.repostedBy.id, blocks)) {
+    return true;
+  }
+
+  return post.originalPost
+    ? isPostFromBlockedUser(post.originalPost, viewerId, blocks)
+    : false;
+}
+
 export function canAccessProfile(
   viewerId: string,
   targetId: string,
-  blocks: Set<string>
+  blocks: ReadonlySet<string>
 ) {
   if (viewerId === targetId) {
     return true;
@@ -148,7 +182,7 @@ export function canInteractWithUser(
   viewer: Viewer,
   target: Viewer,
   setting: InteractionSetting,
-  blocks: Set<string>,
+  blocks: ReadonlySet<string>,
   options: { targetFollowers?: ReadonlySet<string> } = {}
 ) {
   if (viewer.id === target.id) {
@@ -181,8 +215,8 @@ export function filterPostsForViewer(
   posts: ReadonlyArray<PostLike>,
   viewer: Viewer,
   options: {
-    followed?: Set<string>;
-    blocks?: Set<string>;
+    followed?: ReadonlySet<string>;
+    blocks?: ReadonlySet<string>;
   } = {}
 ) {
   const followed = options.followed ?? new Set<string>();
@@ -194,7 +228,7 @@ export function filterPostsForViewer(
         return false;
       }
 
-      if (isBlockedPair(viewer.id, post.authorId, blocks)) {
+      if (isPostFromBlockedUser(post, viewer.id, blocks)) {
         return false;
       }
 
@@ -226,8 +260,8 @@ export function getChronologicalFollowingFeed(
   posts: ReadonlyArray<PostLike>,
   options: {
     viewerId: string;
-    followed: Set<string>;
-    blocks: Set<string>;
+    followed: ReadonlySet<string>;
+    blocks: ReadonlySet<string>;
     viewerVerified: boolean;
     showVerifiedOnly?: boolean;
   }
@@ -238,7 +272,7 @@ export function getChronologicalFollowingFeed(
         return false;
       }
 
-      if (isBlockedPair(options.viewerId, post.authorId, options.blocks)) {
+      if (isPostFromBlockedUser(post, options.viewerId, options.blocks)) {
         return false;
       }
 

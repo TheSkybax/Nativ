@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { useBlocks } from "@/components/block-provider";
 import { useFollow } from "@/components/follow-provider";
 import { SignInPrompt } from "@/components/sign-in-prompt";
 import { VerifiedSeal } from "@/components/verified-seal";
@@ -26,6 +27,8 @@ import {
   getProfileConnections,
   toConnectionViewer
 } from "@/lib/profile-connections";
+import { readCreatedAccounts } from "@/lib/account-creation";
+import { demoPeople } from "@/lib/demo-people";
 import { getVerificationBadgeTitle } from "@/lib/verification";
 
 const subscribeToNothing = () => () => {};
@@ -62,10 +65,13 @@ export function AccountSettingsSession() {
 function AccountSettings() {
   const { user } = useAuth();
   const { followedUserIds } = useFollow();
+  const { blockedPairs, blockedUserIds, unblockUser } = useBlocks();
+  const blockedSectionRef = useRef<HTMLElement | null>(null);
   const { accountNameSettings, saveAccountNameSettings } = useProfileAppearance();
   const [draft, setDraft] = useState<AccountNameSettings | null>(accountNameSettings);
   const [attempted, setAttempted] = useState(false);
   const [savedMessage, setSavedMessage] = useState("");
+  const [blockedNotice, setBlockedNotice] = useState("");
 
   // The provider loads any saved browser choice after mount and replaces the
   // settings object after a save. Keep the form in step with that choice.
@@ -89,8 +95,41 @@ function AccountSettings() {
   const followerCount = getProfileConnections({
     targetId: currentUser.id,
     viewer: toConnectionViewer(currentUser),
-    followedUserIds
+    followedUserIds,
+    blocks: blockedPairs
   }).followers.length;
+  const knownPeople = new Map<
+    string,
+    { userId: string; displayName: string; username: string; avatar: string }
+  >();
+  for (const person of demoPeople) {
+    knownPeople.set(person.userId, {
+      userId: person.userId,
+      displayName: person.displayName,
+      username: person.username,
+      avatar: person.avatar
+    });
+  }
+  for (const created of Object.values(readCreatedAccounts())) {
+    const id = `demo-${created.username}`;
+    if (!knownPeople.has(id)) {
+      knownPeople.set(id, {
+        userId: id,
+        displayName: created.displayName,
+        username: created.username,
+        avatar: created.displayName.slice(0, 2).toUpperCase() || "NA"
+      });
+    }
+  }
+  const blockedPeople = blockedUserIds.map(
+    (id) =>
+      knownPeople.get(id) ?? {
+        userId: id,
+        displayName: "Nativ member",
+        username: id.replace(/^demo-/, ""),
+        avatar: "NA"
+      }
+  );
 
   function updateDraft(next: AccountNameSettings) {
     setDraft(next);
@@ -334,6 +373,77 @@ function AccountSettings() {
             <p className="account-settings-saved" role="status">{savedMessage}</p>
           ) : null}
         </form>
+      </section>
+
+      <section
+        ref={blockedSectionRef}
+        className="panel account-settings-blocked"
+        aria-labelledby="blocked-accounts-heading"
+        tabIndex={-1}
+      >
+        <div className="account-settings-blocked-head">
+          <div>
+            <p className="eyebrow">Privacy</p>
+            <h2 id="blocked-accounts-heading">Blocked accounts</h2>
+            <p className="muted account-settings-blocked-intro">
+              Blocked people cannot see your posts, comments, or profile. You
+              cannot see theirs, send them mail, or follow each other.
+            </p>
+          </div>
+          {blockedPeople.length > 0 ? (
+            <span className="blocked-count">
+              {blockedPeople.length} blocked
+            </span>
+          ) : null}
+        </div>
+
+        {blockedPeople.length > 0 ? (
+          <ul className="blocked-list" aria-label="Blocked accounts">
+            {blockedPeople.map((person) => (
+              <li key={person.userId} className="blocked-row">
+                <ProfileAvatar
+                  className="avatar blocked-avatar"
+                  userId={person.userId}
+                  fallback={person.avatar}
+                />
+                <span className="blocked-person">
+                  <strong>
+                    <PersonLink userId={person.userId}>{person.displayName}</PersonLink>
+                  </strong>
+                  <span className="blocked-username">@{person.username}</span>
+                </span>
+                <button
+                  className="blocked-unblock-button"
+                  type="button"
+                  aria-label={`Unblock ${person.displayName}`}
+                  onClick={() => {
+                    unblockUser(person.userId);
+                    setBlockedNotice(
+                      person.displayName.endsWith(".")
+                        ? `Unblocked ${person.displayName}`
+                        : `Unblocked ${person.displayName}.`
+                    );
+                    window.requestAnimationFrame(() =>
+                      blockedSectionRef.current?.focus()
+                    );
+                  }}
+                >
+                  Unblock
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="blocked-empty">
+            You have not blocked anyone. Open a profile and choose Block to
+            block someone.
+          </p>
+        )}
+        {blockedNotice ? (
+          <p className="account-settings-saved" role="status">
+            {blockedNotice}
+          </p>
+        ) : null}
       </section>
 
       <section className="panel account-settings-guide" aria-labelledby="verification-guide-heading">

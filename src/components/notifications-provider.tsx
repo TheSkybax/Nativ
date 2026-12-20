@@ -21,6 +21,7 @@ import {
   type NotificationReadMap
 } from "@/lib/notifications";
 import { useAuth } from "./auth-provider";
+import { useBlocks } from "./block-provider";
 import { usePostComments } from "./post-comments-provider";
 import { usePostLikes } from "./post-likes-provider";
 import { usePostMutations } from "./post-mutations-provider";
@@ -37,6 +38,7 @@ const EMPTY_READ_IDS: readonly string[] = [];
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const { isBlocked } = useBlocks();
   const viewerId = user?.id ?? null;
   const { localPosts, resolvePost, isDeleted } = usePostMutations();
   const { getLikers, getCommentLikers } = usePostLikes();
@@ -67,14 +69,16 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       viewerId,
       posts: [...localPosts.map(resolvePost), ...seedPosts],
       isDeletedPost: isDeleted,
+      isBlockedUser: isBlocked,
       getComments,
       getPostLikers: getLikers,
       getCommentLikers
-    });
+    }).filter((notification) => !isBlocked(notification.actor.userId));
   }, [
     getCommentLikers,
     getComments,
     getLikers,
+    isBlocked,
     isDeleted,
     localPosts,
     resolvePost,

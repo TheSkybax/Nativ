@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { useFollow } from "@/components/follow-provider";
+import { useBlocks } from "@/components/block-provider";
 import { LinkedText } from "@/components/linked-text";
 import { PersonLink } from "@/components/person-link";
 import { ProfileAvatar } from "@/components/profile-avatar";
@@ -138,6 +139,7 @@ function FollowedResponsesSection({
 export function DailyPictureExperience() {
   const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
   const { user, ready: authReady } = useAuth();
+  const { isBlocked } = useBlocks();
   const { followedUserIds } = useFollow();
   const daily = useDailyPicture();
   const [photo, setPhoto] = useState<File | null>(null);
@@ -242,6 +244,9 @@ export function DailyPictureExperience() {
     todayResponses,
     followedUserIds,
     user?.id
+  );
+  const visibleYesterdayPictures = yesterdayPictures.filter(
+    (picture) => !isBlocked(picture.userId)
   );
 
   if (!daily.ready || !authReady) {
@@ -401,11 +406,11 @@ export function DailyPictureExperience() {
               <p className="eyebrow">Yesterday · {formatCalendarDate(daily.yesterdayDateKey)}</p>
               <h2 id="yesterday-pictures-heading">Yesterday&apos;s pictures</h2>
             </div>
-            <span className="muted">{yesterdayPictures.length} pictures</span>
+            <span className="muted">{visibleYesterdayPictures.length} pictures</span>
           </div>
 
           <div className="daily-picture-grid">
-            {yesterdayPictures.map((picture) => {
+            {visibleYesterdayPictures.map((picture) => {
               const person = demoPeople.find((entry) => entry.userId === picture.userId);
               const isViewer = Boolean(user && picture.userId === user.id);
               const pictureName =

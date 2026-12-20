@@ -4,6 +4,7 @@ import {
   getFollowerIds,
   type DemoFollowState
 } from "./follow-graph";
+import { isBlockedPair } from "./social-rules";
 
 export type ProfileConnections = {
   followers: DemoPerson[];
@@ -22,6 +23,8 @@ export type ConnectionViewer = {
 
 export type ProfileConnectionOptions = {
   targetId: string;
+  /** Pair keys for blocks that involve the viewer. */
+  blocks?: ReadonlySet<string>;
   /** Session profiles, so invited people resolve in lists and links. */
   extraPeople?: readonly DemoPerson[];
 } & (
@@ -66,6 +69,7 @@ export function getProfileConnections(
 ): ProfileConnections {
   const { targetId, extraPeople = [] } = options;
   const viewer = options.viewer ?? null;
+  const blocks = options.blocks ?? new Set<string>();
   const state: DemoFollowState | null = options.viewer
     ? {
         viewerId: options.viewer.id,
@@ -91,7 +95,13 @@ export function getProfileConnections(
   const resolvePeople = (userIds: readonly string[], excludeId: string) =>
     userIds.flatMap((userId) => {
       const person = peopleById.get(userId);
-      return person && userId !== excludeId ? [person] : [];
+      if (!person || userId === excludeId) {
+        return [];
+      }
+      if (viewer && isBlockedPair(viewer.id, userId, blocks)) {
+        return [];
+      }
+      return [person];
     });
 
   const following = resolvePeople(

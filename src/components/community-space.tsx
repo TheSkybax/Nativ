@@ -13,6 +13,7 @@ import {
   getSeededCommunityFeedPosts
 } from "@/lib/community-posts";
 import { hasDeletedPostInChain } from "@/lib/post-reposts";
+import { isPostFromBlockedUser } from "@/lib/social-rules";
 import { filterPostsBySearch } from "@/lib/post-search";
 import {
   canModerateCommunityMember,
@@ -41,6 +42,7 @@ import {
 import { demoPeople, type DemoPerson } from "@/lib/demo-people";
 import { profileNameColorStyles } from "@/lib/personalization";
 import { useAuth } from "./auth-provider";
+import { useBlocks } from "./block-provider";
 import { CommunityJoinButton } from "./community-join-button";
 import { useCommunityMembership } from "./community-membership-provider";
 import { useCommunityStore } from "./community-store-provider";
@@ -169,6 +171,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
   const { hasJoined, joinedIds, getJoinedUserIds, removeMembership } = useCommunityMembership();
   const { localPosts, addPost, resolvePost, isDeleted } = usePostMutations();
   const { user, ready: authReady } = useAuth();
+  const { isBlocked, blockedPairs } = useBlocks();
   const { nameColor, displayName: profileDisplayName, avatarImage: profileAvatarImage } = useProfileAppearance();
   const [activeTab, setActiveTab] = useState<CommunityTabId>("overview");
   const [peopleList, setPeopleList] = useState<PeopleListKind | null>(null);
@@ -237,9 +240,10 @@ export function CommunitySpace({ slug }: { slug: string }) {
 
     return [...uniquePosts.values()]
       .filter((post) => !hasDeletedPostInChain(post, isDeleted))
+      .filter((post) => !isPostFromBlockedUser(post, user?.id, blockedPairs))
       .filter((post) => canViewCommunityPost(post, postViewer, communities, joinedIds))
       .sort((first, second) => Date.parse(second.createdAt) - Date.parse(first.createdAt));
-  }, [communities, community, isDeleted, joinedIds, localPosts, resolvePost, user]);
+  }, [blockedPairs, communities, community, isDeleted, joinedIds, localPosts, resolvePost, user]);
 
   const filteredCommunityPosts = useMemo(
     () => filterPostsBySearch(communityPosts, postSearchQuery),
@@ -267,19 +271,19 @@ export function CommunitySpace({ slug }: { slug: string }) {
       ...community.kickedUserIds
     ]);
     return demoPeople
-      .filter((person) => !excluded.has(person.userId))
+      .filter((person) => !excluded.has(person.userId) && !isBlocked(person.userId))
       .sort((first, second) => first.displayName.localeCompare(second.displayName));
-  }, [community]);
+  }, [community, isBlocked]);
 
   const leadershipPeople = useMemo(() => {
     if (!community) {
       return [];
     }
 
-    return getCommunityLeadershipIds(community).map((userId) =>
-      resolveDemoPerson(userId, viewer)
-    );
-  }, [community, viewer]);
+    return getCommunityLeadershipIds(community)
+      .filter((userId) => !isBlocked(userId))
+      .map((userId) => resolveDemoPerson(userId, viewer));
+  }, [community, isBlocked, viewer]);
 
   const memberPeople = useMemo(() => {
     if (!community) {
@@ -292,7 +296,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
     const removed = (userId: string) =>
       community.bannedUserIds.includes(userId) || community.kickedUserIds.includes(userId);
     const add = (userId: string | null | undefined) => {
-      if (!userId || seen.has(userId)) {
+      if (!userId || seen.has(userId) || isBlocked(userId)) {
         return;
       }
       seen.add(userId);
@@ -323,7 +327,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
     }
 
     return ids.map((userId) => resolveDemoPerson(userId, listViewer));
-  }, [community, getJoinedUserIds, joinedIds, user, viewer]);
+  }, [community, getJoinedUserIds, isBlocked, joinedIds, user, viewer]);
 
   const filteredMemberPeople = useMemo(() => {
     const query = memberSearch.trim().toLowerCase().replace(/^@+/, "");
@@ -341,9 +345,11 @@ export function CommunitySpace({ slug }: { slug: string }) {
   const bannedPeople = useMemo(
     () =>
       community
-        ? community.bannedUserIds.map((userId) => resolveDemoPerson(userId, viewer))
+        ? community.bannedUserIds
+            .filter((userId) => !isBlocked(userId))
+            .map((userId) => resolveDemoPerson(userId, viewer))
         : [],
-    [community, viewer]
+    [community, isBlocked, viewer]
   );
 
   const auditEntries = useMemo(
@@ -450,10 +456,12 @@ export function CommunitySpace({ slug }: { slug: string }) {
   }
 
   const founder = resolveCommunityPerson(community.founderId, viewer);
-  const moderators = community.moderatorIds.map((userId) => ({
-    userId,
-    ...resolveCommunityPerson(userId, viewer)
-  }));
+  const moderators = community.moderatorIds
+    .filter((userId) => !isBlocked(userId))
+    .map((userId) => ({
+      userId,
+      ...resolveCommunityPerson(userId, viewer)
+    }));
   const founderIsViewer = user?.id === community.founderId;
   const invited = Boolean(
     user && community.invites.some((invite) => invite.userId === user.id)
@@ -622,7 +630,13 @@ export function CommunitySpace({ slug }: { slug: string }) {
                 ))}
               </div>
               <p className="community-started-line">
-                Started by <PersonLink userId={community.founderId}>{founder.name}</PersonLink> · {formatCommunityDate(community.createdAt)}
+                Started by{" "}
+                {isBlocked(community.founderId) ? (
+                  "a community member"
+                ) : (
+                  <PersonLink userId={community.founderId}>{founder.name}</PersonLink>
+                )}{" "}
+                · {formatCommunityDate(community.createdAt)}
               </p>
             </div>
           ) : null}

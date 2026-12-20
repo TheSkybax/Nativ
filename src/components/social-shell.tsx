@@ -35,11 +35,13 @@ import {
 import { hasDeletedPostInChain } from "@/lib/post-reposts";
 import { getFollowingOnboardingState } from "@/lib/following-onboarding";
 import { getProfileHref } from "@/lib/profile-href";
+import { isPostFromBlockedUser } from "@/lib/social-rules";
 import { getExploreTopics, getTrendingTags, type ExploreTopic } from "@/lib/trending";
 import { getSeededCommunityFeedPosts } from "@/lib/community-posts";
 import { getFollowingFeedPosts } from "@/lib/following-feed";
 import { getPostCommunityId } from "@/lib/post-community";
 import { useAuth } from "./auth-provider";
+import { useBlocks } from "./block-provider";
 import { AdvertisingProvider, SidebarAd, TopBannerAd } from "./banner-ad";
 import { useCommunityMembership } from "./community-membership-provider";
 import { useCommunityStore } from "./community-store-provider";
@@ -360,6 +362,7 @@ export function SocialShell({
   discoveryPaging?: DiscoveryPaging;
 }) {
   const { user: viewer, ready: authReady } = useAuth();
+  const { blockedPairs, isBlocked } = useBlocks();
   const router = useRouter();
   const { followedUserIds, isFollowing, toggleFollow } = useFollow();
   const { communities } = useCommunityStore();
@@ -443,6 +446,7 @@ export function SocialShell({
       getFollowingFeedPosts([...localPosts, ...feed], {
         viewer,
         followed: activeFollowedUserIds,
+        blocks: blockedPairs,
         communities,
         joinedIds: joinedCommunityIds,
         seededCommunityPosts,
@@ -451,6 +455,7 @@ export function SocialShell({
       }),
     [
     activeFollowedUserIds,
+    blockedPairs,
     communities,
     feed,
     joinedCommunityIds,
@@ -465,11 +470,12 @@ export function SocialShell({
       feed
         .map((post) => postMutations.resolvePost(post))
         .filter((post) => !hasDeletedPostInChain(post, postMutations.isDeleted))
+        .filter((post) => !isPostFromBlockedUser(post, viewer?.id, blockedPairs))
         .filter((post) => matchesContentFilter(contentFilter, (post.contentType ?? "text") as ContentFilter))
         .filter((post) => !verifiedOnly || post.author?.verified),
       searchQuery
     );
-  }, [contentFilter, feed, postMutations, searchQuery, verifiedOnly]);
+  }, [blockedPairs, contentFilter, feed, postMutations, searchQuery, verifiedOnly, viewer?.id]);
 
   // Both Discovery sidebars stay fixed while lower-ranked pages load.
   const discoveryHighlights = useMemo(
@@ -515,9 +521,13 @@ export function SocialShell({
       !getPostCommunityId(post) &&
       post.authorId !== viewer?.id &&
       post.visibility === "everyone" &&
-      post.tags?.length
+      post.tags?.length &&
+      !isPostFromBlockedUser(post, viewer?.id, blockedPairs)
     ),
-    [feed, viewer?.id]
+    [blockedPairs, feed, viewer?.id]
+  );
+  const followablePeople = peopleToFollow.filter(
+    (person) => !isBlocked(person.id)
   );
   function changeVerifiedOnly(next: boolean) {
     setVerifiedOnly(next);
@@ -825,10 +835,11 @@ export function SocialShell({
         <aside className="rail right-rail">
           {isDiscovery ? (
             <>
+              {followablePeople.length ? (
               <section className="panel discovery-people-panel">
                 <p className="panel-label">People to follow</p>
                 <div className="rail-list people-list">
-                  {peopleToFollow.map((person) => {
+                  {followablePeople.map((person) => {
                     const following = isFollowing(person.id);
                     return (
                       <div key={person.id}>
@@ -853,6 +864,7 @@ export function SocialShell({
                   })}
                 </div>
               </section>
+              ) : null}
               <section className="panel discovery-trending-panel">
                 <p className="panel-label">Trending now</p>
                 <DiscoveryTrendingList tags={trendingTags} onSelect={selectTag} />

@@ -852,12 +852,15 @@ export function buildMailbox({
   viewerId,
   messages,
   readIds = [],
-  accounts = seedMailAccounts
+  accounts = seedMailAccounts,
+  isBlockedUser
 }: {
   viewerId: string;
   messages: readonly MailMessage[];
   readIds?: readonly string[];
   accounts?: readonly MailAccount[];
+  /** Hides every thread with a blocked person from both folders and counts. */
+  isBlockedUser?: (userId: string) => boolean;
 }): Mailbox {
   if (!viewerId) {
     return { threads: [], inbox: [], sent: [], unreadCount: 0 };
@@ -869,6 +872,9 @@ export function buildMailbox({
 
   for (const message of messages) {
     if (message.fromId !== viewerId && message.toId !== viewerId) {
+      continue;
+    }
+    if (isBlockedUser?.(message.fromId) || isBlockedUser?.(message.toId)) {
       continue;
     }
     const threadMessages = messagesByThread.get(message.threadId) ?? [];

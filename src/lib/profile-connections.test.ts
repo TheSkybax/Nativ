@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getSeededFollowingIds } from "./follow-graph";
 import { demoPeople } from "./demo-people";
+import { normalizeBlockKey } from "./social-rules";
 import {
   getProfileConnections,
   type ConnectionViewer
@@ -140,6 +141,39 @@ describe("profile connections", () => {
       verifiedFollowers: [],
       following: []
     });
+  });
+
+  it("hides blocked people from follower and following lists", () => {
+    const following = getProfileConnections({
+      targetId: newViewer.id,
+      viewer: newViewer,
+      followedUserIds: new Set(["user-3", "user-5"]),
+      blocks: new Set(["demo-newfriend:user-3"])
+    });
+    expect(following.following.map((person) => person.userId)).toEqual(["user-5"]);
+
+    const baseline = getProfileConnections({
+      targetId: "user-4",
+      viewer: newViewer,
+      followedUserIds: new Set()
+    });
+    const blockedFollower = baseline.followers.find(
+      (person) => person.userId !== newViewer.id
+    );
+    expect(blockedFollower).toBeDefined();
+
+    const followers = getProfileConnections({
+      targetId: "user-4",
+      viewer: newViewer,
+      followedUserIds: new Set(),
+      blocks: new Set([normalizeBlockKey(newViewer.id, blockedFollower!.userId)])
+    });
+    expect(
+      followers.followers.some((person) => person.userId === blockedFollower!.userId)
+    ).toBe(false);
+    expect(
+      followers.verifiedFollowers.some((person) => person.userId === blockedFollower!.userId)
+    ).toBe(false);
   });
 
   it("resolves session profiles that are not seeded demo people", () => {

@@ -218,6 +218,31 @@ describe("mail mailbox", () => {
     expect(clearedMailbox.unreadCount).toBe(0);
   });
 
+  it("hides blocked correspondents from both folders and unread counts", () => {
+    const messages = getSeedMailMessages();
+    const all = buildMailbox({
+      viewerId: "user-1",
+      messages,
+      accounts: seedMailAccounts
+    });
+    const blocked = buildMailbox({
+      viewerId: "user-1",
+      messages,
+      accounts: seedMailAccounts,
+      isBlockedUser: (userId) => userId === "user-3"
+    });
+
+    expect(blocked.inbox).toHaveLength(all.inbox.length - 1);
+    expect(blocked.sent).toHaveLength(all.sent.length - 1);
+    expect(
+      blocked.threads.some((thread) =>
+        thread.correspondents.some((account) => account.id === "user-3")
+      )
+    ).toBe(false);
+    expect(all.unreadCount).toBe(2);
+    expect(blocked.unreadCount).toBe(1);
+  });
+
   it("keeps a single thread subject from the first letter and falls back for unknown senders", () => {
     const messages: MailMessage[] = [
       message({

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useSyncExternalStore } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { useBlocks } from "@/components/block-provider";
 import { useCommunityMembership } from "@/components/community-membership-provider";
 import { FeedPostCard, type FeedPost } from "@/components/feed-post-card";
 import { useCommunityStore } from "@/components/community-store-provider";
@@ -17,7 +18,7 @@ import {
 } from "@/lib/community-posts";
 import { getPostCommunityId } from "@/lib/post-community";
 import { hasDeletedPostInChain } from "@/lib/post-reposts";
-import { canViewPostForViewer } from "@/lib/social-rules";
+import { canViewPostForViewer, isPostFromBlockedUser } from "@/lib/social-rules";
 
 function toPostLinkFeedPost(
   post:
@@ -70,6 +71,7 @@ export function PostLinkViewer() {
   );
   const searchParams = useSearchParams();
   const { user, ready: authReady } = useAuth();
+  const { blockedPairs } = useBlocks();
   const { communities, ready: communitiesReady } = useCommunityStore();
   const { joinedIds } = useCommunityMembership();
   const { followedUserIds } = useFollow();
@@ -100,6 +102,7 @@ export function PostLinkViewer() {
     candidate &&
     communityAllowsPost &&
     !hasDeletedPostInChain(candidate, isDeleted) &&
+    !isPostFromBlockedUser(candidate, viewer?.id, blockedPairs) &&
     canViewPostForViewer(candidate, viewer, followedUserIds)
       ? candidate
       : undefined;

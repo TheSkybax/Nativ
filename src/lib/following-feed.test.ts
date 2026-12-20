@@ -190,6 +190,45 @@ describe("Following feed distribution", () => {
     ).toEqual(["community-post-3", "post-3"]);
   });
 
+  it("hides blocked authors and reposts that carry their posts", () => {
+    const posts = [
+      makePost({ id: "blocked-author", authorId: "user-2", visibility: "everyone" }),
+      makePost({
+        id: "repost-of-blocked",
+        authorId: "user-3",
+        visibility: "everyone",
+        repostedBy: { id: "user-3", displayName: "Maya H.", avatar: "MH" },
+        originalPost: makePost({
+          id: "original",
+          authorId: "user-2",
+          visibility: "everyone"
+        })
+      }),
+      makePost({
+        id: "blocked-repost",
+        authorId: "user-3",
+        visibility: "everyone",
+        repostedBy: { id: "user-2", displayName: "Dragonfire", avatar: "DF" },
+        originalPost: makePost({
+          id: "other-original",
+          authorId: "user-4",
+          visibility: "everyone"
+        })
+      }),
+      makePost({ id: "visible", authorId: "user-3", visibility: "everyone" })
+    ];
+
+    const feed = getFollowingFeedPosts(
+      posts,
+      options({
+        followed: new Set(["user-2", "user-3"]),
+        blocks: new Set(["new-user:user-2"])
+      })
+    );
+
+    expect(feed.map((post) => post.id)).toEqual(["visible"]);
+  });
+
   it("deduplicates candidates, keeps newest first, and removes ads and deleted posts", () => {
     const posts = [
       makePost({

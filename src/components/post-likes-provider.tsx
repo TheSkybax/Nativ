@@ -15,7 +15,9 @@ import {
   type LikeAccount
 } from "@/lib/post-likes";
 import { useAuth } from "./auth-provider";
+import { useBlocks } from "./block-provider";
 import { useProfileAppearance } from "./profile-appearance-provider";
+import { isBlockedPair } from "@/lib/social-rules";
 
 type PostLikesContextValue = {
   getLikers: (postId: string) => readonly LikeAccount[];
@@ -48,6 +50,7 @@ function createLikeEventId() {
 
 export function PostLikesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const { blockedPairs } = useBlocks();
   const { displayName: profileDisplayName } = useProfileAppearance();
   const viewerId = user?.id ?? null;
   // Toggles belong to the target, not the current viewer, so a like made in
@@ -99,23 +102,33 @@ export function PostLikesProvider({ children }: { children: ReactNode }) {
   const getLikers = useCallback(
     (postId: string) => {
       const key = `post:${postId}`;
-      return applyOverlays(
+      const likers = applyOverlays(
         key,
         getSeededLikers(key, postId, getDemoLikersForPost)
       );
+      return viewerId
+        ? likers.filter(
+            (liker) => !isBlockedPair(viewerId, liker.userId, blockedPairs)
+          )
+        : likers;
     },
-    [applyOverlays, getSeededLikers]
+    [applyOverlays, blockedPairs, getSeededLikers, viewerId]
   );
 
   const getCommentLikers = useCallback(
     (commentId: string) => {
       const key = `comment:${commentId}`;
-      return applyOverlays(
+      const likers = applyOverlays(
         key,
         getSeededLikers(key, commentId, getDemoLikersForComment)
       );
+      return viewerId
+        ? likers.filter(
+            (liker) => !isBlockedPair(viewerId, liker.userId, blockedPairs)
+          )
+        : likers;
     },
-    [applyOverlays, getSeededLikers]
+    [applyOverlays, blockedPairs, getSeededLikers, viewerId]
   );
 
   const toggleTarget = useCallback(
@@ -123,6 +136,10 @@ export function PostLikesProvider({ children }: { children: ReactNode }) {
       // The like control opens the sign-in gate for guests; likes must never
       // be recorded without a session, and nobody can like their own content.
       if (!user || isOwnLikeTarget(user.id, authorId)) {
+        return;
+      }
+
+      if (isBlockedPair(user.id, authorId, blockedPairs)) {
         return;
       }
 
@@ -151,7 +168,7 @@ export function PostLikesProvider({ children }: { children: ReactNode }) {
         };
       });
     },
-    [profileDisplayName, user]
+    [blockedPairs, profileDisplayName, user]
   );
 
   const toggleLike = useCallback(

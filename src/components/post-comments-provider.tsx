@@ -10,6 +10,8 @@ import {
   type PostComment
 } from "@/lib/post-comments";
 import { useAuth } from "./auth-provider";
+import { useBlocks } from "./block-provider";
+import { isBlockedPair } from "@/lib/social-rules";
 
 type PostCommentsContextValue = {
   getComments: (postId: string) => readonly PostComment[];
@@ -22,11 +24,21 @@ const PostCommentsContext = createContext<PostCommentsContextValue | null>(null)
 
 export function PostCommentsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const { blockedPairs } = useBlocks();
+  const viewerId = user?.id ?? null;
   const [overrides, setOverrides] = useState<CommentOverrides>(createCommentOverrides);
 
   const getComments = useCallback(
-    (postId: string) => getCommentsWithOverrides(postId, overrides),
-    [overrides]
+    (postId: string) => {
+      const comments = getCommentsWithOverrides(postId, overrides);
+      if (!viewerId) {
+        return comments;
+      }
+      return comments.filter(
+        (comment) => !isBlockedPair(viewerId, comment.userId, blockedPairs)
+      );
+    },
+    [blockedPairs, overrides, viewerId]
   );
 
   const addComment = useCallback((postId: string, comment: PostComment) => {

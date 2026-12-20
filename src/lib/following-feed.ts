@@ -3,7 +3,11 @@ import { canViewCommunityPost } from "./community-posts";
 import type { ManagedCommunity } from "./community-admin";
 import { getPostCommunityId } from "./post-community";
 import { hasDeletedPostInChain } from "./post-reposts";
-import { canViewPostForViewer, isInViewerFollowingFeed } from "./social-rules";
+import {
+  canViewPostForViewer,
+  isInViewerFollowingFeed,
+  isPostFromBlockedUser
+} from "./social-rules";
 
 type FollowingCommunity = Pick<
   ManagedCommunity,
@@ -13,6 +17,8 @@ type FollowingCommunity = Pick<
 export type FollowingFeedOptions = {
   viewer: { id: string; verified: boolean } | null;
   followed: ReadonlySet<string>;
+  /** Pair keys for blocks that involve the viewer. */
+  blocks?: ReadonlySet<string>;
   communities: readonly FollowingCommunity[];
   joinedIds: ReadonlySet<string>;
   seededCommunityPosts?: readonly FeedPost[];
@@ -40,6 +46,14 @@ export function getFollowingFeedPosts(
     .map((post) => options.resolvePost(post))
     .filter((post) => !hasDeletedPostInChain(post, options.isDeleted))
     .filter((post) => !post.isAd)
+    .filter(
+      (post) =>
+        !isPostFromBlockedUser(
+          post,
+          options.viewer?.id,
+          options.blocks ?? new Set<string>()
+        )
+    )
     .filter((post) => {
       if (getPostCommunityId(post)) {
         return canViewCommunityPost(post, options.viewer, options.communities, options.joinedIds, {

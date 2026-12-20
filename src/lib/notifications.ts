@@ -63,6 +63,8 @@ export type BuildNotificationsInput = {
   viewerId: string;
   posts: readonly NotificationPost[];
   isDeletedPost?: (postId: string) => boolean;
+  /** Hides posts and actors of people the viewer blocked, or who blocked them. */
+  isBlockedUser?: (userId: string) => boolean;
   getComments: (postId: string) => readonly NotificationComment[];
   getPostLikers: (postId: string) => readonly NotificationLiker[];
   getCommentLikers: (commentId: string) => readonly NotificationLiker[];
@@ -182,6 +184,7 @@ export function buildNotifications({
   viewerId,
   posts,
   isDeletedPost,
+  isBlockedUser,
   getComments,
   getPostLikers,
   getCommentLikers
@@ -198,7 +201,7 @@ export function buildNotifications({
   }
 
   for (const post of posts) {
-    if (isDeletedPost?.(post.id)) {
+    if (isDeletedPost?.(post.id) || isBlockedUser?.(post.authorId)) {
       continue;
     }
 
@@ -207,7 +210,7 @@ export function buildNotifications({
 
     if (post.authorId === viewerId) {
       for (const liker of getPostLikers(post.id)) {
-        if (liker.userId === viewerId) {
+        if (liker.userId === viewerId || isBlockedUser?.(liker.userId)) {
           continue;
         }
 
@@ -223,7 +226,7 @@ export function buildNotifications({
       }
 
       for (const comment of comments) {
-        if (comment.userId === viewerId) {
+        if (comment.userId === viewerId || isBlockedUser?.(comment.userId)) {
           continue;
         }
 
@@ -248,7 +251,7 @@ export function buildNotifications({
 
       const commentPreview = getNotificationExcerpt(comment.text);
       for (const liker of getCommentLikers(comment.id)) {
-        if (liker.userId === viewerId) {
+        if (liker.userId === viewerId || isBlockedUser?.(liker.userId)) {
           continue;
         }
 

@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
+import { useBlocks } from "@/components/block-provider";
 import { useFollow } from "@/components/follow-provider";
 import type { FeedPost } from "@/components/feed-post-card";
 import { usePostComments } from "@/components/post-comments-provider";
 import { usePostLikes } from "@/components/post-likes-provider";
 import { usePostMutations } from "@/components/post-mutations-provider";
 import { SocialShell } from "@/components/social-shell";
-import { demoBlocks, demoUsers } from "@/lib/demo-data";
+import { demoUsers } from "@/lib/demo-data";
 import { mergeDiscoveryPosts } from "@/lib/discovery-pagination";
 import { buildDiscoveryFeed } from "@/lib/discovery-rules";
 import { hasDeletedPostInChain } from "@/lib/post-reposts";
@@ -64,6 +65,7 @@ async function fetchDiscoveryPage(
 
 export default function DiscoveryPage() {
   const { user } = useAuth();
+  const { blockedPairs } = useBlocks();
   const { followedUserIds } = useFollow();
   const { getLikers } = usePostLikes();
   const { getComments } = usePostComments();
@@ -176,7 +178,7 @@ export default function DiscoveryPage() {
       { id: viewer.id, verified: viewer.verified },
       {
         followed: followedUserIds,
-        blocks: demoBlocks,
+        blocks: blockedPairs,
         limit: candidates.length,
         engagement,
         // The viewer's own posts and reposts join the ranked list, then the
@@ -196,6 +198,7 @@ export default function DiscoveryPage() {
       author: demoUsers.find((entry) => entry.id === post.authorId) ?? post.author
     }));
   }, [
+    blockedPairs,
     followedUserIds,
     getComments,
     getLikers,
