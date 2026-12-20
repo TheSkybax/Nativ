@@ -1103,10 +1103,8 @@ function Mailbox({ viewer }: { viewer: AuthSession }) {
                   textareaRef={replyFieldRef}
                   onSubmit={submitReply}
                   audienceLabel={`Private to ${replyTargetName}`}
-                  audienceNote={`Only you and ${replyTargetName} can read this thread.`}
                   error={replyError}
                   status={replyStatus}
-                  hint="Your reply appears at the top of this thread."
                 />
               </form>
 

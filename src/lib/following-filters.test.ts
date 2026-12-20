@@ -7,6 +7,10 @@ import {
 } from "./following-filters";
 
 describe("following content filters", () => {
+  it("offers text, photo, and poll without a separate long-form type", () => {
+    expect(contentFilterOptions).toEqual(["text", "photo", "poll"]);
+  });
+
   it("leaves the type chips clear while All content is active", () => {
     expect(contentFilterOptions.every((type) => !isContentFilterActive("all", type))).toBe(true);
     expect(contentFilterOptions.every((type) => matchesContentFilter("all", type))).toBe(true);

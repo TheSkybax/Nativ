@@ -19,7 +19,11 @@ import { submitOnEnter } from "../lib/enter-submit";
 import { EmotePicker } from "./emote-picker";
 import { ProfileAvatar } from "./profile-avatar";
 
-export type ComposerAudience = "everyone" | "verified-only" | "followers";
+export type ComposerAudience =
+  | "everyone"
+  | "verified-only"
+  | "followers"
+  | "verified-followers";
 
 export type ComposerPostDraft = {
   text: string;
@@ -34,7 +38,8 @@ export type ComposerPostDraft = {
 const composerAudienceNotes: Record<ComposerAudience, string> = {
   everyone: "Anyone on Nativ can see this post.",
   "verified-only": "Only verified accounts can see this post.",
-  followers: "Only people who follow you can see this post."
+  followers: "Only people who follow you can see this post.",
+  "verified-followers": "Only verified accounts that follow you can see this post."
 };
 
 const maxComposerImages = 4;
@@ -557,6 +562,9 @@ export function PostComposer({
                   Verified only
                 </option>
                 <option value="followers">Followers only</option>
+                <option value="verified-followers" disabled={!viewerVerified}>
+                  Verified AND Following
+                </option>
               </select>
             </label>
           )}
@@ -575,7 +583,7 @@ export function PostComposer({
       <p className="composer-audience-note" id={audienceNoteId}>
         {audienceNote ??
           `${composerAudienceNotes[audience]}${
-            !viewerVerified ? " Verified-only posts need a verified account." : ""
+            !viewerVerified ? " Verified audiences need a verified account." : ""
           }`}
       </p>
     </form>

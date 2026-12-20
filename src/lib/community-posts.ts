@@ -221,7 +221,7 @@ export function getCommunityPostVisibilityLabel(
   }
 
   if (audience === "verified-followers") {
-    return "Verified followers";
+    return "Verified AND Following";
   }
 
   return "Everyone";
@@ -376,7 +376,7 @@ export function getSeededCommunityFeedPosts(
       text: post.text ?? "",
       createdAt: post.createdAt,
       visibility: post.visibility,
-      contentType: post.id === "post-3" ? ("long-form" as const) : ("text" as const),
+      contentType: "text",
       tags: "tags" in post ? post.tags : undefined,
       communityId: community.id,
       author: demoUsers.find((user) => user.id === post.authorId) ?? post.author

@@ -58,4 +58,30 @@ describe("PostComposer", () => {
     expect(regular).toContain("Verified only");
     expect(regular).toContain("Anyone on Nativ can see this post.");
   });
+
+  it("offers Verified AND Following as the fourth audience", () => {
+    const regular = renderComposer();
+    const optionValues = Array.from(
+      regular.matchAll(/<option value="([^"]+)"/g),
+      (match) => match[1]
+    );
+
+    expect(optionValues).toEqual([
+      "everyone",
+      "verified-only",
+      "followers",
+      "verified-followers"
+    ]);
+    expect(regular).toContain(
+      '<option value="verified-followers">Verified AND Following</option>'
+    );
+  });
+
+  it("locks verified audiences for an unverified account", () => {
+    const unverified = renderComposer({ viewerVerified: false });
+
+    expect(unverified).toMatch(/<option value="verified-only"[^>]*disabled/);
+    expect(unverified).toMatch(/<option value="verified-followers"[^>]*disabled/);
+    expect(unverified).toContain("Verified audiences need a verified account.");
+  });
 });

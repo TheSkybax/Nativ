@@ -37,7 +37,10 @@ export function isHiddenFromUnverifiedViewer(
 
   let current: VisibilityChain | undefined = post;
   while (current) {
-    if (current.visibility === "verified-only") {
+    if (
+      current.visibility === "verified-only" ||
+      current.visibility === "verified-followers"
+    ) {
       return true;
     }
     current = current.originalPost;

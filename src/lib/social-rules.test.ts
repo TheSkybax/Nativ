@@ -224,6 +224,11 @@ describe("effective post visibility", () => {
       originalPost: { visibility: "everyone" }
     }, false)).toBe(false);
   });
+
+  it("hides verified-followers posts from unverified viewers", () => {
+    expect(isHiddenFromUnverifiedViewer({ visibility: "verified-followers" }, false)).toBe(true);
+    expect(isHiddenFromUnverifiedViewer({ visibility: "verified-followers" }, true)).toBe(false);
+  });
 });
 
 describe("viewer-owned following visibility", () => {
@@ -242,6 +247,21 @@ describe("viewer-owned following visibility", () => {
 
     expect(canViewPostForViewer(post, sam, new Set(["user-2"]))).toBe(false);
     expect(canViewPostForViewer(post, { id: "user-2", verified: false }, new Set())).toBe(true);
+  });
+
+  it("requires verification and following for verified-followers posts", () => {
+    const post = { visibility: "verified-followers", authorId: "user-2" };
+
+    expect(canViewPostForViewer(post, sam, new Set(["user-2"]))).toBe(false);
+    expect(
+      canViewPostForViewer(post, { id: "sam", verified: true }, new Set())
+    ).toBe(false);
+    expect(
+      canViewPostForViewer(post, { id: "sam", verified: true }, new Set(["user-2"]))
+    ).toBe(true);
+    expect(
+      canViewPostForViewer(post, { id: "user-2", verified: true }, new Set())
+    ).toBe(true);
   });
 
   it("applies the original's visibility through a repost", () => {

@@ -37,9 +37,7 @@ function toPostLinkFeedPost(
       ? "poll"
       : post.id === "post-2"
         ? "photo"
-        : post.id === "post-3"
-          ? "long-form"
-          : "text",
+        : "text",
     poll: "poll" in post ? post.poll : undefined,
     tags: "tags" in post ? post.tags : undefined,
     author: demoUsers.find((user) => user.id === post.authorId) ?? post.author

@@ -316,6 +316,12 @@ describe("community post distribution", () => {
     expect(getEffectiveCommunityPostVisibility(post, makersLab)).toBe("verified-only");
     expect(getCommunityPostVisibilityLabel(post, makersLab)).toBe("Verified only");
     expect(
+      getCommunityPostVisibilityLabel(
+        { ...post, visibility: "verified-followers" },
+        makersLab
+      )
+    ).toBe("Verified AND Following");
+    expect(
       canViewCommunityPost(
         post,
         { id: "new-user", verified: false },

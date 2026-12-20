@@ -62,7 +62,7 @@ export function MailMessageComposer({
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   onSubmit: () => void;
   audienceLabel: string;
-  audienceNote: string;
+  audienceNote?: string;
   error?: string;
   status?: string;
   hint?: string;
@@ -372,7 +372,7 @@ export function MailMessageComposer({
           </label>
           <div
             className="composer-audience composer-audience-locked"
-            aria-describedby={noteId}
+            aria-describedby={audienceNote ? noteId : undefined}
           >
             <span>Audience</span>
             <strong>{audienceLabel}</strong>
@@ -385,12 +385,16 @@ export function MailMessageComposer({
           </button>
         </div>
       </div>
-      <div className="mail-composer-meta">
-        <p className="composer-audience-note" id={noteId}>
-          {audienceNote}
-        </p>
-        {hint ? <p className="mail-compose-hint">{hint}</p> : null}
-      </div>
+      {audienceNote || hint ? (
+        <div className="mail-composer-meta">
+          {audienceNote ? (
+            <p className="composer-audience-note" id={noteId}>
+              {audienceNote}
+            </p>
+          ) : null}
+          {hint ? <p className="mail-compose-hint">{hint}</p> : null}
+        </div>
+      ) : null}
       {status ? (
         <p className="mail-reply-status" role="status">
           {status}

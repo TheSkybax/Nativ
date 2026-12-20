@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { getCommunityHref } from "@/lib/communities";
-import { getCommunitiesVisibleToViewer } from "@/lib/community-admin";
 import {
   formatMinutesAfterNotification,
   getFollowedDailyPictures,
   todayResponses,
   yesterdayPictures
 } from "@/lib/daily-picture";
+import {
+  readVerifiedOnlyFilter,
+  writeVerifiedOnlyFilter
+} from "@/lib/feed-filter-storage";
 import {
   contentFilterOptions,
   isContentFilterActive,
@@ -224,6 +226,130 @@ type DiscoveryPaging = {
   onRetry: () => void;
 };
 
+type FeedAudience = "all" | "people" | "communities";
+
+const useIsomorphicLayoutEffect =
+  typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+function FeedFiltersPanel({
+  title,
+  panelId,
+  panelClassName,
+  open,
+  onToggle,
+  activeCount,
+  includeAudience = false,
+  audience,
+  onAudienceChange,
+  contentFilter,
+  onContentFilterChange,
+  verifiedOnly,
+  onVerifiedOnlyChange
+}: {
+  title: string;
+  panelId: string;
+  panelClassName?: string;
+  open: boolean;
+  onToggle: () => void;
+  activeCount: number;
+  includeAudience?: boolean;
+  audience?: FeedAudience;
+  onAudienceChange?: (audience: FeedAudience) => void;
+  contentFilter: ContentFilterSelection;
+  onContentFilterChange: (selection: ContentFilterSelection) => void;
+  verifiedOnly: boolean;
+  onVerifiedOnlyChange: (verifiedOnly: boolean) => void;
+}) {
+  const audienceOptions: readonly { value: FeedAudience; label: string }[] = [
+    { value: "all", label: "Everyone" },
+    { value: "people", label: "People" },
+    { value: "communities", label: "Communities" }
+  ];
+
+  return (
+    <section className={`panel following-filters-panel${panelClassName ? ` ${panelClassName}` : ""}`}>
+      <button
+        className="following-filters-toggle"
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={onToggle}
+      >
+        <span className="panel-label">{title}</span>
+        {activeCount > 0 ? (
+          <span className="following-filters-count">
+            {activeCount}
+            <span className="sr-only"> active {activeCount === 1 ? "filter" : "filters"}</span>
+          </span>
+        ) : null}
+        <svg className="following-filters-chevron" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="m3 6 5 5 5-5" />
+        </svg>
+      </button>
+      <div
+        className={`following-filters-collapse ${open ? "is-open" : ""}`}
+        id={panelId}
+        aria-hidden={!open}
+        inert={!open}
+      >
+        <div className="following-filters-clip">
+          <div className="following-filters-body">
+            <button
+              className={`filter-button trust-filter ${verifiedOnly ? "active" : ""}`}
+              type="button"
+              aria-pressed={verifiedOnly}
+              onClick={() => onVerifiedOnlyChange(!verifiedOnly)}
+            >
+              Verified only
+            </button>
+            {includeAudience ? (
+              <div className="filter-list">
+                {audienceOptions.map((option) => (
+                  <button
+                    key={option.value}
+                    className={`filter-button ${audience === option.value ? "active" : ""}`}
+                    type="button"
+                    aria-pressed={audience === option.value}
+                    onClick={() => onAudienceChange?.(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <p className="panel-label filter-subheading">Content</p>
+            <div className="filter-list">
+              <button
+                className={`filter-button ${contentFilter === "all" ? "active" : ""}`}
+                type="button"
+                aria-pressed={contentFilter === "all"}
+                onClick={() => onContentFilterChange("all")}
+              >
+                All content
+              </button>
+              {contentFilterOptions.map((type) => {
+                const active = isContentFilterActive(contentFilter, type);
+
+                return (
+                  <button
+                    key={type}
+                    className={`filter-button ${active ? "active" : ""}`}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onContentFilterChange(toggleContentFilter(contentFilter, type))}
+                  >
+                    {type}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function SocialShell({
   feed,
   mode = "following",
@@ -236,12 +362,12 @@ export function SocialShell({
   const { user: viewer, ready: authReady } = useAuth();
   const router = useRouter();
   const { followedUserIds, isFollowing, toggleFollow } = useFollow();
-  const { communities, ready: communitiesReady } = useCommunityStore();
+  const { communities } = useCommunityStore();
   const { joinedIds: joinedCommunityIds } = useCommunityMembership();
   const { displayName: profileDisplayName, avatarImage: profileAvatarImage } = useProfileAppearance();
   const dailyPicture = useDailyPicture();
   const isDiscovery = mode === "discovery";
-  const [audience, setAudience] = useState<"all" | "people" | "communities">("all");
+  const [audience, setAudience] = useState<FeedAudience>("all");
   const [contentFilter, setContentFilter] = useState<ContentFilterSelection>("all");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -255,15 +381,6 @@ export function SocialShell({
   const seededCommunityPosts = useMemo(
     () => getSeededCommunityFeedPosts(communities),
     [communities]
-  );
-  const trendingCommunities = useMemo(
-    () =>
-      authReady && communitiesReady
-        ? getCommunitiesVisibleToViewer(communities, viewer?.id ?? null, joinedCommunityIds)
-            .sort((first, second) => second.members - first.members)
-            .slice(0, 4)
-        : [],
-    [authReady, communities, communitiesReady, joinedCommunityIds, viewer?.id]
   );
   // The follow graph is session-scoped demo state: seeded per account, then
   // changed by the Follow buttons and reset on sign-out.
@@ -283,8 +400,15 @@ export function SocialShell({
     : followedYesterdayPictures;
   const hasContentFilter = contentFilter !== "all";
   const hasSearchQuery = Boolean(searchQuery.trim());
+  const hasDiscoveryFilters = hasContentFilter || verifiedOnly;
   const activeFilterCount =
-    (audience !== "all" ? 1 : 0) + (hasContentFilter ? 1 : 0) + (verifiedOnly ? 1 : 0);
+    (!isDiscovery && audience !== "all" ? 1 : 0) +
+    (hasContentFilter ? 1 : 0) +
+    (verifiedOnly ? 1 : 0);
+
+  useIsomorphicLayoutEffect(() => {
+    setVerifiedOnly(readVerifiedOnlyFilter());
+  }, []);
 
   useEffect(() => {
     try {
@@ -340,10 +464,12 @@ export function SocialShell({
     return filterPostsBySearch(
       feed
         .map((post) => postMutations.resolvePost(post))
-        .filter((post) => !hasDeletedPostInChain(post, postMutations.isDeleted)),
+        .filter((post) => !hasDeletedPostInChain(post, postMutations.isDeleted))
+        .filter((post) => matchesContentFilter(contentFilter, (post.contentType ?? "text") as ContentFilter))
+        .filter((post) => !verifiedOnly || post.author?.verified),
       searchQuery
     );
-  }, [feed, postMutations, searchQuery]);
+  }, [contentFilter, feed, postMutations, searchQuery, verifiedOnly]);
 
   // Both Discovery sidebars stay fixed while lower-ranked pages load.
   const discoveryHighlights = useMemo(
@@ -393,6 +519,11 @@ export function SocialShell({
     ),
     [feed, viewer?.id]
   );
+  function changeVerifiedOnly(next: boolean) {
+    setVerifiedOnly(next);
+    writeVerifiedOnlyFilter(next);
+  }
+
   function changeSearchQuery(next: string) {
     setSearchQuery(next);
     const url = new URL(window.location.href);
@@ -550,19 +681,18 @@ export function SocialShell({
                   <DiscoveryTrendingList tags={trendingTags} onSelect={selectTag} />
                 </div>
               </section>
-              {trendingCommunities.length ? (
-                <section className="panel trending-communities-panel">
-                  <p className="panel-label">Trending communities</p>
-                  <div className="rail-list">
-                    {trendingCommunities.map((community) => (
-                      <Link key={community.id} href={getCommunityHref(community.slug)}>
-                        {community.name}
-                        <span>{community.members.toLocaleString("en-US")} members</span>
-                      </Link>
-                    ))}
-                  </div>
-                </section>
-              ) : null}
+              <FeedFiltersPanel
+                title="Discovery filters"
+                panelId="discovery-filters"
+                panelClassName="discovery-filters-panel"
+                open={filtersOpen}
+                onToggle={() => setFiltersOpen((open) => !open)}
+                activeCount={activeFilterCount}
+                contentFilter={contentFilter}
+                onContentFilterChange={setContentFilter}
+                verifiedOnly={verifiedOnly}
+                onVerifiedOnlyChange={changeVerifiedOnly}
+              />
               {exploreTopics.length ? (
                 <section className="panel discovery-topics-panel">
                   <p className="panel-label">Topics to explore</p>
@@ -573,69 +703,20 @@ export function SocialShell({
             </>
           ) : (
             <>
-              <section className="panel following-filters-panel">
-                <button
-                  className="following-filters-toggle"
-                  type="button"
-                  aria-expanded={filtersOpen}
-                  aria-controls="following-filters"
-                  onClick={() => setFiltersOpen((open) => !open)}
-                >
-                  <span className="panel-label">Following filters</span>
-                  {activeFilterCount > 0 ? (
-                    <span className="following-filters-count">
-                      {activeFilterCount}
-                      <span className="sr-only"> active {activeFilterCount === 1 ? "filter" : "filters"}</span>
-                    </span>
-                  ) : null}
-                  <svg className="following-filters-chevron" viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="m3 6 5 5 5-5" />
-                  </svg>
-                </button>
-                <div
-                  className={`following-filters-collapse ${filtersOpen ? "is-open" : ""}`}
-                  id="following-filters"
-                  aria-hidden={!filtersOpen}
-                  inert={!filtersOpen}
-                >
-                  <div className="following-filters-clip">
-                    <div className="following-filters-body">
-                      <div className="filter-list">
-                        <button className={`filter-button ${audience === "all" ? "active" : ""}`} type="button" onClick={() => setAudience("all")}>Everyone</button>
-                        <button className={`filter-button ${audience === "people" ? "active" : ""}`} type="button" onClick={() => setAudience("people")}>People</button>
-                        <button className={`filter-button ${audience === "communities" ? "active" : ""}`} type="button" onClick={() => setAudience("communities")}>Communities</button>
-                      </div>
-                      <p className="panel-label filter-subheading">Content</p>
-                      <div className="filter-list">
-                        <button
-                          className={`filter-button ${contentFilter === "all" ? "active" : ""}`}
-                          type="button"
-                          aria-pressed={contentFilter === "all"}
-                          onClick={() => setContentFilter("all")}
-                        >
-                          All content
-                        </button>
-                        {contentFilterOptions.map((type) => {
-                          const active = isContentFilterActive(contentFilter, type);
-
-                          return (
-                            <button
-                              key={type}
-                              className={`filter-button ${active ? "active" : ""}`}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => setContentFilter((current) => toggleContentFilter(current, type))}
-                            >
-                              {type}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <button className={`filter-button trust-filter ${verifiedOnly ? "active" : ""}`} type="button" aria-pressed={verifiedOnly} onClick={() => setVerifiedOnly((value) => !value)}>Verified only</button>
-                    </div>
-                  </div>
-                </div>
-              </section>
+              <FeedFiltersPanel
+                title="Following filters"
+                panelId="following-filters"
+                open={filtersOpen}
+                onToggle={() => setFiltersOpen((open) => !open)}
+                activeCount={activeFilterCount}
+                includeAudience
+                audience={audience}
+                onAudienceChange={setAudience}
+                contentFilter={contentFilter}
+                onContentFilterChange={setContentFilter}
+                verifiedOnly={verifiedOnly}
+                onVerifiedOnlyChange={changeVerifiedOnly}
+              />
               <SidebarAd placement="following-left" />
             </>
           )}
@@ -695,6 +776,7 @@ export function SocialShell({
               onRepost={viewer ? repostPost : undefined}
               onTagClick={selectTag}
               isSearching={hasSearchQuery}
+              hasActiveFilters={hasDiscoveryFilters}
               viewerId={viewer?.id}
               viewerVerificationType={viewer?.verificationType ?? "standard"}
               hasMore={discoveryPaging?.hasMore ?? false}

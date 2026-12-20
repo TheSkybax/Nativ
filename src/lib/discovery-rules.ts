@@ -13,6 +13,7 @@ export type DiscoveryPost = {
   createdAt: string;
   isAd?: boolean;
   text?: string;
+  contentType?: "text" | "photo" | "video" | "poll";
   tags?: ReadonlyArray<string>;
   communityId?: string;
   originalPost?: DiscoveryPost;

@@ -90,7 +90,7 @@ export type FeedPost = {
     verificationType?: VerificationSealVariant;
     avatar?: string;
   };
-  contentType?: "text" | "photo" | "video" | "long-form" | "poll";
+  contentType?: "text" | "photo" | "video" | "poll";
   poll?: PostPoll;
   images?: PostImage[];
   tags?: readonly string[];
@@ -392,7 +392,7 @@ const visibilityLabels: Record<string, string> = {
   everyone: "Everyone",
   "verified-only": "Verified only",
   followers: "Followers only",
-  "verified-followers": "Verified followers",
+  "verified-followers": "Verified AND Following",
   private: "Only me"
 };
 
@@ -1451,7 +1451,7 @@ export function FeedPostCard({
                 <option value="everyone">Everyone</option>
                 <option value="verified-only" disabled={!sessionUser?.verified}>Verified only</option>
                 <option value="followers">Followers only</option>
-                <option value="verified-followers" disabled={!sessionUser?.verified}>Verified followers</option>
+                <option value="verified-followers" disabled={!sessionUser?.verified}>Verified AND Following</option>
                 <option value="private">Only me</option>
               </select>
               {!sessionUser?.verified ? <small>Verified audiences need a verified account.</small> : null}

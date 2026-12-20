@@ -85,6 +85,41 @@ describe("Following feed distribution", () => {
     ).toEqual(["followers", "public", "verified"]);
   });
 
+  it("shows verified-followers posts only to verified followers and the author", () => {
+    const posts = [
+      makePost({
+        id: "own-verified-followers",
+        authorId: "new-user",
+        visibility: "verified-followers"
+      }),
+      makePost({
+        id: "followed-verified-followers",
+        authorId: "user-2",
+        visibility: "verified-followers"
+      })
+    ];
+
+    expect(
+      getFollowingFeedPosts(posts, options({ followed: new Set(["user-2"]) }))
+        .map((post) => post.id)
+    ).toEqual([]);
+    expect(
+      getFollowingFeedPosts(
+        posts,
+        options({ viewer: { id: "new-user", verified: true } })
+      ).map((post) => post.id)
+    ).toEqual(["own-verified-followers"]);
+    expect(
+      getFollowingFeedPosts(
+        posts,
+        options({
+          viewer: { id: "new-user", verified: true },
+          followed: new Set(["user-2"])
+        })
+      ).map((post) => post.id).sort()
+    ).toEqual(["followed-verified-followers", "own-verified-followers"]);
+  });
+
   it("shows community posts only to members of that community", () => {
     const posts = [
       makePost({

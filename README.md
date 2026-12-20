@@ -7,10 +7,10 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 ### Social feeds and posts
 
 - Following and discovery feeds with demo ranking, interest signals, and visibility-aware filtering.
-- Post composer and feed filters for audience, content type, and verified authors. A signed-in person's posts also join Discovery when their audience allows it, and community posts stay out of Discovery.
+- Post composer and feed filters. Following filters by audience, content type, and verified authors. Discovery filters by content type and verified authors. The verified-only choice is remembered in the browser. A signed-in person's posts also join Discovery when their audience allows it, and community posts stay out of Discovery.
 - Post interactions including likes, comments, and reposts.
 - Authors can edit or delete their posts, change the audience, and choose tags suggested from post text.
-- Audience options include everyone, verified-only, followers, verified followers, and only me.
+- Audience options include everyone, verified-only, followers, Verified AND Following, and only me.
 - Feed posts identify authors and support links to their profiles. Known people's names and @handles in post text, comments, captions, bios, and community updates also open their profiles.
 - Sponsored posts are ads, not accounts: the brand name and avatar open the advertiser's site in a new tab, and an in-post link goes to the advertised product.
 

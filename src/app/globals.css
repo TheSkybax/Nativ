@@ -487,6 +487,7 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
   padding: 6px 12px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -495,8 +496,11 @@ textarea {
   font-weight: 600;
 }
 
+/* Fit the select to its current option. Browsers without field-sizing keep
+   the old control width, which still shows every option. */
 .composer-audience select {
-  max-width: 160px;
+  max-width: 100%;
+  field-sizing: content;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -5155,7 +5159,7 @@ a.post-community-badge:focus-visible {
 }
 
 .trust-filter {
-  margin-top: 10px;
+  margin-bottom: 10px;
 }
 
 .following-filters-panel {
@@ -5858,10 +5862,9 @@ a.post-community-badge:focus-visible {
   aspect-ratio: auto;
 }
 
-/* Small screens stay calm: no top ad slot and no trending communities rail. */
+/* Small screens stay calm: no top ad slot. */
 @media (max-width: 640px) {
-  .banner-ad-top,
-  .trending-communities-panel {
+  .banner-ad-top {
     display: none;
   }
 }

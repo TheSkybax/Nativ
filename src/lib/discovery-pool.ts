@@ -19,6 +19,11 @@ export const discoveryPool: DiscoveryPost[] = [
   ...extraDiscoveryPosts
 ].map((post) => ({
   ...post,
+  contentType: "poll" in post
+    ? ("poll" as const)
+    : post.id === "post-2"
+      ? ("photo" as const)
+      : ("text" as const),
   author: demoUsers.find((user) => user.id === post.authorId) ?? post.author
 }));
 

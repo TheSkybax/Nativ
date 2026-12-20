@@ -12,6 +12,7 @@ export function DiscoveryFeed({
   onRepost,
   onTagClick,
   isSearching = false,
+  hasActiveFilters = false,
   hasMore = false,
   isLoadingInitial = false,
   isLoadingMore = false,
@@ -25,6 +26,7 @@ export function DiscoveryFeed({
   onRepost?: (post: FeedPost) => void;
   onTagClick?: (tag: string) => void;
   isSearching?: boolean;
+  hasActiveFilters?: boolean;
   hasMore?: boolean;
   isLoadingInitial?: boolean;
   isLoadingMore?: boolean;
@@ -47,6 +49,13 @@ export function DiscoveryFeed({
       return;
     }
 
+    // Content filters need the full ranked list to match Following's complete
+    // filtering. While one is active, load every remaining page in order.
+    if (hasActiveFilters) {
+      onLoadMore();
+      return;
+    }
+
     // Re-observing after every page keeps loading while the sentinel is in
     // view, so the feed keeps pulling new posts as long as the server has more.
     const observer = new IntersectionObserver(
@@ -60,10 +69,11 @@ export function DiscoveryFeed({
 
     observer.observe(target);
     return () => observer.disconnect();
-  }, [hasMore, isLoadingInitial, isLoadingMore, loadError, onLoadMore]);
+  }, [hasActiveFilters, hasMore, isLoadingInitial, isLoadingMore, loadError, onLoadMore]);
 
   const hasPosts = posts.length > 0;
   const showInitialLoading = isLoadingInitial && !hasPosts;
+  const isMatching = isSearching || hasActiveFilters;
   const relatedPosts = posts;
 
   return (
@@ -102,10 +112,10 @@ export function DiscoveryFeed({
       {!showInitialLoading && !loadError && hasMore ? (
         <div ref={loadMoreRef} className="load-more-status" aria-live="polite">
           {isLoadingMore ? (
-            isSearching ? "Loading more results..." : "Loading more trending posts..."
+            isMatching ? "Loading more results..." : "Loading more trending posts..."
           ) : (
             <button className="text-button" type="button" onClick={onLoadMore}>
-              {isSearching ? "Load more results" : "Load more posts"}
+              {isMatching ? "Load more results" : "Load more posts"}
             </button>
           )}
         </div>
@@ -114,11 +124,15 @@ export function DiscoveryFeed({
       {!showInitialLoading && !isLoadingInitial && !loadError && !hasMore && !isLoadingMore ? (
         hasPosts ? (
           <FeedEndMessage>
-            {isSearching ? "End of matching posts." : "You've reached the end of trending posts."}
+            {isMatching ? "End of matching posts." : "You've reached the end of trending posts."}
           </FeedEndMessage>
         ) : (
           <div className="empty-state">
-            {isSearching ? "No posts match your search." : "No trending posts yet."}
+            {isSearching
+              ? "No posts match your search."
+              : hasActiveFilters
+                ? "No posts match these filters."
+                : "No trending posts yet."}
           </div>
         )
       ) : null}

@@ -1,4 +1,4 @@
-export const contentFilterOptions = ["text", "photo", "long-form", "poll"] as const;
+export const contentFilterOptions = ["text", "photo", "poll"] as const;
 
 export type ContentFilter = (typeof contentFilterOptions)[number];
 export type ContentFilterSelection = "all" | ContentFilter[];
