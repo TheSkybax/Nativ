@@ -30,6 +30,18 @@
   --shadow: 0 20px 46px rgba(1, 10, 20, 0.32);
   --profile-name-gold: #f2d27b;
   --profile-name-sage: #a4eadb;
+  /* Standard ad creative sizes (IAB/Google): desktop leaderboard 728 x 90,
+     mobile banner 320 x 50, and sidebar medium rectangle 300 x 250. Card
+     widths add the card border and padding around the creative. */
+  --ad-banner-width: 728px;
+  --ad-banner-ratio: 728 / 90;
+  --ad-banner-card-width: calc(var(--ad-banner-width) + 22px);
+  --ad-mobile-banner-width: 320px;
+  --ad-mobile-banner-ratio: 320 / 50;
+  --ad-mobile-banner-card-width: calc(var(--ad-mobile-banner-width) + 8px);
+  --ad-sidebar-width: 300px;
+  --ad-sidebar-ratio: 300 / 250;
+  --ad-sidebar-card-width: calc(var(--ad-sidebar-width) + 20px);
   --profile-header-default-gradient: linear-gradient(135deg, var(--brand-midnight) 0%, var(--brand-teal-deep) 100%);
   --profile-header-red-gradient: linear-gradient(135deg, #472b38, #9b4f5a);
   --profile-header-orange-gradient: linear-gradient(135deg, #55351f, #a85d36);
@@ -204,9 +216,15 @@ textarea {
 
 .layout {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr) 320px;
+  grid-template-columns: var(--ad-sidebar-card-width) minmax(0, 1fr) var(--ad-sidebar-card-width);
   gap: 24px;
   margin-top: 28px;
+}
+
+@media (max-width: 1100px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
 }
 
 .feed-stack {
@@ -4338,6 +4356,43 @@ a.post-community-badge:focus-visible {
   color: var(--muted);
 }
 
+.daily-picture-note {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid rgba(57, 197, 178, 0.35);
+  border-radius: 14px;
+  background:
+    linear-gradient(135deg, rgba(57, 197, 178, 0.14), rgba(57, 197, 178, 0.05)),
+    #102b49;
+  box-shadow: var(--shadow);
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+[data-theme="light"] .daily-picture-note {
+  border-color: rgba(10, 93, 98, 0.32);
+  background:
+    linear-gradient(135deg, rgba(17, 139, 136, 0.14), rgba(17, 139, 136, 0.05)),
+    #fffdf8;
+}
+
+.daily-picture-note-icon {
+  display: grid;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--brand-teal-deep), var(--brand-teal));
+  color: #ffffff;
+}
+
 .daily-picture-gallery {
   display: grid;
   gap: 16px;
@@ -5724,37 +5779,14 @@ a.post-community-badge:focus-visible {
   color: #a32138;
 }
 
-.banner-ad {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: min(100%, 760px);
-  min-height: 48px;
-  margin: 14px auto 0;
-  padding: 9px 14px;
-  border: 1px solid rgba(146, 200, 223, 0.22);
-  border-radius: 12px;
-  background: var(--surface-secondary);
-  color: var(--text-secondary);
-  font-size: 0.76rem;
-}
-
-.banner-ad-label {
-  color: var(--brand-teal-soft);
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
+/* Standard ad slots: desktop leaderboard 728 x 90, mobile banner 320 x 50,
+   and sidebar medium rectangle 300 x 250. The card border and padding wrap
+   the exact creative size. */
 .banner-ad {
   display: grid;
   align-content: start;
   gap: 8px;
-  width: 100%;
-  min-height: 250px;
-  padding: 10px;
+  padding: 9px;
   border: 1px solid rgba(146, 200, 223, 0.22);
   border-radius: 12px;
   background: var(--surface-secondary);
@@ -5770,8 +5802,10 @@ a.post-community-badge:focus-visible {
 
 .banner-ad-slot {
   display: grid;
-  min-height: 190px;
+  min-width: 0;
+  min-height: 0;
   place-items: center;
+  overflow: hidden;
   border: 1px dashed rgba(146, 200, 223, 0.3);
   border-radius: 9px;
   background: rgba(7, 21, 37, 0.96);
@@ -5784,6 +5818,7 @@ a.post-community-badge:focus-visible {
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .banner-ad-blocked {
@@ -5813,45 +5848,86 @@ a.post-community-badge:focus-visible {
   box-shadow: 0 5px 14px rgba(16, 43, 73, 0.06);
 }
 
-[data-theme="light"] .banner-ad-label {
-  color: var(--brand-teal-deep);
-}
-
-@media (max-width: 640px) {
-  .banner-ad {
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-}
-
+/* Top banner: a 728 x 90 leaderboard on desktop. The card width adds the
+   10px side padding and 1px border around the creative. */
 .banner-ad-top {
-  display: flex;
-  align-items: center;
-  width: min(1120px, calc(100vw - 32px));
-  min-height: 86px;
-  margin: 18px auto 0;
-  padding: 10px 14px;
+  width: min(100%, var(--ad-banner-card-width));
+  margin: 14px auto 18px;
+  padding: 8px 10px;
 }
 
 .banner-ad-top .banner-ad-slot {
-  min-height: 58px;
-  flex: 1;
+  width: 100%;
+  aspect-ratio: var(--ad-banner-ratio);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 800px) {
+  /* Top banner on small screens: a 320 x 50 mobile banner. The 3px side
+     padding and 1px border keep the card narrow enough for the slot to stay
+     320px wide down to a 360px viewport. */
   .banner-ad-top {
-    align-items: stretch;
-    flex-direction: column;
+    width: min(100%, var(--ad-mobile-banner-card-width));
+    padding: 6px 3px;
+  }
+
+  .banner-ad-top .banner-ad-message {
+    padding: 0 5px;
   }
 
   .banner-ad-top .banner-ad-slot {
-    min-height: 54px;
+    aspect-ratio: var(--ad-mobile-banner-ratio);
+  }
+}
+
+/* Sidebar ads: a 300 x 250 medium rectangle in both rails. The card width
+   adds the 9px side padding and 1px border around the creative. */
+.banner-ad-following-left,
+.banner-ad-following-right,
+.banner-ad-discovery-left,
+.banner-ad-discovery-right {
+  width: 100%;
+  max-width: var(--ad-sidebar-card-width);
+  margin: 0 auto;
+}
+
+.banner-ad-following-left .banner-ad-slot,
+.banner-ad-following-right .banner-ad-slot,
+.banner-ad-discovery-left .banner-ad-slot,
+.banner-ad-discovery-right .banner-ad-slot {
+  width: 100%;
+  aspect-ratio: var(--ad-sidebar-ratio);
+}
+
+/* Stacked mobile layouts: drop the upper side banner, keep only the top banner
+   and the bottom side banner, and turn the lower and Discovery ads into
+   horizontal mobile banners. */
+@media (max-width: 1100px) {
+  .page-ad-rail-left,
+  .banner-ad-following-left {
+    display: none;
+  }
+
+  .banner-ad-following-right,
+  .banner-ad-discovery-left {
+    width: min(100%, var(--ad-mobile-banner-card-width));
+    max-width: var(--ad-mobile-banner-card-width);
+    padding: 6px 3px;
+  }
+
+  .banner-ad-following-right .banner-ad-message,
+  .banner-ad-discovery-left .banner-ad-message {
+    padding: 0 5px;
+  }
+
+  .banner-ad-following-right .banner-ad-slot,
+  .banner-ad-discovery-left .banner-ad-slot {
+    aspect-ratio: var(--ad-mobile-banner-ratio);
   }
 }
 
   .page-ad-rails {
     display: grid;
-    grid-template-columns: 280px minmax(0, 1fr) 320px;
+    grid-template-columns: var(--ad-sidebar-card-width) minmax(0, 1fr) var(--ad-sidebar-card-width);
     align-items: start;
     gap: 24px;
     width: calc(100vw - 32px);
@@ -5896,7 +5972,7 @@ a.post-community-badge:focus-visible {
     display: block;
   }
 
-  @media (max-width: 980px) {
+  @media (max-width: 1100px) {
     .page-ad-rails {
       grid-template-columns: 1fr;
       width: min(760px, calc(100vw - 32px));
@@ -5910,14 +5986,6 @@ a.post-community-badge:focus-visible {
     .page-ad-rail {
       order: 2;
     }
-
-    .page-ad-rail .banner-ad {
-      min-height: 122px;
-    }
-
-    .page-ad-rail .banner-ad-slot {
-      min-height: 72px;
-    }
   }
 
 [data-theme="light"] .dark-panel,
@@ -5930,117 +5998,6 @@ a.post-community-badge:focus-visible {
 [data-theme="light"] .badge-tile,
 [data-theme="light"] .meta-list span {
   background: var(--surface-secondary);
-}
-
-/* Placement-specific ad sizing: the top slot is wide and short; rail slots stay compact. */
-.banner-ad-top {
-  display: grid;
-  align-content: start;
-  width: min(100%, 728px);
-  min-height: 0;
-  margin: 14px auto 18px;
-  padding: 8px 12px;
-}
-
-.banner-ad-top .banner-ad-slot {
-  width: 100%;
-  min-height: 0;
-  aspect-ratio: 728 / 90;
-}
-
-.banner-ad-following-left,
-.banner-ad-following-right,
-.banner-ad-discovery-left,
-.banner-ad-discovery-right {
-  width: 100%;
-  min-height: 0;
-  margin: 0;
-  padding: 9px;
-}
-
-.banner-ad-following-left .banner-ad-slot,
-.banner-ad-following-right .banner-ad-slot,
-.banner-ad-discovery-left .banner-ad-slot,
-.banner-ad-discovery-right .banner-ad-slot {
-  min-height: 124px;
-  aspect-ratio: auto;
-}
-
-@media (max-width: 640px) {
-  .banner-ad-top {
-    width: calc(100% - 32px);
-  }
-
-  .banner-ad-top .banner-ad-slot {
-    min-height: 42px;
-  }
-}
-
-.banner-ad-top {
-  display: grid;
-  grid-template-rows: auto 1fr;
-  width: min(100%, 728px);
-  height: 90px;
-  min-height: 90px;
-  max-height: 90px;
-  margin: 14px auto 18px;
-  padding: 7px 12px;
-  overflow: hidden;
-}
-
-.banner-ad-top .banner-ad-message {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.banner-ad-top .banner-ad-slot {
-  min-height: 0;
-  height: 52px;
-  aspect-ratio: auto;
-}
-
-@media (max-width: 640px) {
-  .banner-ad-top {
-    width: calc(100% - 32px);
-  }
-}
-
-.banner-ad-top {
-  display: grid;
-  grid-template-rows: 16px 1fr;
-  align-content: stretch;
-  width: 100%;
-  max-width: none;
-  height: 90px;
-  min-height: 90px;
-  max-height: 90px;
-  margin: 14px auto 18px;
-  padding: 6px 10px;
-  overflow: hidden;
-  box-sizing: border-box;
-}
-
-.banner-ad-top .banner-ad-message {
-  margin: 0;
-  overflow: hidden;
-  line-height: 12px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.banner-ad-top .banner-ad-slot {
-  width: 100%;
-  height: auto;
-  min-height: 0;
-  aspect-ratio: auto;
-}
-
-/* Small screens stay calm: no top ad slot. */
-@media (max-width: 640px) {
-  .banner-ad-top {
-    display: none;
-  }
 }
 
 .profile-panel[data-profile-color="red-tint"],
@@ -9468,7 +9425,7 @@ button.comment-signin-note:focus-visible {
   display: none;
 }
 
-@media (max-width: 980px) {
+@media (max-width: 1100px) {
   .daily-picture-teaser-mobile {
     display: block;
   }
@@ -9501,12 +9458,14 @@ button.comment-signin-note:focus-visible {
   /* Drop the page's bottom margin and the rail's top padding so the 24px grid
      gap is the only space before the bottom ad on these pages. */
   .page-ad-rails:has(> .page-ad-main > .directory-page) > .page-ad-rail-right,
+  .page-ad-rails:has(> .page-ad-main > .community-create-page) > .page-ad-rail-right,
   .page-ad-rails:has(> .page-ad-main > .daily-picture-page) > .page-ad-rail-right,
   .page-ad-rails:has(> .page-ad-main > .profile-page:not(.profile-posts-page):not(.post-link-page):not(.account-settings-page)) > .page-ad-rail-right {
     padding-top: 0;
   }
 
   .page-ad-main > .directory-page,
+  .page-ad-main > .community-create-page,
   .page-ad-main > .daily-picture-page,
   .page-ad-main > .profile-page:not(.profile-posts-page):not(.post-link-page):not(.account-settings-page) {
     margin-bottom: 0;

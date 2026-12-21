@@ -42,6 +42,8 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 - Light and dark themes.
 - Shared visual styling, including the Nativ logo and background artwork.
 - Reusable advertising placements, with support for an ad-free shell configuration.
+- Top banner ad slots are 728 × 90 px on desktop (>800 px) and 320 × 50 px on mobile (≤800 px, including phones). Sidebar ad slots are 300 × 250 px in the desktop rails. When the layout stacks (≤1100 px), the upper side-banner ad is hidden and the remaining side and Discovery ad slots use the horizontal 320 × 50 px mobile banner shape.
+- Mobile pages show at most two ads: the top banner under the navigation and one bottom banner, except Discovery, which keeps its ad above the feed and has no bottom ad. The 320 × 50 slots stay exact down to a 360 px viewport and scale down in proportion below that.
 
 ## Routes
 

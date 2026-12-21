@@ -278,6 +278,15 @@ export function DailyPictureExperience() {
     <div className="daily-picture-page">
       <DailyPictureHeading status={statusLabel} />
 
+      {!daily.isOpen ? (
+        <p className="daily-picture-note">
+          <span className="daily-picture-note-icon" aria-hidden="true">
+            <DailyPictureCameraIcon size={18} />
+          </span>
+          Keep an eye out for today&apos;s notification!
+        </p>
+      ) : null}
+
       {daily.isOpen ? (
         !user ? (
           <SignInPrompt
