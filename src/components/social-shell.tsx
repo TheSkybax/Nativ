@@ -51,6 +51,7 @@ import { useDailyPicture } from "./daily-picture-provider";
 import { useFollow } from "./follow-provider";
 import { FeedEndMessage } from "./feed-end-message";
 import { FeedPostCard, type FeedPost } from "./feed-post-card";
+import { FloatingNav } from "./floating-nav";
 import { LinkedText } from "./linked-text";
 import { PersonLink } from "./person-link";
 import { PostComposer, type ComposerPostDraft } from "./post-composer";
@@ -138,6 +139,7 @@ export function AppShell({
           )}
         </div>
         </header>
+        <FloatingNav />
         <TopBannerAd />
         {children}
       </div>

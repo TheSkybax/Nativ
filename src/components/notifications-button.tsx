@@ -41,14 +41,19 @@ function formatNotificationTime(value: string) {
   });
 }
 
-export function NotificationsButton() {
+export function NotificationsButton({
+  idPrefix = "notifications"
+}: {
+  idPrefix?: string;
+} = {}) {
   const { notifications, unreadCount, markAllRead } = useNotifications();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const hasUnread = unreadCount > 0;
   const badgeLabel = formatNotificationCount(unreadCount);
-  const panelId = "notifications-panel";
+  const panelId = `${idPrefix}-panel`;
+  const headingId = `${idPrefix}-title`;
 
   useEffect(() => {
     if (!open) {
@@ -127,12 +132,12 @@ export function NotificationsButton() {
           className="notification-panel"
           id={panelId}
           role="dialog"
-          aria-labelledby="notifications-title"
+          aria-labelledby={headingId}
         >
           <div className="notification-panel-head">
             <div>
               <p className="panel-label">Activity</p>
-              <h2 id="notifications-title">Notifications</h2>
+              <h2 id={headingId}>Notifications</h2>
             </div>
             <button
               className="notification-panel-close"
