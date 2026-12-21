@@ -25,6 +25,7 @@ import {
 } from "@/lib/auth-session";
 import {
   IDENTITY_VERIFICATION_STORAGE_KEY,
+  cleanupLegacyIdentityVerificationRecords,
   readIdentityVerificationRecord,
   type IdentityVerificationRecord
 } from "@/lib/identity-verification";
@@ -90,6 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // always the source of truth. `ready` separates "signed out" from "not read
   // yet" and keeps signed-in users from seeing the signed-out UI flash.
   useEffect(() => {
+    cleanupLegacyIdentityVerificationRecords();
     setAuth(readAuthStateFromStorage());
     setReady(true);
   }, []);

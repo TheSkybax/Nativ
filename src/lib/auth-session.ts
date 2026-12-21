@@ -1,6 +1,10 @@
 import type { VerificationSealVariant } from "@/components/verified-seal";
 import { demoUsers } from "./demo-data";
-import type { IdentityVerificationRecord } from "./identity-verification";
+import {
+  normalizeVerifiedName,
+  splitVerifiedName,
+  type IdentityVerificationRecord
+} from "./identity-verification";
 import { getVerificationBadgeTitle } from "./verification";
 
 // The prototype has no account backend: the browser keeps the signed-in email
@@ -217,8 +221,8 @@ export function buildSession(
 }
 
 /**
- * Turns an unverified session into a blue Verified person after a government ID
- * check. The legal name on the ID becomes the account's locked real name.
+ * Turns an unverified session into a blue Verified person after a third-party
+ * identity check. The vendor's verified_name becomes the account's locked name.
  */
 export function applyIdentityVerification(
   user: AuthSession,
@@ -228,14 +232,19 @@ export function applyIdentityVerification(
     return user;
   }
 
-  const displayName = `${record.legalFirstName} ${record.legalLastName}`;
+  const nameParts = splitVerifiedName(record.verifiedName);
+  if (!nameParts) {
+    return user;
+  }
+
+  const displayName = normalizeVerifiedName(record.verifiedName);
   return {
     ...user,
     displayName,
     avatar: deriveAvatar(displayName),
     verified: true,
     verificationType: "standard",
-    fullLastName: record.legalLastName
+    fullLastName: nameParts.lastName
   };
 }
 

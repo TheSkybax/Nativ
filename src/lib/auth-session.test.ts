@@ -95,7 +95,7 @@ describe("demo session identities", () => {
     expect(session.id).not.toBe("user-1");
   });
 
-  it("applies an ID verification record as a blue Verified person", () => {
+  it("locks a blue Verified person's display name to the vendor verified_name", () => {
     const base = buildSession("river@example.com", {
       username: "river",
       displayName: "River"
@@ -103,29 +103,34 @@ describe("demo session identities", () => {
     const record = {
       accountId: base.id,
       status: "verified" as const,
-      method: "government-id" as const,
-      idType: "passport" as const,
-      legalFirstName: "Jordan",
-      legalLastName: "Lee",
-      idHash: {
-        algorithm: "PBKDF2-HMAC-SHA-256" as const,
-        iterations: 210_000,
-        salt: "00".repeat(16),
-        digest: "11".repeat(32)
+      method: "vendor-kyc" as const,
+      vendor: "nativ-demo-kyc",
+      verifiedName: "Mary Jane O'Neil-Smith",
+      dedupFingerprint: "fp_demo_" + "a".repeat(48),
+      payment: {
+        accountId: base.id,
+        paymentId: "pay_demo_1234567890",
+        amountCents: 300 as const,
+        currency: "USD" as const,
+        purpose: "identity-verification" as const,
+        paidAt: "2026-12-21T12:00:00.000Z",
+        oneStrikePolicyVersion: "one-strike-v1" as const,
+        oneStrikeAcceptedAt: "2026-12-21T11:59:00.000Z"
       },
-      verifiedAt: "2026-12-21T12:00:00.000Z"
+      verifiedAt: "2026-12-21T12:05:00.000Z"
     };
 
     expect(applyIdentityVerification(base, record)).toMatchObject({
       ...base,
-      displayName: "Jordan Lee",
-      avatar: "JL",
+      displayName: "Mary Jane O'Neil-Smith",
+      avatar: "MJ",
       verified: true,
       verificationType: "standard",
-      fullLastName: "Lee"
+      fullLastName: "Jane O'Neil-Smith"
     });
     expect(applyIdentityVerification(base, { ...record, accountId: "demo-other" })).toBe(base);
     expect(applyIdentityVerification(base, null)).toBe(base);
+    expect(applyIdentityVerification(base, { ...record, verifiedName: "River" })).toBe(base);
 
     const founder = buildSession(VERIFIED_DEMO_EMAIL);
     expect(applyIdentityVerification(founder, { ...record, accountId: founder.id })).toBe(founder);
