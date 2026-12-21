@@ -5806,19 +5806,54 @@ a.post-community-badge:focus-visible {
   min-height: 0;
   place-items: center;
   overflow: hidden;
-  border: 1px dashed rgba(146, 200, 223, 0.3);
   border-radius: 9px;
   background: rgba(7, 21, 37, 0.96);
   text-align: center;
 }
 
-.banner-ad-label {
-  color: var(--brand-teal-soft);
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  white-space: nowrap;
+.banner-ad-link {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  color: inherit;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.banner-ad-link:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: -2px;
+}
+
+[data-theme="light"] .banner-ad-link:focus-visible {
+  outline-color: var(--brand-teal-deep);
+}
+
+.banner-ad-creative {
+  display: block;
+  width: 100%;
+  height: 100%;
+  line-height: 0;
+}
+
+.banner-ad-creative img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: filter 140ms ease;
+}
+
+.banner-ad-link:hover .banner-ad-creative img,
+.banner-ad-link:focus-visible .banner-ad-creative img {
+  filter: brightness(1.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .banner-ad-creative img {
+    transition: none;
+  }
 }
 
 .banner-ad-blocked {
@@ -5833,12 +5868,7 @@ a.post-community-badge:focus-visible {
 }
 
 [data-theme="light"] .banner-ad-slot {
-  border-color: rgba(16, 43, 73, 0.22);
   background: var(--surface-secondary);
-}
-
-[data-theme="light"] .banner-ad-label {
-  color: var(--brand-teal-deep);
 }
 
 [data-theme="light"] .banner-ad {
