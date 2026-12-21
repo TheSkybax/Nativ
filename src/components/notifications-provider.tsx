@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState
 } from "react";
 import type { ReactNode } from "react";
@@ -29,7 +30,7 @@ import { usePostMutations } from "./post-mutations-provider";
 type NotificationsContextValue = {
   notifications: readonly AppNotification[];
   unreadCount: number;
-  markAllRead: () => void;
+  markRead: (ids: readonly string[]) => void;
 };
 
 const NotificationsContext = createContext<NotificationsContextValue | null>(null);
@@ -46,6 +47,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [readMap, setReadMap] = useState<NotificationReadMap>(() =>
     readNotificationReadMap()
   );
+  const readMapRef = useRef(readMap);
 
   // A second tab can clear the badge too. Read state stays per account.
   useEffect(() => {
@@ -53,7 +55,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       if (event.key !== NOTIFICATION_READ_STORAGE_KEY && event.key !== null) {
         return;
       }
-      setReadMap(readNotificationReadMap());
+      const next = readNotificationReadMap();
+      readMapRef.current = next;
+      setReadMap(next);
     }
 
     window.addEventListener("storage", syncReadState);
@@ -91,27 +95,30 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     [notifications, readIds]
   );
 
-  const markAllRead = useCallback(() => {
-    if (!viewerId || notifications.length === 0) {
-      return;
-    }
+  const markRead = useCallback(
+    (ids: readonly string[]) => {
+      if (!viewerId || ids.length === 0) {
+        return;
+      }
 
-    const next = markNotificationIdsRead(
-      readMap,
-      viewerId,
-      notifications.map((notification) => notification.id)
-    );
-    if (next === readMap) {
-      return;
-    }
+      // Use the ref so rapid calls merge into the latest map before React
+      // re-renders. Otherwise one batch of visible items could overwrite another.
+      const current = readMapRef.current;
+      const next = markNotificationIdsRead(current, viewerId, ids);
+      if (next === current) {
+        return;
+      }
 
-    writeNotificationReadMap(next);
-    setReadMap(next);
-  }, [notifications, readMap, viewerId]);
+      readMapRef.current = next;
+      writeNotificationReadMap(next);
+      setReadMap(next);
+    },
+    [viewerId]
+  );
 
   const value = useMemo(
-    () => ({ notifications, unreadCount, markAllRead }),
-    [markAllRead, notifications, unreadCount]
+    () => ({ notifications, unreadCount, markRead }),
+    [markRead, notifications, unreadCount]
   );
 
   return (

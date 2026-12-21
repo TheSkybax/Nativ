@@ -46,10 +46,11 @@ export function NotificationsButton({
 }: {
   idPrefix?: string;
 } = {}) {
-  const { notifications, unreadCount, markAllRead } = useNotifications();
+  const { notifications, unreadCount, markRead } = useNotifications();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
   const hasUnread = unreadCount > 0;
   const badgeLabel = formatNotificationCount(unreadCount);
   const panelId = `${idPrefix}-panel`;
@@ -83,15 +84,91 @@ export function NotificationsButton({
     };
   }, [open]);
 
-  function togglePanel() {
-    if (open) {
-      setOpen(false);
+  // Mark only the notifications that are actually visible in the open list.
+  // Items below the fold stay unread until the reader scrolls them into view.
+  useEffect(() => {
+    if (!open) {
       return;
     }
 
-    // Opening the list counts as seeing all current notifications.
-    markAllRead();
-    setOpen(true);
+    const list = listRef.current;
+    if (!list) {
+      return;
+    }
+
+    const items = Array.from(
+      list.querySelectorAll<HTMLElement>("[data-notification-id]")
+    );
+    if (items.length === 0) {
+      return;
+    }
+
+    // Count an item as seen once at least half of it is visible in the list
+    // and in the window. This runs on open, list scroll and window resize.
+    const updateVisible = () => {
+      // A hidden tab cannot show the reader anything.
+      if (document.visibilityState === "hidden") {
+        return;
+      }
+
+      const listRect = list.getBoundingClientRect();
+      const viewportTop = Math.max(listRect.top, 0);
+      const viewportBottom = Math.min(listRect.bottom, window.innerHeight);
+      const viewportHeight = viewportBottom - viewportTop;
+      if (viewportHeight <= 0) {
+        return;
+      }
+
+      const visibleIds: string[] = [];
+      for (const item of items) {
+        const rect = item.getBoundingClientRect();
+        const overlap =
+          Math.min(rect.bottom, viewportBottom) -
+          Math.max(rect.top, viewportTop);
+        if (
+          rect.height > 0 &&
+          overlap >= Math.min(rect.height, viewportHeight) / 2
+        ) {
+          const id = item.getAttribute("data-notification-id");
+          if (id) {
+            visibleIds.push(id);
+          }
+        }
+      }
+
+      if (visibleIds.length > 0) {
+        markRead(visibleIds);
+      }
+    };
+
+    updateVisible();
+    list.addEventListener("scroll", updateVisible, { passive: true });
+    window.addEventListener("resize", updateVisible);
+    window.addEventListener("scroll", updateVisible, { passive: true });
+    document.addEventListener("visibilitychange", updateVisible);
+
+    // Catch layout changes that fire no scroll or window resize event, such as
+    // a late font load or zoom change.
+    const resizeObserver =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(updateVisible);
+    resizeObserver?.observe(list);
+    for (const item of items) {
+      resizeObserver?.observe(item);
+    }
+
+    return () => {
+      list.removeEventListener("scroll", updateVisible);
+      window.removeEventListener("resize", updateVisible);
+      window.removeEventListener("scroll", updateVisible);
+      document.removeEventListener("visibilitychange", updateVisible);
+      resizeObserver?.disconnect();
+    };
+  }, [markRead, open, notifications]);
+
+  function togglePanel() {
+    setOpen((current) => !current);
   }
 
   function closePanel(returnFocus = false) {
@@ -150,13 +227,16 @@ export function NotificationsButton({
           </div>
 
           {notifications.length ? (
-            <ul className="notification-list">
+            <ul className="notification-list" ref={listRef}>
               {notifications.map((notification) => (
-                <li key={notification.id}>
+                <li key={notification.id} data-notification-id={notification.id}>
                   <Link
                     className="notification-item"
                     href={notification.href}
-                    onClick={() => closePanel()}
+                    onClick={() => {
+                      markRead([notification.id]);
+                      closePanel();
+                    }}
                   >
                     <span className="notification-avatar" aria-hidden="true">
                       {notification.actor.avatar}
