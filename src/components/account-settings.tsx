@@ -30,6 +30,7 @@ import {
 import { readCreatedAccounts } from "@/lib/account-creation";
 import { demoPeople } from "@/lib/demo-people";
 import { getVerificationBadgeTitle } from "@/lib/verification";
+import { IdentityVerificationPanel } from "./identity-verification-panel";
 
 const subscribeToNothing = () => () => {};
 const getHydratedSnapshot = () => true;
@@ -374,6 +375,8 @@ function AccountSettings() {
           ) : null}
         </form>
       </section>
+
+      <IdentityVerificationPanel />
 
       <section
         ref={blockedSectionRef}

@@ -7,10 +7,12 @@ import {
   CREATED_ACCOUNTS_STORAGE_KEY,
   createAccountWithCredentials,
   readCreatedAccounts,
+  rememberAccountFirstSeen,
   type CreateAccountCredentials,
   type CreateAccountResult
 } from "@/lib/account-creation";
 import {
+  applyIdentityVerification,
   buildSession,
   normalizeEmail,
   readStoredSessionEmail,
@@ -21,40 +23,74 @@ import {
   type SignInCredentials,
   type SignInResult
 } from "@/lib/auth-session";
+import {
+  IDENTITY_VERIFICATION_STORAGE_KEY,
+  readIdentityVerificationRecord,
+  type IdentityVerificationRecord
+} from "@/lib/identity-verification";
 
 type AuthContextValue = {
   user: AuthSession | null;
+  verificationRecord: IdentityVerificationRecord | null;
   ready: boolean;
   signIn: (credentials: SignInCredentials) => SignInResult;
   createAccount: (credentials: CreateAccountCredentials) => CreateAccountResult;
   signOut: () => void;
+  refreshUser: () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function buildStoredSession(email: string | null) {
+type AuthState = {
+  user: AuthSession | null;
+  verificationRecord: IdentityVerificationRecord | null;
+};
+
+const EMPTY_AUTH_STATE: AuthState = { user: null, verificationRecord: null };
+
+function resolveAuthForUser(user: AuthSession | null): AuthState {
+  if (!user) {
+    return EMPTY_AUTH_STATE;
+  }
+
+  const accountUser = user.createdAt
+    ? user
+    : { ...user, createdAt: rememberAccountFirstSeen(user.id) };
+  if (accountUser.verified) {
+    return { user: accountUser, verificationRecord: null };
+  }
+
+  const verificationRecord = readIdentityVerificationRecord(accountUser.id);
+  return {
+    user: applyIdentityVerification(accountUser, verificationRecord),
+    verificationRecord
+  };
+}
+
+function buildStoredAuthState(email: string | null): AuthState {
   if (!email) {
-    return null;
+    return EMPTY_AUTH_STATE;
   }
 
   const created = readCreatedAccounts()[normalizeEmail(email)];
-  return buildSession(email, created ?? null);
+  return resolveAuthForUser(buildSession(email, created ?? null));
 }
 
-function readSessionFromStorage() {
+function readAuthStateFromStorage() {
   const email = readStoredSessionEmail(window.localStorage.getItem(SESSION_STORAGE_KEY));
-  return buildStoredSession(email);
+  return buildStoredAuthState(email);
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthSession | null>(null);
+  const [auth, setAuth] = useState<AuthState>(EMPTY_AUTH_STATE);
+  const { user, verificationRecord } = auth;
   const [ready, setReady] = useState(false);
 
   // The static export is prerendered without a session, so the browser is
   // always the source of truth. `ready` separates "signed out" from "not read
   // yet" and keeps signed-in users from seeing the signed-out UI flash.
   useEffect(() => {
-    setUser(readSessionFromStorage());
+    setAuth(readAuthStateFromStorage());
     setReady(true);
   }, []);
 
@@ -63,6 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (
         event.key !== SESSION_STORAGE_KEY &&
         event.key !== CREATED_ACCOUNTS_STORAGE_KEY &&
+        event.key !== IDENTITY_VERIFICATION_STORAGE_KEY &&
         event.key !== null
       ) {
         return;
@@ -73,7 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ? event.newValue
           : window.localStorage.getItem(SESSION_STORAGE_KEY)
       );
-      setUser(buildStoredSession(email));
+      setAuth(buildStoredAuthState(email));
       setReady(true);
     }
 
@@ -89,10 +126,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return result;
     }
 
-    window.localStorage.setItem(SESSION_STORAGE_KEY, serializeSession(result.user));
-    setUser(result.user);
+    const next = resolveAuthForUser(result.user);
+    const verifiedUser = next.user ?? result.user;
+    window.localStorage.setItem(SESSION_STORAGE_KEY, serializeSession(verifiedUser));
+    setAuth(next);
     setReady(true);
-    return result;
+    return { ok: true as const, user: verifiedUser };
   }, []);
 
   const createAccount = useCallback(
@@ -107,7 +146,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           result.user.email,
           {
             username: result.user.username,
-            displayName: result.user.displayName
+            displayName: result.user.displayName,
+            createdAt: result.user.createdAt
           },
           result.user
         )
@@ -118,22 +158,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
       }
 
-      setUser(result.user);
+      const next = resolveAuthForUser(result.user);
+      setAuth(next);
       setReady(true);
-      return result;
+      return next.user ? { ...result, user: next.user } : result;
     },
     []
   );
 
   const signOut = useCallback(() => {
     window.localStorage.removeItem(SESSION_STORAGE_KEY);
-    setUser(null);
+    setAuth(EMPTY_AUTH_STATE);
+    setReady(true);
+  }, []);
+
+  const refreshUser = useCallback(() => {
+    setAuth(readAuthStateFromStorage());
     setReady(true);
   }, []);
 
   const value = useMemo(
-    () => ({ user, ready, signIn, createAccount, signOut }),
-    [createAccount, ready, signIn, signOut, user]
+    () => ({ user, verificationRecord, ready, signIn, createAccount, signOut, refreshUser }),
+    [createAccount, ready, refreshUser, signIn, signOut, user, verificationRecord]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

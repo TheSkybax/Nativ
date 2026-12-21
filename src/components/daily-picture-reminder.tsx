@@ -3,33 +3,61 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useAuth } from "@/components/auth-provider";
 import { DailyPictureCameraIcon } from "@/components/daily-picture-icon";
 import { useDailyPicture } from "@/components/daily-picture-provider";
-import { DAILY_PICTURE_REMINDER_STORAGE_KEY } from "@/lib/daily-picture";
+import {
+  isDailyPictureNotificationEligible,
+  readDailyPictureReminderDismissal,
+  shouldShowDailyPictureReminder,
+  writeDailyPictureReminderDismissal
+} from "@/lib/daily-picture";
 
 /**
  * In-app notification for the random daily time. It appears on every page
  * except the Daily Picture page, once per day, until dismissed or opened.
+ * It only shows for signed-in accounts that existed when today's notification
+ * launched, and each account keeps its own dismissal.
  */
 export function DailyPictureReminder() {
+  const { user, ready: authReady } = useAuth();
   const daily = useDailyPicture();
   const pathname = usePathname();
-  const [dismissedDate, setDismissedDate] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const userId = user?.id ?? null;
+  const [dismissed, setDismissed] = useState<{ userId: string; dateKey: string } | null>(
+    null
+  );
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const isOnDailyPicturePage = pathname?.endsWith("/daily-picture") ?? false;
+  const loaded = userId !== null && loadedUserId === userId;
+  const dismissedDate = dismissed?.userId === userId ? dismissed.dateKey : null;
+  const canNotify =
+    authReady &&
+    user !== null &&
+    isDailyPictureNotificationEligible(user.createdAt, daily.opensAt);
 
   useEffect(() => {
-    try {
-      setDismissedDate(window.localStorage.getItem(DAILY_PICTURE_REMINDER_STORAGE_KEY));
-    } catch {
-      setDismissedDate(null);
+    if (!userId) {
+      setDismissed(null);
+      setLoadedUserId(null);
+      return;
     }
-    setLoaded(true);
-  }, []);
+
+    const stored = readDailyPictureReminderDismissal(userId);
+    setDismissed(stored ? { userId, dateKey: stored } : null);
+    setLoadedUserId(userId);
+  }, [userId]);
 
   // Opening the page after the time counts as seeing the notification.
   useEffect(() => {
-    if (!daily.ready || !daily.isOpen || !loaded || !isOnDailyPicturePage) {
+    if (
+      !canNotify ||
+      !daily.ready ||
+      !daily.isOpen ||
+      !loaded ||
+      !userId ||
+      !isOnDailyPicturePage
+    ) {
       return;
     }
 
@@ -37,34 +65,40 @@ export function DailyPictureReminder() {
       return;
     }
 
-    setDismissedDate(daily.dateKey);
-    try {
-      window.localStorage.setItem(DAILY_PICTURE_REMINDER_STORAGE_KEY, daily.dateKey);
-    } catch {
-      // Keep the in-memory dismissal when storage is unavailable.
-    }
-  }, [daily.dateKey, daily.isOpen, daily.ready, dismissedDate, isOnDailyPicturePage, loaded]);
+    setDismissed({ userId, dateKey: daily.dateKey });
+    writeDailyPictureReminderDismissal(userId, daily.dateKey);
+  }, [
+    canNotify,
+    daily.dateKey,
+    daily.isOpen,
+    daily.ready,
+    dismissedDate,
+    isOnDailyPicturePage,
+    loaded,
+    userId
+  ]);
 
   function dismiss() {
-    if (!daily.ready) {
+    if (!daily.ready || !userId) {
       return;
     }
 
-    setDismissedDate(daily.dateKey);
-    try {
-      window.localStorage.setItem(DAILY_PICTURE_REMINDER_STORAGE_KEY, daily.dateKey);
-    } catch {
-      // Keep the in-memory dismissal when storage is unavailable.
-    }
+    setDismissed({ userId, dateKey: daily.dateKey });
+    writeDailyPictureReminderDismissal(userId, daily.dateKey);
   }
 
-  if (
-    !daily.ready ||
-    !loaded ||
-    !daily.isOpen ||
-    isOnDailyPicturePage ||
-    dismissedDate === daily.dateKey
-  ) {
+  const showReminder = shouldShowDailyPictureReminder({
+    signedIn: authReady && user !== null,
+    accountCreatedAt: user?.createdAt,
+    opensAt: daily.opensAt,
+    dateKey: daily.dateKey,
+    isOpen: daily.ready && daily.isOpen,
+    loaded,
+    isOnDailyPicturePage,
+    dismissedDate
+  });
+
+  if (!showReminder) {
     return null;
   }
 

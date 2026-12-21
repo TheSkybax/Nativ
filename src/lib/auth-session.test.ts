@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyIdentityVerification,
   buildSession,
   isValidEmail,
   normalizeEmail,
@@ -8,6 +9,7 @@ import {
   signInWithCredentials,
   VERIFIED_DEMO_EMAIL
 } from "./auth-session";
+import type { AuthSession } from "./auth-session";
 
 describe("demo session identities", () => {
   it("signs the founder email in as the verified founder account", () => {
@@ -20,7 +22,8 @@ describe("demo session identities", () => {
       displayName: "Calvin M.",
       avatar: "CM",
       verified: true,
-      verificationType: "founder"
+      verificationType: "founder",
+      createdAt: "2024-08-18T00:00:00.000Z"
     });
   });
 
@@ -31,7 +34,8 @@ describe("demo session identities", () => {
       displayName: "Maya H.",
       avatar: "MH",
       verified: true,
-      verificationType: "standard"
+      verificationType: "standard",
+      createdAt: "2023-06-02T00:00:00.000Z"
     });
     expect(buildSession("studio@nativ.app")).toMatchObject({
       id: "user-5",
@@ -39,7 +43,8 @@ describe("demo session identities", () => {
       displayName: "Studio North",
       avatar: "SN",
       verified: true,
-      verificationType: "creator"
+      verificationType: "creator",
+      createdAt: "2023-02-21T00:00:00.000Z"
     });
   });
 
@@ -55,12 +60,14 @@ describe("demo session identities", () => {
       verified: false
     });
     expect(session.verificationType).toBeUndefined();
+    expect(session.createdAt).toBeUndefined();
   });
 
-  it("uses the saved username and display name for a created account", () => {
+  it("uses the saved username, display name, and creation time for a created account", () => {
     const session = buildSession("river@example.com", {
       username: "riverstone",
-      displayName: "River Stone"
+      displayName: "River Stone",
+      createdAt: "2026-12-20T18:00:00Z"
     });
 
     expect(session).toMatchObject({
@@ -69,8 +76,16 @@ describe("demo session identities", () => {
       username: "riverstone",
       displayName: "River Stone",
       avatar: "RS",
-      verified: false
+      verified: false,
+      createdAt: "2026-12-20T18:00:00.000Z"
     });
+    expect(
+      buildSession("legacy@example.com", {
+        username: "legacy",
+        displayName: "Legacy",
+        createdAt: "not-a-date"
+      }).createdAt
+    ).toBeUndefined();
   });
 
   it("does not treat lookalike addresses as the verified account", () => {
@@ -78,6 +93,44 @@ describe("demo session identities", () => {
 
     expect(session.verified).toBe(false);
     expect(session.id).not.toBe("user-1");
+  });
+
+  it("applies an ID verification record as a blue Verified person", () => {
+    const base = buildSession("river@example.com", {
+      username: "river",
+      displayName: "River"
+    });
+    const record = {
+      accountId: base.id,
+      status: "verified" as const,
+      method: "government-id" as const,
+      idType: "passport" as const,
+      legalFirstName: "Jordan",
+      legalLastName: "Lee",
+      idHash: {
+        algorithm: "PBKDF2-HMAC-SHA-256" as const,
+        iterations: 210_000,
+        salt: "00".repeat(16),
+        digest: "11".repeat(32)
+      },
+      verifiedAt: "2026-12-21T12:00:00.000Z"
+    };
+
+    expect(applyIdentityVerification(base, record)).toMatchObject({
+      ...base,
+      displayName: "Jordan Lee",
+      avatar: "JL",
+      verified: true,
+      verificationType: "standard",
+      fullLastName: "Lee"
+    });
+    expect(applyIdentityVerification(base, { ...record, accountId: "demo-other" })).toBe(base);
+    expect(applyIdentityVerification(base, null)).toBe(base);
+
+    const founder = buildSession(VERIFIED_DEMO_EMAIL);
+    expect(applyIdentityVerification(founder, { ...record, accountId: founder.id })).toBe(founder);
+    const alreadyVerified: AuthSession = { ...base, verified: true, verificationType: "standard" };
+    expect(applyIdentityVerification(alreadyVerified, record)).toBe(alreadyVerified);
   });
 });
 

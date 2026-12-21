@@ -7,6 +7,7 @@ import {
   DEMO_SIGN_IN_ACCOUNTS,
   isValidEmail,
   isValidUsername,
+  normalizeAccountCreatedAt,
   normalizeEmail,
   normalizeUsername,
   serializeSession,
@@ -19,9 +20,13 @@ import {
 import { demoPeople } from "./demo-people";
 
 export const CREATED_ACCOUNTS_STORAGE_KEY = "nativ-demo-created-accounts";
+export const ACCOUNT_FIRST_SEEN_STORAGE_KEY = "nativ-demo-account-first-seen";
+
+const FIRST_SEEN_ACCOUNT_ID_PATTERN = /^[A-Za-z0-9_-]{1,80}$/;
 
 export type CreatedAccountProfile = AccountNameProfile;
 export type CreatedAccountMap = Record<string, CreatedAccountProfile>;
+export type AccountFirstSeenMap = Record<string, string>;
 
 export type CreateAccountCredentials = {
   username: string;
@@ -64,7 +69,8 @@ function isDemoAccountEmail(email: string) {
 
 export function createAccountWithCredentials(
   { username, displayName, email, password }: CreateAccountCredentials,
-  existingAccounts: CreatedAccountMap = {}
+  existingAccounts: CreatedAccountMap = {},
+  now: Date = new Date()
 ): CreateAccountResult {
   const errors: CreateAccountErrors = validateCredentials({ email, password });
   const normalizedUsername = normalizeUsername(username);
@@ -101,7 +107,8 @@ export function createAccountWithCredentials(
     ok: true,
     user: buildSession(normalizedEmail, {
       username: normalizedUsername,
-      displayName: normalizedDisplayName
+      displayName: normalizedDisplayName,
+      createdAt: now.toISOString()
     })
   };
 }
@@ -137,11 +144,13 @@ export function parseCreatedAccounts(raw: string | null): CreatedAccountMap {
     }
 
     const accounts: CreatedAccountMap = {};
-    for (const [email, profile] of Object.entries(parsed)) {
-      if (isValidEmail(email) && isStoredCreatedAccount(profile)) {
+    for (const [email, rawProfile] of Object.entries(parsed)) {
+      if (isValidEmail(email) && isStoredCreatedAccount(rawProfile)) {
+        const createdAt = normalizeAccountCreatedAt(rawProfile.createdAt);
         accounts[normalizeEmail(email)] = {
-          username: normalizeUsername(profile.username),
-          displayName: normalizeNameText(profile.displayName)
+          username: normalizeUsername(rawProfile.username),
+          displayName: normalizeNameText(rawProfile.displayName),
+          ...(createdAt ? { createdAt } : {})
         };
       }
     }
@@ -181,6 +190,64 @@ export function readCreatedAccounts(
   }
 }
 
+export function parseAccountFirstSeenMap(raw: string | null): AccountFirstSeenMap {
+  if (!raw) {
+    return {};
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+
+    const map: AccountFirstSeenMap = {};
+    for (const [accountId, value] of Object.entries(parsed)) {
+      const createdAt = normalizeAccountCreatedAt(value);
+      if (
+        FIRST_SEEN_ACCOUNT_ID_PATTERN.test(accountId) &&
+        accountId !== "__proto__" &&
+        createdAt
+      ) {
+        map[accountId] = createdAt;
+      }
+    }
+    return map;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Email-only sign-ins create an account on first use. This stores when that
+ * account was first seen, so today's earlier notifications do not reach it.
+ */
+export function rememberAccountFirstSeen(
+  accountId: string,
+  seenAt: string = new Date().toISOString(),
+  storage: AccountStorage | null = getBrowserStorage()
+): string {
+  const normalizedSeenAt = normalizeAccountCreatedAt(seenAt) ?? new Date().toISOString();
+  if (!FIRST_SEEN_ACCOUNT_ID_PATTERN.test(accountId) || accountId === "__proto__" || !storage) {
+    return normalizedSeenAt;
+  }
+
+  try {
+    const map = parseAccountFirstSeenMap(storage.getItem(ACCOUNT_FIRST_SEEN_STORAGE_KEY));
+    const existing = map[accountId];
+    if (existing) {
+      return existing;
+    }
+    storage.setItem(
+      ACCOUNT_FIRST_SEEN_STORAGE_KEY,
+      JSON.stringify({ ...map, [accountId]: normalizedSeenAt })
+    );
+    return normalizedSeenAt;
+  } catch {
+    return normalizedSeenAt;
+  }
+}
+
 /**
  * Saves the new account identity and signs it in as one action. If the second
  * write fails, both keys go back to their previous values.
@@ -204,13 +271,19 @@ export function commitCreatedAccount(
     previousSession = storage.getItem(SESSION_STORAGE_KEY);
     previousAccounts = storage.getItem(CREATED_ACCOUNTS_STORAGE_KEY);
     const accounts = parseCreatedAccounts(previousAccounts);
+    const normalizedEmail = normalizeEmail(email);
+    const createdAt =
+      normalizeAccountCreatedAt(profile.createdAt) ??
+      normalizeAccountCreatedAt(session.createdAt) ??
+      accounts[normalizedEmail]?.createdAt;
     storage.setItem(
       CREATED_ACCOUNTS_STORAGE_KEY,
       serializeCreatedAccounts({
         ...accounts,
-        [normalizeEmail(email)]: {
+        [normalizedEmail]: {
           username: normalizeUsername(profile.username),
-          displayName: normalizeNameText(profile.displayName)
+          displayName: normalizeNameText(profile.displayName),
+          ...(createdAt ? { createdAt } : {})
         }
       })
     );

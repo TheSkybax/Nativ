@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  ACCOUNT_FIRST_SEEN_STORAGE_KEY,
   commitCreatedAccount,
   createAccountWithCredentials,
   CREATED_ACCOUNTS_STORAGE_KEY,
   isUsernameTaken,
+  parseAccountFirstSeenMap,
   parseCreatedAccounts,
   readCreatedAccounts,
+  rememberAccountFirstSeen,
   serializeCreatedAccounts,
   type AccountStorage,
   type CreatedAccountMap
@@ -34,12 +37,16 @@ function createMemoryStorage(initial: Record<string, string> = {}) {
 
 describe("demo account creation", () => {
   it("creates an unverified account with the chosen username and display name", () => {
-    const result = createAccountWithCredentials({
-      username: "  @River_Stone ",
-      displayName: "  River   Stone ",
-      email: " River@Example.com ",
-      password: "x"
-    });
+    const result = createAccountWithCredentials(
+      {
+        username: "  @River_Stone ",
+        displayName: "  River   Stone ",
+        email: " River@Example.com ",
+        password: "x"
+      },
+      {},
+      new Date("2026-12-20T18:30:00.000Z")
+    );
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -49,7 +56,8 @@ describe("demo account creation", () => {
         username: "river_stone",
         displayName: "River Stone",
         avatar: "RS",
-        verified: false
+        verified: false,
+        createdAt: "2026-12-20T18:30:00.000Z"
       });
     }
   });
@@ -154,34 +162,93 @@ describe("demo account creation", () => {
 
   it("parses created account storage and ignores malformed entries", () => {
     const raw = serializeCreatedAccounts({
-      "River@Example.com": { username: "riverstone", displayName: "River   Stone" }
+      "River@Example.com": {
+        username: "riverstone",
+        displayName: "River   Stone",
+        createdAt: "2026-12-20T18:30:00Z"
+      }
     });
     expect(parseCreatedAccounts(raw)).toEqual({
-      "river@example.com": { username: "riverstone", displayName: "River Stone" }
+      "river@example.com": {
+        username: "riverstone",
+        displayName: "River Stone",
+        createdAt: "2026-12-20T18:30:00.000Z"
+      }
     });
     expect(
       parseCreatedAccounts(
         JSON.stringify({
+          "legacy@example.com": { username: "legacy", displayName: "Legacy" },
+          "bad-date@example.com": {
+            username: "baddate",
+            displayName: "Bad Date",
+            createdAt: "not-a-date"
+          },
           "short@example.com": { username: "ab", displayName: "Short" },
           "empty@example.com": { username: "validuser", displayName: "   " },
           "bad@example.com": { username: 42, displayName: "Bad" },
           "not-an-email": { username: "validuser", displayName: "Valid" }
         })
       )
-    ).toEqual({});
+    ).toEqual({
+      "legacy@example.com": { username: "legacy", displayName: "Legacy" },
+      "bad-date@example.com": { username: "baddate", displayName: "Bad Date" }
+    });
     expect(parseCreatedAccounts("{oops")).toEqual({});
     expect(parseCreatedAccounts(null)).toEqual({});
   });
 });
 
+describe("account first-seen times", () => {
+  it("records the first sign-in time once and keeps it on later sign-ins", () => {
+    const storage = createMemoryStorage();
+
+    expect(
+      rememberAccountFirstSeen("demo-alex", "2026-12-20T20:00:00Z", storage)
+    ).toBe("2026-12-20T20:00:00.000Z");
+    expect(
+      rememberAccountFirstSeen("demo-alex", "2026-12-21T09:00:00Z", storage)
+    ).toBe("2026-12-20T20:00:00.000Z");
+    expect(JSON.parse(storage.getItem(ACCOUNT_FIRST_SEEN_STORAGE_KEY) ?? "{}")).toEqual({
+      "demo-alex": "2026-12-20T20:00:00.000Z"
+    });
+
+    expect(rememberAccountFirstSeen("demo-bad", "not-a-date", storage)).toBeTypeOf("string");
+    expect(rememberAccountFirstSeen("demo-none", "2026-12-20T20:00:00Z", null)).toBe(
+      "2026-12-20T20:00:00.000Z"
+    );
+  });
+
+  it("ignores malformed first-seen entries", () => {
+    expect(
+      parseAccountFirstSeenMap(
+        JSON.stringify({
+          "demo-good": "2026-12-20T20:00:00Z",
+          "demo-bad": "not-a-date",
+          "bad id": "2026-12-20T20:00:00Z",
+          "__proto__": "2026-12-20T20:00:00Z",
+          "demo-number": 42
+        })
+      )
+    ).toEqual({ "demo-good": "2026-12-20T20:00:00.000Z" });
+    expect(parseAccountFirstSeenMap("[1,2]")).toEqual({});
+    expect(parseAccountFirstSeenMap("{oops")).toEqual({});
+    expect(parseAccountFirstSeenMap(null)).toEqual({});
+  });
+});
+
 describe("created account storage", () => {
   it("saves the account identity and session together", () => {
-    const result = createAccountWithCredentials({
-      username: "riverstone",
-      displayName: "River Stone",
-      email: "river@example.com",
-      password: "x"
-    });
+    const result = createAccountWithCredentials(
+      {
+        username: "riverstone",
+        displayName: "River Stone",
+        email: "river@example.com",
+        password: "x"
+      },
+      {},
+      new Date("2026-12-20T18:30:00.000Z")
+    );
     expect(result.ok).toBe(true);
     if (!result.ok) {
       return;
@@ -197,7 +264,11 @@ describe("created account storage", () => {
       )
     ).toBe(true);
     expect(readCreatedAccounts(storage)).toEqual({
-      "river@example.com": { username: "riverstone", displayName: "River Stone" }
+      "river@example.com": {
+        username: "riverstone",
+        displayName: "River Stone",
+        createdAt: "2026-12-20T18:30:00.000Z"
+      }
     });
     expect(readStoredSessionEmail(storage.getItem(SESSION_STORAGE_KEY))).toBe(
       "river@example.com"

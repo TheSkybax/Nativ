@@ -2,6 +2,64 @@ export const DAILY_PICTURE_WINDOW_START_HOUR = 7;
 export const DAILY_PICTURE_WINDOW_END_HOUR = 22;
 export const DAILY_PICTURE_REMINDER_STORAGE_KEY = "nativ-daily-picture-reminder";
 
+/** Each account dismisses its own reminder, so one account cannot hide another's. */
+export function getDailyPictureReminderStorageKey(accountId: string) {
+  return `${DAILY_PICTURE_REMINDER_STORAGE_KEY}:${accountId}`;
+}
+
+export type DailyPictureReminderReadStorage = Pick<Storage, "getItem">;
+export type DailyPictureReminderWriteStorage = Pick<Storage, "setItem">;
+
+function getBrowserReminderStorage(): Storage | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads an account's dismissal. The old single-key value is a fallback so a
+ * reminder dismissed before per-account storage was added stays dismissed.
+ */
+export function readDailyPictureReminderDismissal(
+  accountId: string,
+  storage: DailyPictureReminderReadStorage | null = getBrowserReminderStorage()
+): string | null {
+  if (!accountId || !storage) {
+    return null;
+  }
+
+  try {
+    return (
+      storage.getItem(getDailyPictureReminderStorageKey(accountId)) ??
+      storage.getItem(DAILY_PICTURE_REMINDER_STORAGE_KEY)
+    );
+  } catch {
+    return null;
+  }
+}
+
+export function writeDailyPictureReminderDismissal(
+  accountId: string,
+  dateKey: string,
+  storage: DailyPictureReminderWriteStorage | null = getBrowserReminderStorage()
+) {
+  if (!accountId || !dateKey || !storage) {
+    return;
+  }
+
+  try {
+    storage.setItem(getDailyPictureReminderStorageKey(accountId), dateKey);
+  } catch {
+    // Keep the in-memory dismissal when storage is unavailable.
+  }
+}
+
 export type DailyPictureSchedule = {
   dateKey: string;
   yesterdayDateKey: string;
@@ -84,6 +142,65 @@ export function getDailyPictureSchedule(now: Date): DailyPictureSchedule {
     opensAt: opensAt.toISOString(),
     isOpen: now.getTime() >= opensAt.getTime()
   };
+}
+
+/**
+ * Today's notification only goes to accounts that existed when it launched.
+ * An account created after today's notification time waits for the next day.
+ * Accounts without a usable creation date (demo accounts and older local
+ * accounts) count as older than today's notification.
+ */
+export function isDailyPictureNotificationEligible(
+  accountCreatedAt: string | null | undefined,
+  opensAt: string | Date
+) {
+  if (!accountCreatedAt) {
+    return true;
+  }
+
+  const createdTime = Date.parse(accountCreatedAt);
+  const launchedTime =
+    typeof opensAt === "string" ? Date.parse(opensAt) : opensAt.getTime();
+  if (!Number.isFinite(createdTime) || !Number.isFinite(launchedTime)) {
+    return true;
+  }
+
+  return createdTime <= launchedTime;
+}
+
+export type DailyPictureReminderVisibility = {
+  signedIn: boolean;
+  accountCreatedAt?: string | null;
+  opensAt: string;
+  dateKey: string;
+  isOpen: boolean;
+  loaded: boolean;
+  isOnDailyPicturePage: boolean;
+  dismissedDate: string | null;
+};
+
+export function shouldShowDailyPictureReminder({
+  signedIn,
+  accountCreatedAt,
+  opensAt,
+  dateKey,
+  isOpen,
+  loaded,
+  isOnDailyPicturePage,
+  dismissedDate
+}: DailyPictureReminderVisibility) {
+  if (
+    !signedIn ||
+    !loaded ||
+    !isOpen ||
+    !dateKey ||
+    isOnDailyPicturePage ||
+    dismissedDate === dateKey
+  ) {
+    return false;
+  }
+
+  return isDailyPictureNotificationEligible(accountCreatedAt, opensAt);
 }
 
 export function formatDailyPictureTime(value: string | Date) {

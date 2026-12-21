@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  DAILY_PICTURE_REMINDER_STORAGE_KEY,
   DAILY_PICTURE_WINDOW_END_HOUR,
   DAILY_PICTURE_WINDOW_START_HOUR,
   formatCalendarDate,
@@ -7,11 +8,16 @@ import {
   formatMinutesAfterNotification,
   formatTimeRemaining,
   getDailyPictureOpenTime,
+  getDailyPictureReminderStorageKey,
   getDailyPictureSchedule,
   getFollowedDailyPictures,
   getLocalDateKey,
   getProfileDailyPhoto,
   getMinutesAfterNotification,
+  isDailyPictureNotificationEligible,
+  readDailyPictureReminderDismissal,
+  shouldShowDailyPictureReminder,
+  writeDailyPictureReminderDismissal,
   shiftLocalDateKey,
   todayResponses,
   yesterdayPictures
@@ -86,6 +92,99 @@ describe("daily picture schedule", () => {
     expect(formatMinutesAfterNotification(1)).toBe("1 min");
     expect(formatMinutesAfterNotification(75)).toBe("1 hr 15 min");
     expect(formatMinutesAfterNotification(120)).toBe("2 hr");
+  });
+});
+
+describe("daily picture notification eligibility", () => {
+  const opensAt = "2026-12-20T19:14:00.000Z";
+  const visibility = {
+    signedIn: true,
+    accountCreatedAt: "2024-08-18T00:00:00.000Z",
+    opensAt,
+    dateKey: "2026-12-20",
+    isOpen: true,
+    loaded: true,
+    isOnDailyPicturePage: false,
+    dismissedDate: null
+  };
+
+  it("only notifies accounts that existed when today's notification launched", () => {
+    expect(isDailyPictureNotificationEligible("2020-01-01T00:00:00.000Z", opensAt)).toBe(true);
+    expect(isDailyPictureNotificationEligible(opensAt, opensAt)).toBe(true);
+    expect(isDailyPictureNotificationEligible(opensAt, new Date(opensAt))).toBe(true);
+    expect(isDailyPictureNotificationEligible("2026-12-20T19:14:01.000Z", opensAt)).toBe(false);
+    expect(isDailyPictureNotificationEligible("2026-12-21T08:00:00.000Z", opensAt)).toBe(false);
+    expect(
+      isDailyPictureNotificationEligible("2026-12-20T20:00:00.000Z", "2026-12-21T08:00:00.000Z")
+    ).toBe(true);
+  });
+
+  it("treats accounts without a usable creation date as older accounts", () => {
+    expect(isDailyPictureNotificationEligible(undefined, opensAt)).toBe(true);
+    expect(isDailyPictureNotificationEligible(null, opensAt)).toBe(true);
+    expect(isDailyPictureNotificationEligible("not-a-date", opensAt)).toBe(true);
+  });
+
+  it("hides the reminder when signed out or for an account created after launch", () => {
+    expect(shouldShowDailyPictureReminder(visibility)).toBe(true);
+    expect(shouldShowDailyPictureReminder({ ...visibility, signedIn: false })).toBe(false);
+    expect(
+      shouldShowDailyPictureReminder({
+        ...visibility,
+        accountCreatedAt: "2026-12-20T20:00:00.000Z"
+      })
+    ).toBe(false);
+  });
+
+  it("hides the reminder before it opens, on its own page, before loading, or after dismissal", () => {
+    expect(shouldShowDailyPictureReminder({ ...visibility, isOpen: false })).toBe(false);
+    expect(shouldShowDailyPictureReminder({ ...visibility, loaded: false })).toBe(false);
+    expect(
+      shouldShowDailyPictureReminder({ ...visibility, isOnDailyPicturePage: true })
+    ).toBe(false);
+    expect(
+      shouldShowDailyPictureReminder({ ...visibility, dismissedDate: "2026-12-20" })
+    ).toBe(false);
+    expect(
+      shouldShowDailyPictureReminder({ ...visibility, dismissedDate: "2026-12-19" })
+    ).toBe(true);
+    expect(shouldShowDailyPictureReminder({ ...visibility, dateKey: "" })).toBe(false);
+  });
+
+  it("keeps reminder dismissal separate for each account", () => {
+    expect(getDailyPictureReminderStorageKey("user-1")).not.toBe(
+      getDailyPictureReminderStorageKey("user-3")
+    );
+    expect(getDailyPictureReminderStorageKey("user-1")).toContain(
+      "nativ-daily-picture-reminder"
+    );
+  });
+
+  it("reads and writes per-account dismissal and keeps the old dismissal as a fallback", () => {
+    const data = new Map<string, string>();
+    const storage = {
+      getItem(key: string) {
+        return data.get(key) ?? null;
+      },
+      setItem(key: string, value: string) {
+        data.set(key, value);
+      }
+    };
+
+    expect(readDailyPictureReminderDismissal("user-1", storage)).toBeNull();
+    storage.setItem(DAILY_PICTURE_REMINDER_STORAGE_KEY, "2026-12-20");
+    expect(readDailyPictureReminderDismissal("user-1", storage)).toBe("2026-12-20");
+
+    writeDailyPictureReminderDismissal("user-1", "2026-12-20", storage);
+    expect(storage.getItem(getDailyPictureReminderStorageKey("user-1"))).toBe("2026-12-20");
+
+    storage.setItem(DAILY_PICTURE_REMINDER_STORAGE_KEY, "2026-12-19");
+    expect(readDailyPictureReminderDismissal("user-1", storage)).toBe("2026-12-20");
+    expect(readDailyPictureReminderDismissal("user-3", storage)).toBe("2026-12-19");
+    writeDailyPictureReminderDismissal("", "2026-12-20", storage);
+    writeDailyPictureReminderDismissal("user-1", "", storage);
+    expect(readDailyPictureReminderDismissal("", storage)).toBeNull();
+    expect(readDailyPictureReminderDismissal("user-1", null)).toBeNull();
   });
 });
 

@@ -1,4 +1,6 @@
 import type { VerificationSealVariant } from "@/components/verified-seal";
+import { demoUsers } from "./demo-data";
+import type { IdentityVerificationRecord } from "./identity-verification";
 import { getVerificationBadgeTitle } from "./verification";
 
 // The prototype has no account backend: the browser keeps the signed-in email
@@ -43,6 +45,8 @@ export type AuthSession = {
   verificationType?: VerificationSealVariant;
   /** Full last name for a verified person whose public name shows an initial. */
   fullLastName?: string;
+  /** When the account was created, used to decide which notifications it gets. */
+  createdAt?: string;
 };
 
 export type SignInCredentials = {
@@ -63,6 +67,7 @@ export type SignInResult =
 export type AccountNameProfile = {
   username: string;
   displayName: string;
+  createdAt?: string;
 };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -70,6 +75,21 @@ const USERNAME_PATTERN = /^[a-z0-9_]+$/;
 
 export function normalizeEmail(value: string) {
   return value.trim().toLowerCase();
+}
+
+export function normalizeAccountCreatedAt(value: unknown) {
+  if (typeof value !== "string" || !value.trim()) {
+    return undefined;
+  }
+
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? new Date(time).toISOString() : undefined;
+}
+
+function getDemoAccountCreatedAt(userId: string) {
+  return normalizeAccountCreatedAt(
+    demoUsers.find((demoUser) => demoUser.id === userId)?.createdAt
+  );
 }
 
 export function isValidEmail(value: string) {
@@ -138,7 +158,8 @@ export function buildSession(
       bio: "Photographer, maker, and weekend walker.",
       verified: true,
       verificationType: "founder",
-      fullLastName: "Mercer"
+      fullLastName: "Mercer",
+      createdAt: getDemoAccountCreatedAt(VERIFIED_DEMO_USER_ID)
     };
   }
 
@@ -152,7 +173,8 @@ export function buildSession(
       bio: "Community first, always.",
       verified: true,
       verificationType: "standard",
-      fullLastName: "Hassan"
+      fullLastName: "Hassan",
+      createdAt: getDemoAccountCreatedAt("user-3")
     };
   }
 
@@ -165,7 +187,8 @@ export function buildSession(
       avatar: "SN",
       bio: "A small studio making useful, beautiful things.",
       verified: true,
-      verificationType: "creator"
+      verificationType: "creator",
+      createdAt: getDemoAccountCreatedAt("user-5")
     };
   }
 
@@ -178,6 +201,7 @@ export function buildSession(
   const displayName = createdAccount
     ? normalizeDisplayName(createdAccount.displayName) || fallbackDisplayName
     : fallbackDisplayName;
+  const createdAt = normalizeAccountCreatedAt(createdAccount?.createdAt);
 
   return {
     id: `demo-${username}`,
@@ -187,7 +211,31 @@ export function buildSession(
     avatar: deriveAvatar(displayName),
     bio: "New to Nativ.",
     verified: false,
-    verificationType: undefined
+    verificationType: undefined,
+    ...(createdAt ? { createdAt } : {})
+  };
+}
+
+/**
+ * Turns an unverified session into a blue Verified person after a government ID
+ * check. The legal name on the ID becomes the account's locked real name.
+ */
+export function applyIdentityVerification(
+  user: AuthSession,
+  record: IdentityVerificationRecord | null | undefined
+): AuthSession {
+  if (!record || user.verified || record.accountId !== user.id) {
+    return user;
+  }
+
+  const displayName = `${record.legalFirstName} ${record.legalLastName}`;
+  return {
+    ...user,
+    displayName,
+    avatar: deriveAvatar(displayName),
+    verified: true,
+    verificationType: "standard",
+    fullLastName: record.legalLastName
   };
 }
 
