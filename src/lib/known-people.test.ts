@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSession } from "./auth-session";
+import { buildSession, VERIFIED_DEMO_EMAIL } from "./auth-session";
 import { communityPeople } from "./demo-people";
 import { demoProfiles, resolveProfileQuery } from "./demo-profiles";
 import { getKnownPeople, getSessionProfiles } from "./known-people";
@@ -16,7 +16,7 @@ describe("known people and session profiles", () => {
   it("adds community names to every profile route", () => {
     const session = getSessionProfiles(
       demoProfiles,
-      buildSession("skybax14@gmail.com")
+      buildSession(VERIFIED_DEMO_EMAIL)
     );
 
     expect(session.viewerProfile.account.id).toBe("user-1");

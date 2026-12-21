@@ -4,6 +4,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { ProfileViewer } from "@/components/profile-viewer";
 import { SignInPrompt } from "@/components/sign-in-prompt";
+import { useProfileMusicTrack } from "@/components/profile-music-provider";
 import { getSessionProfiles } from "@/lib/known-people";
 import type { ProfileRecord } from "@/lib/demo-profiles";
 
@@ -34,6 +35,9 @@ export function ProfileSession({
     () => (user ? getSessionProfiles(profiles, user) : null),
     [profiles, user]
   );
+
+  // The signed-out gate cannot take over the player, so music from another page cannot play on.
+  useProfileMusicTrack(hydrated && ready && user && session ? undefined : "stop");
 
   if (!hydrated || !ready || !user || !session) {
     return (

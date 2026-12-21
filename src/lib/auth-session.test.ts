@@ -11,7 +11,7 @@ import {
 
 describe("demo session identities", () => {
   it("signs the founder email in as the verified founder account", () => {
-    const session = buildSession("  SkyBax14@Gmail.com ");
+    const session = buildSession("  Calvin@Nativ.app ");
 
     expect(session).toMatchObject({
       id: "user-1",
@@ -74,7 +74,7 @@ describe("demo session identities", () => {
   });
 
   it("does not treat lookalike addresses as the verified account", () => {
-    const session = buildSession("skybax14@gmail.com.example.com");
+    const session = buildSession("calvin@nativ.app.example.com");
 
     expect(session.verified).toBe(false);
     expect(session.id).not.toBe("user-1");

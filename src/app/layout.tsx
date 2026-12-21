@@ -12,6 +12,8 @@ import { PostCommentsProvider } from "@/components/post-comments-provider";
 import { PostLikesProvider } from "@/components/post-likes-provider";
 import { PostMutationsProvider } from "@/components/post-mutations-provider";
 import { ProfileAppearanceProvider } from "@/components/profile-appearance-provider";
+import { ProfileMusicFloatingPlayer } from "@/components/profile-music-widget";
+import { ProfileMusicProvider } from "@/components/profile-music-provider";
 import { RootBackground } from "@/components/root-background";
 import "./globals.css";
 import "./community-admin.css";
@@ -44,7 +46,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                       <PostCommentsProvider>
                         <PostMutationsProvider>
                           <NotificationsProvider>
-                            <MailProvider>{children}</MailProvider>
+                            <MailProvider>
+                              <ProfileMusicProvider>
+                                {children}
+                                <ProfileMusicFloatingPlayer />
+                              </ProfileMusicProvider>
+                            </MailProvider>
                           </NotificationsProvider>
                         </PostMutationsProvider>
                       </PostCommentsProvider>

@@ -2327,7 +2327,7 @@ a.post-community-badge:focus-visible {
 }
 
 .profile-panel {
-  padding: 28px;
+  padding: 24px 28px;
 }
 
 .profile-page {
@@ -2335,12 +2335,22 @@ a.post-community-badge:focus-visible {
   margin: 32px auto 64px;
 }
 
+/* Keep every main block on the profile page the same distance apart vertically. */
+.app-shell:has(.profile-page) .banner-ad-top {
+  margin-top: 24px;
+  margin-bottom: 24px;
+}
+
+.app-shell:has(.profile-page) .page-ad-rails {
+  margin-top: 24px;
+}
+
 .profile-view-switcher {
   display: flex;
   align-items: center;
   justify-content: end;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 24px;
   color: var(--muted);
   font-size: 0.8rem;
 }
@@ -2678,9 +2688,10 @@ a.post-community-badge:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 26px;
+  gap: 4px clamp(6px, 1.8cqw, 20px);
   padding: 18px 4px;
   color: var(--muted);
+  font-size: clamp(0.875rem, 2.3cqw, 1rem);
 }
 
 .profile-stat-link {
@@ -2753,39 +2764,79 @@ a.post-community-badge:focus-visible {
 .profile-content-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
+  gap: 24px 20px;
   min-width: 0;
 }
 
 .profile-overview {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px 16px;
-  margin-bottom: 20px;
+  margin-bottom: 24px;
 }
 
 .profile-overview .profile-stats {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .profile-overview .profile-music {
-  flex: 0 0 auto;
+  flex: 0 0 calc(50% - 10px);
   width: calc(50% - 10px);
+  /* Keep room for the art, volume dial, and play button. */
+  min-width: 136px;
   max-width: 100%;
   margin-left: auto;
+}
+
+@container (max-width: 610px) {
+  .profile-overview .profile-stats {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 8px 4px;
+    font-size: clamp(0.75rem, 2.6cqw + 0.25rem, 0.875rem);
+  }
+
+  .profile-overview .profile-music-line .profile-music-credit {
+    flex: 1 1 0;
+  }
+}
+
+@container (max-width: 460px) {
+  .profile-overview .profile-stats {
+    flex: 0 1 auto;
+  }
+
+  .profile-overview .profile-music {
+    flex: 1 1 0;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "copy volume toggle"
+      "timeline timeline timeline"
+      "status status status";
+    gap: 2px 4px;
+    min-width: 102px;
+    padding: 5px 6px;
+  }
+
+  /* Drop the art and credit so the title keeps room beside the dial and play button. */
+  .profile-overview .profile-music-art,
+  .profile-overview .profile-music-credit {
+    display: none;
+  }
+
+  .profile-overview .profile-music-empty {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "copy toggle";
+  }
 }
 
 @container (max-width: 520px) {
   .profile-content-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .profile-overview .profile-music {
-    flex-basis: 100%;
-    width: 100%;
-    margin-left: 0;
   }
 }
 
@@ -3374,7 +3425,7 @@ a.post-community-badge:focus-visible {
 }
 
 .profile-daily-photo {
-  margin-top: 20px;
+  margin-top: 24px;
 }
 
 .profile-daily-photo-body {
@@ -3445,7 +3496,7 @@ a.post-community-badge:focus-visible {
 
 .profile-posts-page {
   display: grid;
-  gap: 18px;
+  gap: 24px;
 }
 
 .post-link-page {
@@ -3473,11 +3524,20 @@ a.post-community-badge:focus-visible {
 }
 
 .profile-posts-page-list {
+  gap: 24px;
   margin: 0;
 }
 
 .profile-posts .profile-section-heading {
-  margin-bottom: 14px;
+  margin-bottom: 24px;
+}
+
+.profile-posts .profile-post-sample {
+  margin: 0 0 24px;
+}
+
+.profile-posts .feed-stack {
+  gap: 24px;
 }
 
 .profile-music {
@@ -3860,6 +3920,120 @@ a.post-community-badge:focus-visible {
   font-size: 0.8rem;
 }
 
+/* Floating mini player: follows the visitor from a profile while music plays. */
+.profile-music-widget {
+  position: fixed;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  left: 20px;
+  z-index: 950;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "art copy volume toggle close";
+  align-items: center;
+  gap: 2px 8px;
+  width: min(320px, calc(100vw - 24px));
+  padding: 8px 10px;
+  border-radius: 16px;
+  background: var(--surface-primary);
+  box-shadow:
+    0 16px 38px rgba(1, 10, 20, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.profile-music-widget.has-status {
+  grid-template-areas:
+    "art copy volume toggle close"
+    "status status status status status";
+}
+
+.profile-music-widget.is-dragging {
+  cursor: grabbing;
+  box-shadow:
+    0 22px 50px rgba(1, 10, 20, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.profile-music-widget .profile-music-line {
+  display: grid;
+  gap: 1px;
+}
+
+.profile-music-widget .profile-music-title {
+  font-size: 0.82rem;
+}
+
+.profile-music-widget .profile-music-credit {
+  font-size: 0.66rem;
+}
+
+.profile-music-widget .profile-music-copy {
+  cursor: grab;
+}
+
+.profile-music-widget .profile-music-volume,
+.profile-music-widget .profile-music-toggle,
+.profile-music-close {
+  cursor: pointer;
+}
+
+.profile-music-widget.is-dragging,
+.profile-music-widget.is-dragging .profile-music-copy {
+  cursor: grabbing;
+}
+
+.profile-music-close {
+  grid-area: close;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.profile-music-close svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2.4;
+}
+
+.profile-music-close:hover {
+  background: var(--brand-soft);
+  color: var(--text-primary);
+}
+
+.profile-music-close:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 2px;
+  background: var(--brand-soft);
+  color: var(--text-primary);
+}
+
+[data-theme="light"] .profile-music-close:focus-visible {
+  outline-color: var(--brand-teal-deep);
+}
+
+.profile-music-widget .profile-music-status {
+  font-size: 0.66rem;
+}
+
+@media (max-width: 520px) {
+  .profile-music-widget {
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    left: 12px;
+  }
+}
+
 .profile-missing {
   display: grid;
   gap: 12px;
@@ -3878,7 +4052,7 @@ a.post-community-badge:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 24px;
 }
 
 .profile-post-filters button {
@@ -3905,7 +4079,7 @@ a.post-community-badge:focus-visible {
 
 .profile-posts-more {
   display: block;
-  margin: 16px auto 0;
+  margin: 24px auto 0;
   padding: 9px 16px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -3916,7 +4090,7 @@ a.post-community-badge:focus-visible {
 }
 
 .profile-posts-end {
-  margin-top: 14px;
+  margin-top: 24px;
   color: var(--muted);
   font-size: 0.78rem;
   text-align: center;
@@ -6987,7 +7161,7 @@ button.comment-signin-note:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin-bottom: 14px;
+  margin-bottom: 24px;
   padding: 14px 18px;
   border: 1px solid rgba(240, 178, 90, 0.35);
   border-radius: 16px;

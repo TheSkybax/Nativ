@@ -14,6 +14,10 @@ import { PeopleDialog } from "@/components/people-dialog";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { ProfileCustomizationDialog } from "@/components/profile-customization-dialog";
 import { ProfileMusicPlayer } from "@/components/profile-music-player";
+import {
+  useProfileMusicControls,
+  useProfileMusicTrack
+} from "@/components/profile-music-provider";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { VerifiedSeal } from "@/components/verified-seal";
 import { FeedPostCard } from "@/components/feed-post-card";
@@ -351,6 +355,14 @@ export function ProfileSpace({
   const profileMusicTrack = profileMusicPreferenceReady
     ? getProfileMusicTrack(displayCustomization.musicMood)
     : null;
+  const { stopProfileMusic } = useProfileMusicControls();
+  useProfileMusicTrack(
+    blockedFromProfile
+      ? "stop"
+      : profileMusicPreferenceReady
+        ? profileMusicTrack
+        : undefined
+  );
   const postsHref =
     displayedPostCount > 0
       ? `/profile/posts?user=${encodeURIComponent(account.id)}`
@@ -642,6 +654,11 @@ export function ProfileSpace({
       mood: musicMood
     });
     writeProfileMusicPreference(viewedProfile.account.id, musicMood);
+    if (musicMood === "none") {
+      // Removing the profile's own song is an explicit stop, not a visit to a
+      // profile that happens to have no song.
+      stopProfileMusic();
+    }
   }
 
   function startProfileMusicSetup() {

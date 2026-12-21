@@ -6,7 +6,7 @@ import { getVerificationBadgeTitle } from "./verification";
 export const SESSION_STORAGE_KEY = "nativ-demo-session";
 export const USERNAME_MIN_LENGTH = 3;
 export const USERNAME_MAX_LENGTH = 20;
-export const VERIFIED_DEMO_EMAIL = "skybax14@gmail.com";
+export const VERIFIED_DEMO_EMAIL = "calvin@nativ.app";
 export const VERIFIED_PERSON_DEMO_EMAIL = "maya@nativ.app";
 export const VERIFIED_CREATOR_DEMO_EMAIL = "studio@nativ.app";
 export const VERIFIED_DEMO_USER_ID = "user-1";

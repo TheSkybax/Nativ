@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ProfileSpace } from "@/components/profile-space";
+import { useProfileMusicTrack } from "@/components/profile-music-provider";
 import {
   resolveProfileQuery,
   type ProfileAccount,
@@ -26,6 +27,8 @@ export function ProfileViewer({
   const searchParams = useSearchParams();
   const requestedQuery = searchParams.get("user");
   const requested = resolveProfileQuery(profiles, requestedQuery);
+  // A missing profile cannot take over the player, so any music stops.
+  useProfileMusicTrack(requestedQuery?.trim() && !requested ? "stop" : undefined);
 
   if (requestedQuery?.trim() && !requested) {
     return (
