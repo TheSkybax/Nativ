@@ -5,6 +5,7 @@ import { useAuth } from "@/components/auth-provider";
 import { ProfileViewer } from "@/components/profile-viewer";
 import { SignInPrompt } from "@/components/sign-in-prompt";
 import { useProfileMusicTrack } from "@/components/profile-music-provider";
+import { useFounderGrantIds } from "@/components/use-founder-grants";
 import { getSessionProfiles } from "@/lib/known-people";
 import type { ProfileRecord } from "@/lib/demo-profiles";
 
@@ -24,6 +25,7 @@ export function ProfileSession({
   developerCosmeticsPreview: boolean;
 }) {
   const { user, ready } = useAuth();
+  const founderGrantIds = useFounderGrantIds();
   // The static export always prerenders the signed-out gate. Hold that gate
   // through hydration so a stored session cannot swap the tree mid-hydration.
   const hydrated = useSyncExternalStore(
@@ -32,8 +34,8 @@ export function ProfileSession({
     getServerHydratedSnapshot
   );
   const session = useMemo(
-    () => (user ? getSessionProfiles(profiles, user) : null),
-    [profiles, user]
+    () => (user ? getSessionProfiles(profiles, user, founderGrantIds) : null),
+    [founderGrantIds, profiles, user]
   );
 
   // The signed-out gate cannot take over the player, so music from another page cannot play on.

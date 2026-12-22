@@ -61,6 +61,7 @@ export type SignInCredentials = {
 export type SignInErrors = {
   email?: string;
   password?: string;
+  form?: string;
 };
 
 export type SignInResult =

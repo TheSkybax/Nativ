@@ -8,6 +8,7 @@ import { useAuth } from "@/components/auth-provider";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { NativLogo } from "@/components/nativ-logo";
 import { PersonLink } from "@/components/person-link";
+import { SiteWarningBanner } from "@/components/site-warning-banner";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { VerifiedSeal } from "@/components/verified-seal";
 import { MAX_DISPLAY_NAME_LENGTH } from "@/lib/account-settings";
@@ -16,7 +17,11 @@ import {
   DEMO_SIGN_IN_ACCOUNTS,
   USERNAME_MAX_LENGTH
 } from "@/lib/auth-session";
+import { rememberBanAppealSignIn } from "@/lib/ban-appeals";
+import { isFounderAdmin } from "@/lib/founder-admin";
+import { isSiteModerator } from "@/lib/site-moderation";
 import { getVerificationBadgeTitle } from "@/lib/verification";
+import { useSiteModeration } from "@/components/use-site-moderation";
 
 function getSafeNextPath(value: string | null) {
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) {
@@ -43,8 +48,12 @@ const loginPoints = [
 export default function LoginPage() {
   const router = useRouter();
   const { user, ready, signIn, createAccount, signOut } = useAuth();
+  const { moderatorIds, warnings } = useSiteModeration();
   const { displayName: profileDisplayName } = useProfileAppearance();
   const accountDisplayName = user ? profileDisplayName ?? user.displayName : null;
+  const viewerWarnings = user
+    ? warnings.filter((warning) => warning.targetId === user.id)
+    : [];
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -68,13 +77,11 @@ export default function LoginPage() {
     event.preventDefault();
     setAttempted(true);
 
-    const result = creating
-      ? createAccount({ username, displayName, email, password })
-      : signIn({ email, password });
-    if (!result.ok) {
-      const nextErrors: CreateAccountErrors = result.errors;
-      setErrors(nextErrors);
-      if (creating) {
+    if (creating) {
+      const result = createAccount({ username, displayName, email, password });
+      if (!result.ok) {
+        const nextErrors: CreateAccountErrors = result.errors;
+        setErrors(nextErrors);
         if (nextErrors.username) {
           usernameRef.current?.focus();
         } else if (nextErrors.displayName) {
@@ -84,9 +91,27 @@ export default function LoginPage() {
         } else if (nextErrors.password) {
           passwordRef.current?.focus();
         }
-      } else {
-        (nextErrors.email ? emailRef : passwordRef).current?.focus();
+        return;
       }
+
+      setErrors({});
+      const nextPath = new URLSearchParams(window.location.search).get("next");
+      router.replace(getSafeNextPath(nextPath));
+      return;
+    }
+
+    const result = signIn({ email, password });
+    if (!result.ok) {
+      if (result.bannedAccount) {
+        rememberBanAppealSignIn(result.bannedAccount.email);
+        setErrors({});
+        setAttempted(false);
+        router.replace("/ban-appeal");
+        return;
+      }
+      const nextErrors: CreateAccountErrors = result.errors;
+      setErrors(nextErrors);
+      (nextErrors.email ? emailRef : passwordRef).current?.focus();
       return;
     }
 
@@ -167,6 +192,8 @@ export default function LoginPage() {
         </div>
       </header>
 
+      <SiteWarningBanner warnings={viewerWarnings} />
+
       <main className="login-page">
         <section className="login-card panel">
           {user ? (
@@ -199,6 +226,12 @@ export default function LoginPage() {
                 <Link className="primary-action" href="/">Go to feed</Link>
                 <Link className="login-secondary-action" href="/profile">View profile</Link>
                 <Link className="login-secondary-action" href="/settings">Account settings</Link>
+                {isFounderAdmin(user) ? (
+                  <Link className="login-secondary-action founder-admin-link" href="/admin">Admin</Link>
+                ) : null}
+                {isSiteModerator(user, moderatorIds) ? (
+                  <Link className="login-secondary-action site-moderator-link" href="/moderator">Moderator</Link>
+                ) : null}
               </div>
               <button
                 className="text-button login-switch"

@@ -218,6 +218,20 @@ export function parseAccountFirstSeenMap(raw: string | null): AccountFirstSeenMa
   }
 }
 
+export function readAccountFirstSeenMap(
+  storage: AccountStorage | null = getBrowserStorage()
+): AccountFirstSeenMap {
+  if (!storage) {
+    return {};
+  }
+
+  try {
+    return parseAccountFirstSeenMap(storage.getItem(ACCOUNT_FIRST_SEEN_STORAGE_KEY));
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Email-only sign-ins create an account on first use. This stores when that
  * account was first seen, so today's earlier notifications do not reach it.

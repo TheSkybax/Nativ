@@ -9,9 +9,11 @@ import {
   type CommentOverrides,
   type PostComment
 } from "@/lib/post-comments";
+import { applyFounderGrantToActor } from "@/lib/founder-admin";
 import { useAuth } from "./auth-provider";
 import { useBlocks } from "./block-provider";
 import { isBlockedPair } from "@/lib/social-rules";
+import { useFounderGrantIds } from "./use-founder-grants";
 
 type PostCommentsContextValue = {
   getComments: (postId: string) => readonly PostComment[];
@@ -24,6 +26,7 @@ const PostCommentsContext = createContext<PostCommentsContextValue | null>(null)
 
 export function PostCommentsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const founderGrantIds = useFounderGrantIds();
   const { blockedPairs } = useBlocks();
   const viewerId = user?.id ?? null;
   const [overrides, setOverrides] = useState<CommentOverrides>(createCommentOverrides);
@@ -31,14 +34,19 @@ export function PostCommentsProvider({ children }: { children: ReactNode }) {
   const getComments = useCallback(
     (postId: string) => {
       const comments = getCommentsWithOverrides(postId, overrides);
-      if (!viewerId) {
-        return comments;
+      const visible = viewerId
+        ? comments.filter(
+            (comment) => !isBlockedPair(viewerId, comment.userId, blockedPairs)
+          )
+        : comments;
+      if (!founderGrantIds.length) {
+        return visible;
       }
-      return comments.filter(
-        (comment) => !isBlockedPair(viewerId, comment.userId, blockedPairs)
+      return visible.map((comment) =>
+        applyFounderGrantToActor(comment, comment.userId, founderGrantIds)
       );
     },
-    [blockedPairs, overrides, viewerId]
+    [blockedPairs, founderGrantIds, overrides, viewerId]
   );
 
   const addComment = useCallback((postId: string, comment: PostComment) => {

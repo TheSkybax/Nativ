@@ -18,6 +18,8 @@ import { ProfileMusicProvider } from "@/components/profile-music-provider";
 import { RootBackground } from "@/components/root-background";
 import "./globals.css";
 import "./community-admin.css";
+import "./founder-admin.css";
+import "./moderation.css";
 
 export const metadata: Metadata = {
   title: "Nativ",

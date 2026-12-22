@@ -56,6 +56,46 @@ describe("known people and session profiles", () => {
     ).toBe(true);
   });
 
+  it("applies Founder badge grants to the seal and profile badge", () => {
+    const session = getSessionProfiles(
+      demoProfiles,
+      buildSession("viewer@example.com"),
+      ["user-4", "demo-viewer"]
+    );
+    const fieldNotes = resolveProfileQuery(session.profiles, "user-4");
+
+    expect(fieldNotes?.account.verified).toBe(true);
+    expect(fieldNotes?.account.verificationType).toBe("founder");
+    expect(fieldNotes?.badges[0]?.slug).toBe("founder");
+    expect(fieldNotes?.visibleBadgeSlugs[0]).toBe("founder");
+    expect(session.viewerProfile.account.verificationType).toBe("founder");
+    expect(session.viewerProfile.visibleBadgeSlugs).toContain("founder");
+
+    const maya = resolveProfileQuery(session.profiles, "user-3");
+    expect(maya?.account.verificationType).toBe("standard");
+    expect(maya?.badges.some((badge) => badge.slug === "founder")).toBe(false);
+  });
+
+  it("returns granted seeded profiles to their base verification when a grant ends", () => {
+    const granted = getSessionProfiles(
+      demoProfiles,
+      buildSession(VERIFIED_DEMO_EMAIL),
+      ["user-4"]
+    );
+    const revoked = getSessionProfiles(
+      demoProfiles,
+      buildSession(VERIFIED_DEMO_EMAIL),
+      []
+    );
+
+    const grantedProfile = resolveProfileQuery(granted.profiles, "user-4");
+    const revokedProfile = resolveProfileQuery(revoked.profiles, "user-4");
+    expect(grantedProfile?.account.verificationType).toBe("founder");
+    expect(revokedProfile?.account.verified).toBe(false);
+    expect(revokedProfile?.account.verificationType).toBeUndefined();
+    expect(revokedProfile?.badges.some((badge) => badge.slug === "founder")).toBe(false);
+  });
+
   it("offers the same people for mention linking, including the viewer", () => {
     const people = getKnownPeople({
       userId: "user-1",

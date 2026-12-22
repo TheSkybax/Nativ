@@ -14,10 +14,12 @@ import {
   isOwnLikeTarget,
   type LikeAccount
 } from "@/lib/post-likes";
+import { applyFounderGrantToActor } from "@/lib/founder-admin";
 import { useAuth } from "./auth-provider";
 import { useBlocks } from "./block-provider";
 import { useProfileAppearance } from "./profile-appearance-provider";
 import { isBlockedPair } from "@/lib/social-rules";
+import { useFounderGrantIds } from "./use-founder-grants";
 
 type PostLikesContextValue = {
   getLikers: (postId: string) => readonly LikeAccount[];
@@ -50,6 +52,7 @@ function createLikeEventId() {
 
 export function PostLikesProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const founderGrantIds = useFounderGrantIds();
   const { blockedPairs } = useBlocks();
   const { displayName: profileDisplayName } = useProfileAppearance();
   const viewerId = user?.id ?? null;
@@ -106,13 +109,19 @@ export function PostLikesProvider({ children }: { children: ReactNode }) {
         key,
         getSeededLikers(key, postId, getDemoLikersForPost)
       );
-      return viewerId
+      const visible = viewerId
         ? likers.filter(
             (liker) => !isBlockedPair(viewerId, liker.userId, blockedPairs)
           )
         : likers;
+      if (!founderGrantIds.length) {
+        return visible;
+      }
+      return visible.map((liker) =>
+        applyFounderGrantToActor(liker, liker.userId, founderGrantIds)
+      );
     },
-    [applyOverlays, blockedPairs, getSeededLikers, viewerId]
+    [applyOverlays, blockedPairs, founderGrantIds, getSeededLikers, viewerId]
   );
 
   const getCommentLikers = useCallback(
@@ -122,13 +131,19 @@ export function PostLikesProvider({ children }: { children: ReactNode }) {
         key,
         getSeededLikers(key, commentId, getDemoLikersForComment)
       );
-      return viewerId
+      const visible = viewerId
         ? likers.filter(
             (liker) => !isBlockedPair(viewerId, liker.userId, blockedPairs)
           )
         : likers;
+      if (!founderGrantIds.length) {
+        return visible;
+      }
+      return visible.map((liker) =>
+        applyFounderGrantToActor(liker, liker.userId, founderGrantIds)
+      );
     },
-    [applyOverlays, blockedPairs, getSeededLikers, viewerId]
+    [applyOverlays, blockedPairs, founderGrantIds, getSeededLikers, viewerId]
   );
 
   const toggleTarget = useCallback(

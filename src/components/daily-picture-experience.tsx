@@ -26,8 +26,10 @@ import {
   yesterdayPictures,
   type DailyPicturePhoto
 } from "@/lib/daily-picture";
-import { demoPeople } from "@/lib/demo-people";
+import { demoPeople, type DemoPerson } from "@/lib/demo-people";
+import { applyFounderGrantToActor } from "@/lib/founder-admin";
 import { profileNameColorStyles } from "@/lib/personalization";
+import { useFounderGrantIds } from "@/components/use-founder-grants";
 import { detectMobileDevice } from "@/lib/picture-capture";
 import { getImageFileError } from "@/lib/post-images";
 
@@ -46,6 +48,21 @@ function DailyPictureHeading({ status }: { status?: string }) {
   );
 }
 
+function getPictureSeal(
+  person: DemoPerson | undefined,
+  userId: string,
+  founderGrantIds: readonly string[]
+) {
+  return applyFounderGrantToActor(
+    {
+      verified: Boolean(person?.verified),
+      verificationType: person?.verified ? person.verificationType : undefined
+    },
+    userId,
+    founderGrantIds
+  );
+}
+
 function FollowedResponsesSection({
   isShared,
   signedIn,
@@ -55,6 +72,8 @@ function FollowedResponsesSection({
   signedIn: boolean;
   responses: DailyPicturePhoto[];
 }) {
+  const founderGrantIds = useFounderGrantIds();
+
   return (
     <section
       className="panel daily-picture-responses"
@@ -90,6 +109,7 @@ function FollowedResponsesSection({
           <div className="daily-picture-response-grid">
             {responses.map((picture) => {
               const person = demoPeople.find((entry) => entry.userId === picture.userId);
+              const seal = getPictureSeal(person, picture.userId, founderGrantIds);
 
               return (
                 <article
@@ -112,11 +132,11 @@ function FollowedResponsesSection({
                     <div className="daily-picture-card-copy">
                       <div className="daily-picture-author-line">
                         <strong><PersonLink userId={picture.userId}>{picture.displayName}</PersonLink></strong>
-                        {person?.verified ? (
+                        {seal.verified ? (
                           <VerifiedSeal
                             className="comment-verified-seal"
-                            variant={person.verificationType ?? "standard"}
-                            userId={person.userId}
+                            variant={seal.verificationType ?? "standard"}
+                            userId={picture.userId}
                           />
                         ) : null}
                       </div>
@@ -137,6 +157,7 @@ function FollowedResponsesSection({
 }
 
 export function DailyPictureExperience() {
+  const founderGrantIds = useFounderGrantIds();
   const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
   const { user, ready: authReady } = useAuth();
   const { isBlocked } = useBlocks();
@@ -421,6 +442,7 @@ export function DailyPictureExperience() {
           <div className="daily-picture-grid">
             {visibleYesterdayPictures.map((picture) => {
               const person = demoPeople.find((entry) => entry.userId === picture.userId);
+              const seal = getPictureSeal(person, picture.userId, founderGrantIds);
               const isViewer = Boolean(user && picture.userId === user.id);
               const pictureName =
                 isViewer && profileDisplayName ? profileDisplayName : picture.displayName;
@@ -446,11 +468,11 @@ export function DailyPictureExperience() {
                         >
                           <PersonLink userId={picture.userId}>{pictureName}</PersonLink>
                         </strong>
-                        {person?.verified ? (
+                        {seal.verified ? (
                           <VerifiedSeal
                             className="comment-verified-seal"
-                            variant={person.verificationType ?? "standard"}
-                            userId={person.userId}
+                            variant={seal.verificationType ?? "standard"}
+                            userId={picture.userId}
                           />
                         ) : null}
                       </div>

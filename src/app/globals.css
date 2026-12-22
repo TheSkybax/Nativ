@@ -30,16 +30,24 @@
   --shadow: 0 20px 46px rgba(1, 10, 20, 0.32);
   --profile-name-gold: #f2d27b;
   --profile-name-sage: #a4eadb;
-  /* Standard ad creative sizes (IAB/Google): desktop leaderboard 728 x 90,
-     mobile banner 320 x 50, and sidebar medium rectangle 300 x 250. Card
-     widths add the card border and padding around the creative. */
+  --page-gutter: 32px;
+  --page-gutter-half: 16px;
+  --layout-gap: 24px;
+  --app-shell-width: min(1400px, calc(100vw - var(--page-gutter)));
+  /* Standard ad creative sizes: desktop leaderboard 728 x 90 (up to 1920 px
+     wide at 90 px tall), mobile banner 320 x 50, and sidebar ads 300 px wide
+     with a height from 250 to 750 px. Card widths add the card border and
+     padding around the creative. */
   --ad-banner-width: 728px;
   --ad-banner-ratio: 728 / 90;
   --ad-banner-card-width: calc(var(--ad-banner-width) + 22px);
+  --ad-banner-center-max: 728px;
   --ad-mobile-banner-width: 320px;
   --ad-mobile-banner-ratio: 320 / 50;
   --ad-mobile-banner-card-width: calc(var(--ad-mobile-banner-width) + 8px);
   --ad-sidebar-width: 300px;
+  --ad-sidebar-min-height: 250px;
+  --ad-sidebar-max-height: 750px;
   --ad-sidebar-ratio: 300 / 250;
   --ad-sidebar-card-width: calc(var(--ad-sidebar-width) + 20px);
   --profile-header-default-gradient: linear-gradient(135deg, var(--brand-midnight) 0%, var(--brand-teal-deep) 100%);
@@ -122,8 +130,34 @@ textarea {
 .app-shell {
   position: relative;
   z-index: 1;
-  width: min(1400px, calc(100vw - 32px));
+  width: var(--app-shell-width);
   margin: 0 auto;
+}
+
+/* The top banner is capped at the center content column width. These rules use
+   the same app width, rail card width, and grid gap values as the layouts. */
+.app-shell:has(.layout) {
+  --ad-banner-center-max: calc(
+    var(--app-shell-width) - var(--ad-sidebar-card-width) -
+      var(--ad-sidebar-card-width) - var(--layout-gap) - var(--layout-gap)
+  );
+}
+
+.app-shell:has(.page-ad-rails) {
+  --ad-banner-center-max: calc(
+    (100vw - var(--page-gutter)) - var(--ad-sidebar-card-width) -
+      var(--ad-sidebar-card-width) - var(--layout-gap) - var(--layout-gap)
+  );
+}
+
+@media (max-width: 1100px) {
+  .app-shell:has(.layout) {
+    --ad-banner-center-max: var(--app-shell-width);
+  }
+
+  .app-shell:has(.page-ad-rails) {
+    --ad-banner-center-max: min(760px, calc(100vw - var(--page-gutter)));
+  }
 }
 
 /* The artwork canvases are a window on the document, so the browser scrolls
@@ -217,7 +251,7 @@ textarea {
 .layout {
   display: grid;
   grid-template-columns: var(--ad-sidebar-card-width) minmax(0, 1fr) var(--ad-sidebar-card-width);
-  gap: 24px;
+  gap: var(--layout-gap);
   margin-top: 28px;
 }
 
@@ -5793,8 +5827,8 @@ a.post-community-badge:focus-visible {
 }
 
 /* Standard ad slots: desktop leaderboard 728 x 90, mobile banner 320 x 50,
-   and sidebar medium rectangle 300 x 250. The card border and padding wrap
-   the exact creative size. */
+   and sidebar ads 300 px wide with a height from 250 to 750 px. The card
+   border and padding wrap the exact creative size. */
 .banner-ad {
   display: grid;
   align-content: start;
@@ -5923,17 +5957,23 @@ a.post-community-badge:focus-visible {
   box-shadow: 0 5px 14px rgba(16, 43, 73, 0.06);
 }
 
-/* Top banner: a 728 x 90 leaderboard on desktop. The card width adds the
+/* Top banner: uses the active creative ratio and is at most 90 px tall. Its
+   width is capped at the center content column width. The card width adds the
    10px side padding and 1px border around the creative. */
 .banner-ad-top {
-  width: min(100%, var(--ad-banner-card-width));
-  margin: 14px auto 18px;
+  --ad-banner-display-width: min(
+    var(--ad-banner-active-width, var(--ad-banner-width)),
+    var(--ad-banner-center-max)
+  );
+  width: calc(var(--ad-banner-display-width) + 22px);
+  margin: 14px 0 18px
+    calc(50% - (var(--ad-banner-display-width) + 22px) / 2);
   padding: 8px 10px;
 }
 
 .banner-ad-top .banner-ad-slot {
   width: 100%;
-  aspect-ratio: var(--ad-banner-ratio);
+  aspect-ratio: var(--ad-banner-active-ratio, var(--ad-banner-ratio));
 }
 
 @media (max-width: 800px) {
@@ -5942,6 +5982,7 @@ a.post-community-badge:focus-visible {
      320px wide down to a 360px viewport. */
   .banner-ad-top {
     width: min(100%, var(--ad-mobile-banner-card-width));
+    margin: 14px auto 18px;
     padding: 6px 3px;
   }
 
@@ -5954,8 +5995,10 @@ a.post-community-badge:focus-visible {
   }
 }
 
-/* Sidebar ads: a 300 x 250 medium rectangle in both rails. The card width
-   adds the 9px side padding and 1px border around the creative. */
+/* Sidebar ads: 300 px wide in both rails. The built-in and regular ads use a
+   300 x 250 medium rectangle. Uploaded sidebar ads keep their image ratio and
+   can be 250 to 750 px tall. The card width adds the 9px side padding and 1px
+   border around the creative. */
 .banner-ad-following-left,
 .banner-ad-following-right,
 .banner-ad-discovery-left,
@@ -6000,13 +6043,33 @@ a.post-community-badge:focus-visible {
   }
 }
 
+/* Uploaded sidebar ads keep their own ratio so tall ads can use more of the
+   rail height, up to 750 px at the 300 px rail width. BannerAd passes the
+   slot height limits from the slot definition as custom properties. */
+.banner-ad-slot.is-sidebar-upload {
+  aspect-ratio: auto;
+  min-height: var(--ad-sidebar-min-height);
+  max-height: var(--ad-sidebar-max-height);
+}
+
+.banner-ad-slot.is-sidebar-upload .banner-ad-link,
+.banner-ad-slot.is-sidebar-upload .banner-ad-creative {
+  height: auto;
+}
+
+.banner-ad-slot.is-sidebar-upload .banner-ad-creative img {
+  height: auto;
+  max-height: var(--ad-sidebar-max-height);
+  object-fit: contain;
+}
+
   .page-ad-rails {
     display: grid;
     grid-template-columns: var(--ad-sidebar-card-width) minmax(0, 1fr) var(--ad-sidebar-card-width);
     align-items: start;
-    gap: 24px;
-    width: calc(100vw - 32px);
-    margin: 28px 0 64px calc(50% - 50vw + 16px);
+    gap: var(--layout-gap);
+    width: calc(100vw - var(--page-gutter));
+    margin: 28px 0 64px calc(50% - 50vw + var(--page-gutter-half));
   }
 
   .page-ad-rail {
@@ -6040,14 +6103,14 @@ a.post-community-badge:focus-visible {
 
   .page-ad-rails.page-ad-rails-ad-free {
     display: block;
-    width: min(1080px, calc(100vw - 32px));
+    width: min(1080px, calc(100vw - var(--page-gutter)));
     margin: 28px auto 64px;
   }
 
   @media (max-width: 1100px) {
     .page-ad-rails {
       grid-template-columns: 1fr;
-      width: min(760px, calc(100vw - 32px));
+      width: min(760px, calc(100vw - var(--page-gutter)));
       margin: 28px auto 64px;
     }
 

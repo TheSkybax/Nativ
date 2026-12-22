@@ -29,9 +29,13 @@ import {
 } from "@/lib/profile-connections";
 import { readCreatedAccounts } from "@/lib/account-creation";
 import { demoPeople } from "@/lib/demo-people";
+import { isFounderAdmin } from "@/lib/founder-admin";
+import { getWarningsForAccount, isSiteModerator } from "@/lib/site-moderation";
 import { getVerificationBadgeTitle } from "@/lib/verification";
+import { AccountStanding } from "./account-standing";
 import { AdFreePanel } from "./ad-free-panel";
 import { IdentityVerificationPanel } from "./identity-verification-panel";
+import { useSiteModeration } from "./use-site-moderation";
 
 const subscribeToNothing = () => () => {};
 const getHydratedSnapshot = () => true;
@@ -67,6 +71,7 @@ export function AccountSettingsSession() {
 
 function AccountSettings() {
   const { user } = useAuth();
+  const { moderatorIds, warnings } = useSiteModeration();
   const { followedUserIds } = useFollow();
   const { blockedPairs, blockedUserIds, unblockUser } = useBlocks();
   const blockedSectionRef = useRef<HTMLElement | null>(null);
@@ -88,6 +93,7 @@ function AccountSettings() {
 
   const currentUser = user;
   const currentDraft = draft;
+  const accountWarnings = getWarningsForAccount(warnings, currentUser.id);
   const mode = getAccountNameMode(currentUser);
   const errors: AccountNameErrors = validateAccountNameSettings(currentDraft);
   const hasErrors = Object.keys(errors).length > 0;
@@ -170,6 +176,8 @@ function AccountSettings() {
       <Link className="back-link account-settings-back-link" href="/profile">
         ← Back to profile
       </Link>
+
+      <AccountStanding warnings={accountWarnings} />
 
       <section className="panel account-settings-panel">
         <p className="eyebrow">Account settings</p>
@@ -377,6 +385,35 @@ function AccountSettings() {
           ) : null}
         </form>
       </section>
+
+      {isFounderAdmin(currentUser) ? (
+        <section className="panel founder-admin-entry" aria-labelledby="founder-admin-entry-heading">
+          <p className="eyebrow">Founder tools</p>
+          <h2 id="founder-admin-entry-heading">Admin</h2>
+          <p>
+            Give Founder badges, assign Site Moderators, manage warnings and
+            bans, and manage the ad rotation. Only the primary founder account
+            can open this area.
+          </p>
+          <Link className="primary-action founder-admin-entry-link founder-admin-link" href="/admin">
+            Admin
+          </Link>
+        </section>
+      ) : null}
+
+      {isSiteModerator(currentUser, moderatorIds) ? (
+        <section className="panel founder-admin-entry" aria-labelledby="moderator-entry-heading">
+          <p className="eyebrow">Site Moderator</p>
+          <h2 id="moderator-entry-heading">Moderator</h2>
+          <p>
+            Give warnings to accounts and ban them from Nativ. This role does
+            not change how your profile looks.
+          </p>
+          <Link className="primary-action founder-admin-entry-link site-moderator-link" href="/moderator">
+            Moderator
+          </Link>
+        </section>
+      ) : null}
 
       <IdentityVerificationPanel />
 

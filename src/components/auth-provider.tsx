@@ -24,17 +24,42 @@ import {
   type SignInResult
 } from "@/lib/auth-session";
 import {
+  applyFounderGrantToActor,
+  FOUNDER_GRANTS_CHANGED_EVENT,
+  FOUNDER_GRANTS_STORAGE_KEY,
+  readFounderGrantIds
+} from "@/lib/founder-admin";
+import {
   IDENTITY_VERIFICATION_STORAGE_KEY,
   cleanupLegacyIdentityVerificationRecords,
   readIdentityVerificationRecord,
   type IdentityVerificationRecord
 } from "@/lib/identity-verification";
+import {
+  getBanForAccount,
+  readSiteBans,
+  SITE_BANS_STORAGE_KEY,
+  SITE_MODERATION_CHANGED_EVENT
+} from "@/lib/site-moderation";
+
+export type BannedAccountSignIn = {
+  targetId: string;
+  email: string;
+  displayName: string;
+  username: string;
+  banId: string;
+  reason: string;
+};
+
+export type AuthSignInResult = SignInResult & {
+  bannedAccount?: BannedAccountSignIn;
+};
 
 type AuthContextValue = {
   user: AuthSession | null;
   verificationRecord: IdentityVerificationRecord | null;
   ready: boolean;
-  signIn: (credentials: SignInCredentials) => SignInResult;
+  signIn: (credentials: SignInCredentials) => AuthSignInResult;
   createAccount: (credentials: CreateAccountCredentials) => CreateAccountResult;
   signOut: () => void;
   refreshUser: () => void;
@@ -49,8 +74,17 @@ type AuthState = {
 
 const EMPTY_AUTH_STATE: AuthState = { user: null, verificationRecord: null };
 
-function resolveAuthForUser(user: AuthSession | null): AuthState {
-  if (!user) {
+function getBanFormMessage(ban: { reason: string }) {
+  return ban.reason
+    ? `This account is banned from Nativ: ${ban.reason}`
+    : "This account is banned from Nativ.";
+}
+
+function resolveAuthForUser(
+  user: AuthSession | null,
+  founderGrantIds: readonly string[] = readFounderGrantIds()
+): AuthState {
+  if (!user || getBanForAccount(readSiteBans(), user.id)) {
     return EMPTY_AUTH_STATE;
   }
 
@@ -58,12 +92,19 @@ function resolveAuthForUser(user: AuthSession | null): AuthState {
     ? user
     : { ...user, createdAt: rememberAccountFirstSeen(user.id) };
   if (accountUser.verified) {
-    return { user: accountUser, verificationRecord: null };
+    return {
+      user: applyFounderGrantToActor(accountUser, accountUser.id, founderGrantIds),
+      verificationRecord: null
+    };
   }
 
   const verificationRecord = readIdentityVerificationRecord(accountUser.id);
   return {
-    user: applyIdentityVerification(accountUser, verificationRecord),
+    user: applyFounderGrantToActor(
+      applyIdentityVerification(accountUser, verificationRecord),
+      accountUser.id,
+      founderGrantIds
+    ),
     verificationRecord
   };
 }
@@ -79,7 +120,11 @@ function buildStoredAuthState(email: string | null): AuthState {
 
 function readAuthStateFromStorage() {
   const email = readStoredSessionEmail(window.localStorage.getItem(SESSION_STORAGE_KEY));
-  return buildStoredAuthState(email);
+  const state = buildStoredAuthState(email);
+  if (email && !state.user) {
+    window.localStorage.removeItem(SESSION_STORAGE_KEY);
+  }
+  return state;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -102,6 +147,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         event.key !== SESSION_STORAGE_KEY &&
         event.key !== CREATED_ACCOUNTS_STORAGE_KEY &&
         event.key !== IDENTITY_VERIFICATION_STORAGE_KEY &&
+        event.key !== FOUNDER_GRANTS_STORAGE_KEY &&
+        event.key !== SITE_BANS_STORAGE_KEY &&
         event.key !== null
       ) {
         return;
@@ -112,20 +159,63 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ? event.newValue
           : window.localStorage.getItem(SESSION_STORAGE_KEY)
       );
+      const next = buildStoredAuthState(email);
+      if (email && !next.user) {
+        window.localStorage.removeItem(SESSION_STORAGE_KEY);
+      }
+      setAuth(next);
+      setReady(true);
+    }
+
+    function syncFounderGrants() {
+      const email = readStoredSessionEmail(window.localStorage.getItem(SESSION_STORAGE_KEY));
       setAuth(buildStoredAuthState(email));
+    }
+
+    function syncModeration() {
+      const email = readStoredSessionEmail(window.localStorage.getItem(SESSION_STORAGE_KEY));
+      const next = buildStoredAuthState(email);
+      if (email && !next.user) {
+        window.localStorage.removeItem(SESSION_STORAGE_KEY);
+      }
+      setAuth(next);
       setReady(true);
     }
 
     window.addEventListener("storage", syncSession);
-    return () => window.removeEventListener("storage", syncSession);
+    window.addEventListener(FOUNDER_GRANTS_CHANGED_EVENT, syncFounderGrants);
+    window.addEventListener(SITE_MODERATION_CHANGED_EVENT, syncModeration);
+    return () => {
+      window.removeEventListener("storage", syncSession);
+      window.removeEventListener(FOUNDER_GRANTS_CHANGED_EVENT, syncFounderGrants);
+      window.removeEventListener(SITE_MODERATION_CHANGED_EVENT, syncModeration);
+    };
   }, []);
 
-  const signIn = useCallback((credentials: SignInCredentials) => {
+  const signIn = useCallback((credentials: SignInCredentials): AuthSignInResult => {
     const createdAccount =
       readCreatedAccounts()[normalizeEmail(credentials.email)] ?? null;
     const result = signInWithCredentials(credentials, createdAccount);
     if (!result.ok) {
       return result;
+    }
+
+    const ban = getBanForAccount(readSiteBans(), result.user.id);
+    if (ban) {
+      // Never store a session for a banned account. The login page sends the
+      // person to /ban-appeal so they can ask the admins to review the ban.
+      return {
+        ok: false as const,
+        errors: { form: getBanFormMessage(ban) },
+        bannedAccount: {
+          targetId: result.user.id,
+          email: result.user.email,
+          displayName: result.user.displayName,
+          username: result.user.username,
+          banId: ban.id,
+          reason: ban.reason
+        }
+      };
     }
 
     const next = resolveAuthForUser(result.user);
@@ -141,6 +231,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const result = createAccountWithCredentials(credentials, readCreatedAccounts());
       if (!result.ok) {
         return result;
+      }
+
+      const ban = getBanForAccount(readSiteBans(), result.user.id);
+      if (ban) {
+        return { ok: false, errors: { form: getBanFormMessage(ban) } };
       }
 
       if (

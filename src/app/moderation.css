@@ -1,0 +1,985 @@
+/* Site Moderator links, moderation tools, warning banner, and day graphic */
+
+.site-moderator-link {
+  border-color: rgba(192, 202, 214, 0.4);
+  color: #c8d2df;
+}
+
+.site-moderator-link:hover,
+.site-moderator-link:focus-visible {
+  border-color: #dbe4ef;
+  color: #ffffff;
+}
+
+.founder-admin-entry-link.founder-admin-link,
+.login-secondary-action.founder-admin-link {
+  border-color: rgba(229, 185, 67, 0.45);
+  background: rgba(229, 185, 67, 0.12);
+  color: #e5b943;
+}
+
+.founder-admin-entry-link.founder-admin-link:hover,
+.founder-admin-entry-link.founder-admin-link:focus-visible,
+.login-secondary-action.founder-admin-link:hover,
+.login-secondary-action.founder-admin-link:focus-visible {
+  border-color: #e5b943;
+  color: #fff1a8;
+}
+
+.founder-admin-entry-link.site-moderator-link,
+.login-secondary-action.site-moderator-link {
+  border-color: rgba(192, 202, 214, 0.45);
+  background: rgba(192, 202, 214, 0.12);
+  color: #c8d2df;
+}
+
+.founder-admin-entry-link.site-moderator-link:hover,
+.founder-admin-entry-link.site-moderator-link:focus-visible,
+.login-secondary-action.site-moderator-link:hover,
+.login-secondary-action.site-moderator-link:focus-visible {
+  border-color: #dbe4ef;
+  color: #ffffff;
+}
+
+.founder-admin-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.founder-admin-moderator-button {
+  border-color: rgba(192, 202, 214, 0.42);
+  background: rgba(192, 202, 214, 0.1);
+  color: #c8d2df;
+}
+
+.founder-admin-moderator-button:hover,
+.founder-admin-moderator-button:focus-visible {
+  border-color: #dbe4ef;
+  color: #ffffff;
+}
+
+.founder-admin-moderator-button.is-remove {
+  border-color: rgba(215, 130, 111, 0.45);
+  background: rgba(215, 130, 111, 0.12);
+  color: #efb0a4;
+}
+
+.founder-admin-moderator-button.is-remove:hover,
+.founder-admin-moderator-button.is-remove:focus-visible {
+  border-color: #efb0a4;
+  color: #ffd7cf;
+}
+
+/* Live 24-hour ad day graphic */
+
+.founder-admin-day {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-secondary);
+}
+
+.founder-admin-day-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.founder-admin-day-head h3,
+.founder-admin-day-head h4 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+}
+
+.founder-admin-day-head .founder-admin-section-copy {
+  margin-top: 2px;
+}
+
+.founder-admin-day-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.founder-admin-day-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.founder-admin-day-stat.is-used {
+  border-color: rgba(57, 197, 178, 0.4);
+  background: rgba(57, 197, 178, 0.1);
+  color: var(--brand-teal-soft);
+}
+
+.founder-admin-day-stat.is-available {
+  background: rgba(126, 143, 163, 0.12);
+  color: var(--text-secondary);
+}
+
+.founder-admin-day-track {
+  display: flex;
+  width: 100%;
+  height: 38px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(126, 143, 163, 0.14);
+}
+
+.founder-admin-day-track.is-over {
+  border-color: rgba(239, 176, 164, 0.65);
+}
+
+.founder-admin-day-segment {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+}
+
+.founder-admin-day-available {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(126, 143, 163, 0.18) 0 8px,
+    rgba(126, 143, 163, 0.08) 8px 16px
+  );
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.founder-admin-day-available span {
+  overflow: hidden;
+  padding: 0 6px;
+  text-overflow: ellipsis;
+}
+
+.founder-admin-day-ticks {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.founder-admin-day-over {
+  margin: 0;
+  color: #efb0a4;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.founder-admin-day-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.founder-admin-day-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.founder-admin-day-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+}
+
+.founder-admin-day-name {
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.founder-admin-day-swatch {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 3px;
+}
+
+/* Moderation panel */
+
+.moderation-account-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.moderation-account-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(220px, 300px);
+  align-items: start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-secondary);
+}
+
+.moderation-account-row.is-banned {
+  border-color: rgba(215, 130, 111, 0.5);
+}
+
+.moderation-account-flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.moderation-moderator-pill {
+  border-color: rgba(192, 202, 214, 0.4);
+  color: #c8d2df;
+}
+
+.moderation-warning-count {
+  color: #f0b25a;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.moderation-banned-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(215, 94, 76, 0.18);
+  color: #ffb4a8;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.moderation-warning-note,
+.moderation-ban-note {
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.moderation-ban-note {
+  color: #ffb4a8;
+}
+
+.moderation-account-actions {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+
+.moderation-locked-note {
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.moderation-reason-field {
+  display: grid;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.moderation-reason-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(7, 21, 37, 0.55);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.moderation-reason-field input:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 2px;
+}
+
+.moderation-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.moderation-action-button {
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.moderation-action-button.is-warn {
+  border-color: rgba(240, 178, 90, 0.45);
+  background: rgba(240, 178, 90, 0.12);
+  color: #f0b25a;
+}
+
+.moderation-action-button.is-warn:hover,
+.moderation-action-button.is-warn:focus-visible {
+  border-color: #f0b25a;
+  color: #ffd596;
+}
+
+.moderation-action-button.is-ban {
+  border-color: rgba(215, 104, 86, 0.5);
+  background: rgba(215, 104, 86, 0.14);
+  color: #ffb4a8;
+}
+
+.moderation-action-button.is-ban:hover,
+.moderation-action-button.is-ban:focus-visible {
+  border-color: #efb0a4;
+  color: #ffd7cf;
+}
+
+.moderation-action-button.is-unban {
+  border-color: rgba(57, 197, 178, 0.4);
+  background: rgba(57, 197, 178, 0.12);
+  color: var(--brand-teal-soft);
+}
+
+.moderation-action-button.is-unban:hover,
+.moderation-action-button.is-unban:focus-visible {
+  border-color: var(--brand-teal-bright);
+  color: var(--brand-teal-bright);
+}
+
+.moderation-action-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.moderation-action-button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(57, 197, 178, 0.22);
+}
+
+/* Site-wide warning banner */
+
+.site-warning-banner {
+  width: min(100%, 1180px);
+  margin: 12px auto 0;
+  padding: 0 16px;
+}
+
+.site-warning-banner-inner {
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  border: 1px solid rgba(240, 178, 90, 0.55);
+  border-radius: 14px;
+  background: rgba(240, 178, 90, 0.13);
+  color: #ffe1b0;
+}
+
+.site-warning-banner strong {
+  font-size: 0.84rem;
+}
+
+.site-warning-banner p {
+  margin: 0;
+  color: #ffd596;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+/* Account standing in Account settings */
+
+.account-settings-standing {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+  scroll-margin-top: 20px;
+}
+
+.account-settings-standing + .account-settings-panel {
+  margin-top: 20px;
+}
+
+.account-standing-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.account-standing-head > div {
+  min-width: 0;
+}
+
+.account-standing-head h2 {
+  margin-top: 4px;
+  font-size: 1.15rem;
+}
+
+.account-standing-copy {
+  max-width: 62ch;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.account-standing-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 5px 10px;
+  border: 1px solid rgba(85, 189, 114, 0.4);
+  border-radius: 999px;
+  background: rgba(85, 189, 114, 0.14);
+  color: #b9f0c7;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.account-settings-standing.has-warnings .account-standing-pill {
+  border-color: rgba(240, 178, 90, 0.55);
+  background: rgba(240, 178, 90, 0.14);
+  color: #ffd596;
+}
+
+.account-standing-warning-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-standing-warning {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid rgba(240, 178, 90, 0.4);
+  border-radius: 14px;
+  background: rgba(240, 178, 90, 0.1);
+}
+
+.account-standing-warning-reason {
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.account-standing-warning-meta {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+[data-theme="light"] .account-standing-pill {
+  border-color: rgba(20, 120, 72, 0.3);
+  background: rgba(36, 145, 88, 0.1);
+  color: #145c37;
+}
+
+[data-theme="light"] .account-settings-standing.has-warnings .account-standing-pill {
+  border-color: rgba(138, 75, 6, 0.4);
+  background: #fff5e5;
+  color: #6d3a04;
+}
+
+[data-theme="light"] .account-standing-warning {
+  border-color: rgba(138, 75, 6, 0.35);
+  background: #fff5e5;
+}
+
+[data-theme="light"] .account-standing-warning-meta {
+  color: #7a4300;
+}
+
+[data-theme="light"] .site-moderator-link {
+  border-color: rgba(84, 96, 112, 0.38);
+  color: #4f5b6b;
+}
+
+[data-theme="light"] .site-moderator-link:hover,
+[data-theme="light"] .site-moderator-link:focus-visible {
+  border-color: #3e4856;
+  color: #2c3440;
+}
+
+[data-theme="light"] .founder-admin-entry-link.founder-admin-link,
+[data-theme="light"] .login-secondary-action.founder-admin-link {
+  border-color: rgba(138, 90, 11, 0.35);
+  background: rgba(229, 185, 67, 0.16);
+  color: #8a5a0b;
+}
+
+[data-theme="light"] .founder-admin-entry-link.founder-admin-link:hover,
+[data-theme="light"] .founder-admin-entry-link.founder-admin-link:focus-visible,
+[data-theme="light"] .login-secondary-action.founder-admin-link:hover,
+[data-theme="light"] .login-secondary-action.founder-admin-link:focus-visible {
+  border-color: #8a5a0b;
+  color: #6d4505;
+}
+
+[data-theme="light"] .founder-admin-entry-link.site-moderator-link,
+[data-theme="light"] .login-secondary-action.site-moderator-link {
+  border-color: rgba(84, 96, 112, 0.38);
+  background: rgba(126, 139, 156, 0.14);
+  color: #4f5b6b;
+}
+
+[data-theme="light"] .founder-admin-entry-link.site-moderator-link:hover,
+[data-theme="light"] .founder-admin-entry-link.site-moderator-link:focus-visible,
+[data-theme="light"] .login-secondary-action.site-moderator-link:hover,
+[data-theme="light"] .login-secondary-action.site-moderator-link:focus-visible {
+  border-color: #4f5b6b;
+  color: #2c3440;
+}
+
+[data-theme="light"] .founder-admin-moderator-button {
+  border-color: rgba(84, 96, 112, 0.38);
+  background: rgba(126, 139, 156, 0.12);
+  color: #4f5b6b;
+}
+
+[data-theme="light"] .founder-admin-moderator-button:hover,
+[data-theme="light"] .founder-admin-moderator-button:focus-visible {
+  border-color: #4f5b6b;
+  color: #2c3440;
+}
+
+[data-theme="light"] .founder-admin-moderator-button.is-remove {
+  border-color: rgba(166, 42, 42, 0.32);
+  background: rgba(215, 104, 86, 0.12);
+  color: #a62a2a;
+}
+
+[data-theme="light"] .founder-admin-moderator-button.is-remove:hover,
+[data-theme="light"] .founder-admin-moderator-button.is-remove:focus-visible {
+  border-color: #a62a2a;
+  color: #7e1c1c;
+}
+
+[data-theme="light"] .founder-admin-day-stat.is-used {
+  border-color: rgba(19, 127, 121, 0.35);
+  background: rgba(19, 127, 121, 0.08);
+  color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .founder-admin-day-over,
+[data-theme="light"] .moderation-ban-note {
+  color: #a62a2a;
+}
+
+[data-theme="light"] .moderation-reason-field input {
+  background: rgba(255, 255, 255, 0.78);
+}
+
+[data-theme="light"] .moderation-moderator-pill {
+  border-color: rgba(84, 96, 112, 0.35);
+  color: #4f5b6b;
+}
+
+[data-theme="light"] .moderation-warning-count {
+  color: #8a4b06;
+}
+
+[data-theme="light"] .moderation-banned-pill {
+  background: rgba(166, 42, 42, 0.12);
+  color: #a62a2a;
+}
+
+[data-theme="light"] .moderation-action-button.is-warn {
+  border-color: rgba(138, 75, 6, 0.3);
+  background: rgba(240, 178, 90, 0.16);
+  color: #8a4b06;
+}
+
+[data-theme="light"] .moderation-action-button.is-ban {
+  border-color: rgba(166, 42, 42, 0.3);
+  background: rgba(215, 104, 86, 0.12);
+  color: #a62a2a;
+}
+
+[data-theme="light"] .moderation-action-button.is-unban {
+  border-color: rgba(19, 127, 121, 0.35);
+  background: rgba(19, 127, 121, 0.08);
+  color: var(--brand-teal-deep);
+}
+
+[data-theme="light"] .site-warning-banner-inner {
+  border-color: rgba(138, 75, 6, 0.4);
+  background: #fff5e5;
+  color: #6d3a04;
+}
+
+[data-theme="light"] .site-warning-banner p {
+  color: #7a4300;
+}
+
+@media (max-width: 760px) {
+  .account-settings-standing {
+    padding: 20px;
+  }
+
+  .founder-admin-account-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+
+  .moderation-account-row {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .moderation-account-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Ban appeal page */
+
+.ban-appeal-page {
+  display: grid;
+  justify-items: center;
+  margin: 28px 0 56px;
+}
+
+.ban-appeal-card {
+  display: grid;
+  gap: 16px;
+  width: min(100%, 720px);
+  padding: 28px;
+}
+
+.ban-appeal-card h1 {
+  margin-top: 2px;
+  font-size: 1.5rem;
+}
+
+.ban-appeal-intro {
+  max-width: 62ch;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.ban-appeal-form {
+  display: grid;
+  gap: 14px;
+  max-width: 620px;
+}
+
+.ban-appeal-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ban-appeal-field label {
+  color: var(--text-primary);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.ban-appeal-field input,
+.ban-appeal-field textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 400;
+}
+
+.ban-appeal-field textarea {
+  min-height: 132px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.ban-appeal-field input:focus-visible,
+.ban-appeal-field textarea:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 2px;
+}
+
+.ban-appeal-field input[aria-invalid="true"],
+.ban-appeal-field textarea[aria-invalid="true"] {
+  border-color: #e25565;
+}
+
+.ban-appeal-hint {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.ban-appeal-error {
+  padding: 10px 12px;
+  border: 1px solid rgba(226, 85, 101, 0.5);
+  border-radius: 12px;
+  background: rgba(226, 85, 101, 0.12);
+  color: #ff9aa5;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.ban-appeal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.ban-appeal-actions .primary-action {
+  margin-top: 0;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.ban-appeal-actions .primary-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.ban-appeal-ban-box {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid rgba(240, 178, 90, 0.5);
+  border-radius: 14px;
+  background: rgba(240, 178, 90, 0.12);
+}
+
+.ban-appeal-ban-box strong {
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+}
+
+.ban-appeal-ban-box strong span {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.ban-appeal-ban-box p:not(.eyebrow) {
+  overflow-wrap: anywhere;
+  color: #ffd596;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.ban-appeal-ban-reason {
+  font-weight: 700;
+}
+
+.ban-appeal-received {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid rgba(57, 197, 178, 0.4);
+  border-radius: 16px;
+  background: rgba(57, 197, 178, 0.1);
+}
+
+.ban-appeal-received h2 {
+  font-size: 1.15rem;
+}
+
+.ban-appeal-received p:not(.eyebrow) {
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.ban-appeal-received .ban-appeal-received-message {
+  overflow-wrap: anywhere;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+
+/* Ban appeals section in Founder Admin */
+
+.ban-appeals-count {
+  flex: none;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-secondary);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ban-appeals-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ban-appeal-row {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-secondary);
+}
+
+.ban-appeal-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ban-appeal-row-account {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ban-appeal-row-name {
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  line-height: 1.3;
+}
+
+.ban-appeal-row-meta,
+.ban-appeal-row-time {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.ban-appeal-status {
+  flex: none;
+  padding: 3px 9px;
+  border: 1px solid rgba(215, 104, 86, 0.5);
+  border-radius: 999px;
+  background: rgba(215, 104, 86, 0.14);
+  color: #ffb4a8;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ban-appeal-status.is-removed {
+  border-color: rgba(57, 197, 178, 0.4);
+  background: rgba(57, 197, 178, 0.12);
+  color: var(--brand-teal-soft);
+}
+
+.ban-appeal-row-message {
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.ban-appeal-row-ban {
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+[data-theme="light"] .ban-appeal-error {
+  color: #a32138;
+}
+
+[data-theme="light"] .ban-appeal-ban-box {
+  border-color: rgba(138, 75, 6, 0.4);
+  background: #fff5e5;
+}
+
+[data-theme="light"] .ban-appeal-ban-box p:not(.eyebrow) {
+  color: #7a4300;
+}
+
+[data-theme="light"] .ban-appeal-received {
+  border-color: rgba(19, 127, 121, 0.3);
+  background: rgba(19, 127, 121, 0.08);
+}
+
+[data-theme="light"] .ban-appeal-status {
+  border-color: rgba(166, 42, 42, 0.3);
+  background: rgba(166, 42, 42, 0.12);
+  color: #a62a2a;
+}
+
+[data-theme="light"] .ban-appeal-status.is-removed {
+  border-color: rgba(19, 127, 121, 0.35);
+  background: rgba(19, 127, 121, 0.08);
+  color: var(--brand-teal-deep);
+}
+
+@media (max-width: 640px) {
+  .ban-appeal-card {
+    padding: 20px;
+  }
+}

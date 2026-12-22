@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { isFounderAdmin } from "@/lib/founder-admin";
+import { isSiteModerator } from "@/lib/site-moderation";
 import { useAuth } from "./auth-provider";
 import { MailLink } from "./mail-link";
 import { NativLogo } from "./nativ-logo";
@@ -11,6 +13,7 @@ import { NotificationsButton } from "./notifications-button";
 import { ProfileAvatar } from "./profile-avatar";
 import { useProfileAppearance } from "./profile-appearance-provider";
 import { ThemeToggle } from "./theme-toggle";
+import { useSiteModeration } from "./use-site-moderation";
 import { VerifiedSeal } from "./verified-seal";
 
 const NAV_ITEMS: readonly { href: string; label: string; icon: ReactNode }[] = [
@@ -137,6 +140,7 @@ export function FloatingNav() {
   const activePath = normalizePathname(pathname);
   const visible = useOnePageScrolled(pathname);
   const { user: viewer, signOut } = useAuth();
+  const { moderatorIds } = useSiteModeration();
   const { displayName: profileDisplayName } = useProfileAppearance();
   const navRef = useRef<HTMLElement | null>(null);
 
@@ -215,6 +219,32 @@ export function FloatingNav() {
                 <circle cx="12" cy="12" r="3" />
               </svg>
             </Link>
+            {isFounderAdmin(viewer) ? (
+              <Link
+                className="account-settings-link floating-nav-settings founder-admin-link"
+                href="/admin"
+                aria-label="Admin"
+                title="Admin"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M12 3 5 6v5c0 4.4 2.9 8.4 7 10 4.1-1.6 7-5.6 7-10V6l-7-3Z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+              </Link>
+            ) : null}
+            {isSiteModerator(viewer, moderatorIds) ? (
+              <Link
+                className="account-settings-link floating-nav-settings site-moderator-link"
+                href="/moderator"
+                aria-label="Moderator"
+                title="Moderator"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M12 3 5 6v5c0 4.4 2.9 8.4 7 10 4.1-1.6 7-5.6 7-10V6l-7-3Z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+              </Link>
+            ) : null}
             <Link
               className="floating-nav-profile"
               href="/profile"

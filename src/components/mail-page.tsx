@@ -16,6 +16,7 @@ import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { SignInPrompt } from "@/components/sign-in-prompt";
 import { VerifiedSeal } from "@/components/verified-seal";
 import type { AuthSession } from "@/lib/auth-session";
+import { applyFounderGrantToActor } from "@/lib/founder-admin";
 import {
   MAIL_SUBJECT_MAX_LENGTH,
   createFallbackMailAccount,
@@ -32,6 +33,7 @@ import {
 import { MailMessageComposer } from "./mail-message-composer";
 import { useMail } from "./mail-provider";
 import { PostImageViewer } from "./post-image-viewer";
+import { useFounderGrantIds } from "./use-founder-grants";
 
 const subscribeToNothing = () => () => {};
 const getHydratedSnapshot = () => true;
@@ -166,6 +168,7 @@ export function MailSession() {
 }
 
 function Mailbox({ viewer }: { viewer: AuthSession }) {
+  const founderGrantIds = useFounderGrantIds();
   const {
     accountsById,
     recipients,
@@ -898,7 +901,13 @@ function Mailbox({ viewer }: { viewer: AuthSession }) {
                             role="listbox"
                             aria-label="People you follow"
                           >
-                            {filteredRecipients.map((account, index) => (
+                            {filteredRecipients.map((account, index) => {
+                              const effectiveAccount = applyFounderGrantToActor(
+                                account,
+                                account.id,
+                                founderGrantIds
+                              );
+                              return (
                               <li
                                 key={account.id}
                                 id={`mail-to-option-${index}`}
@@ -918,11 +927,11 @@ function Mailbox({ viewer }: { viewer: AuthSession }) {
                                   <strong>{account.displayName}</strong>
                                   <span>@{account.username}</span>
                                 </span>
-                                {account.verified ? (
+                                {effectiveAccount.verified ? (
                                   <VerifiedSeal
                                     className="notification-verified-seal"
                                     variant={
-                                      account.verificationType ?? "standard"
+                                      effectiveAccount.verificationType ?? "standard"
                                     }
                                     userId={account.id}
                                   />
@@ -936,7 +945,8 @@ function Mailbox({ viewer }: { viewer: AuthSession }) {
                                   </span>
                                 ) : null}
                               </li>
-                            ))}
+                              );
+                            })}
                           </ul>
                         )}
                       </div>
@@ -1113,9 +1123,12 @@ function Mailbox({ viewer }: { viewer: AuthSession }) {
                 aria-label={`Letters in ${selectedThread.subject}`}
               >
                 {newestFirstMessages.map((message, index) => {
-                  const sender =
+                  const sender = applyFounderGrantToActor(
                     accountsById.get(message.fromId) ??
-                    createFallbackMailAccount(message.fromId);
+                      createFallbackMailAccount(message.fromId),
+                    message.fromId,
+                    founderGrantIds
+                  );
                   const recipient =
                     accountsById.get(message.toId) ??
                     createFallbackMailAccount(message.toId);

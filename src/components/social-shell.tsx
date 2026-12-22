@@ -14,8 +14,9 @@ import {
   readVerifiedOnlyFilter,
   writeVerifiedOnlyFilter
 } from "@/lib/feed-filter-storage";
-import {
-  contentFilterOptions,
+import { isFounderAdmin } from "@/lib/founder-admin";
+import { isSiteModerator } from "@/lib/site-moderation";
+import { contentFilterOptions,
   isContentFilterActive,
   matchesContentFilter,
   toggleContentFilter,
@@ -64,7 +65,9 @@ import { NativLogo } from "./nativ-logo";
 import { MailLink } from "./mail-link";
 import { NotificationsButton } from "./notifications-button";
 import { SignInPrompt } from "./sign-in-prompt";
+import { SiteWarningBanner } from "./site-warning-banner";
 import { ThemeToggle } from "./theme-toggle";
+import { useSiteModeration } from "./use-site-moderation";
 import { VerifiedSeal } from "./verified-seal";
 
 export function AppShell({
@@ -76,10 +79,14 @@ export function AppShell({
 }) {
   const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
   const { user: viewer, signOut } = useAuth();
+  const { moderatorIds, warnings } = useSiteModeration();
   const adFreeState = useAdFree();
   // The profile editor's shared name only applies while that person is signed
   // in; otherwise a signed-out header would keep the last account's name.
   const viewerName = viewer ? profileDisplayName ?? viewer.displayName : null;
+  const viewerWarnings = viewer
+    ? warnings.filter((warning) => warning.targetId === viewer.id)
+    : [];
 
   return (
     <AdvertisingProvider adFree={adFree || adFreeState.isAdFree}>
@@ -130,6 +137,32 @@ export function AppShell({
                     <circle cx="12" cy="12" r="3" />
                   </svg>
                 </Link>
+                {isFounderAdmin(viewer) ? (
+                  <Link
+                    className="account-settings-link founder-admin-link"
+                    href="/admin"
+                    aria-label="Admin"
+                    title="Admin"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="M12 3 5 6v5c0 4.4 2.9 8.4 7 10 4.1-1.6 7-5.6 7-10V6l-7-3Z" />
+                      <path d="m9 12 2 2 4-4" />
+                    </svg>
+                  </Link>
+                ) : null}
+                {isSiteModerator(viewer, moderatorIds) ? (
+                  <Link
+                    className="account-settings-link site-moderator-link"
+                    href="/moderator"
+                    aria-label="Moderator"
+                    title="Moderator"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="M12 3 5 6v5c0 4.4 2.9 8.4 7 10 4.1-1.6 7-5.6 7-10V6l-7-3Z" />
+                      <path d="m9 12 2 2 4-4" />
+                    </svg>
+                  </Link>
+                ) : null}
               </div>
               <button className="sign-out-button" type="button" onClick={signOut}>Sign out</button>
             </div>
@@ -143,6 +176,7 @@ export function AppShell({
         </header>
         <FloatingNav />
         <TopBannerAd />
+        <SiteWarningBanner warnings={viewerWarnings} />
         {children}
       </div>
     </AdvertisingProvider>

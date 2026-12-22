@@ -10,6 +10,8 @@ import {
   getDemoPersonProfileHref,
   type DemoPerson
 } from "@/lib/demo-people";
+import { applyFounderGrantToActor } from "@/lib/founder-admin";
+import { useFounderGrantIds } from "./use-founder-grants";
 
 export function PersonAvatar({
   person,
@@ -57,6 +59,13 @@ export function PersonName({
   href: string | null;
   style?: CSSProperties;
 }) {
+  const founderGrantIds = useFounderGrantIds();
+  const effectivePerson = applyFounderGrantToActor(
+    person,
+    person.userId,
+    founderGrantIds
+  );
+
   return (
     <span className={className} style={style}>
       {href ? (
@@ -66,10 +75,10 @@ export function PersonName({
       ) : (
         person.displayName
       )}
-      {person.verified ? (
+      {effectivePerson.verified ? (
         <VerifiedSeal
           className="comment-verified-seal"
-          variant={person.verificationType ?? "standard"}
+          variant={effectivePerson.verificationType ?? "standard"}
           userId={person.userId}
         />
       ) : null}

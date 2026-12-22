@@ -11,9 +11,11 @@ import {
   type RepostContent
 } from "@/lib/post-reposts";
 import { createPostMutationState, postMutationReducer } from "@/lib/post-mutations";
+import { applyFounderGrantToActor } from "@/lib/founder-admin";
 import { useAuth } from "./auth-provider";
 import type { FeedPost } from "./feed-post-card";
 import { useProfileAppearance } from "./profile-appearance-provider";
+import { useFounderGrantIds } from "./use-founder-grants";
 
 type LocalPostsState = {
   ownerId: string | null;
@@ -35,6 +37,7 @@ const EMPTY_LOCAL_POSTS: FeedPost[] = [];
 
 export function PostMutationsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const founderGrantIds = useFounderGrantIds();
   const { displayName: profileDisplayName } = useProfileAppearance();
   const viewerId = user?.id ?? null;
   const [state, dispatch] = useReducer(
@@ -96,14 +99,36 @@ export function PostMutationsProvider({ children }: { children: ReactNode }) {
 
   const resolvePost = useCallback((post: FeedPost): FeedPost => {
     const updated = { ...post, ...state.updates[post.id] };
+    const withAuthor =
+      updated.author && founderGrantIds.length
+        ? {
+            ...updated,
+            author: applyFounderGrantToActor(
+              updated.author,
+              updated.authorId,
+              founderGrantIds
+            )
+          }
+        : updated;
+    const withSeals =
+      withAuthor.repostedBy && founderGrantIds.length
+        ? {
+            ...withAuthor,
+            repostedBy: applyFounderGrantToActor(
+              withAuthor.repostedBy,
+              withAuthor.repostedBy.id,
+              founderGrantIds
+            )
+          }
+        : withAuthor;
     if (!post.originalPost) {
-      return updated;
+      return withSeals;
     }
 
     const originalPost = resolvePost(post.originalPost);
     // Reposts stay locked to the original poster's current audience.
-    return { ...updated, originalPost, visibility: getPostAudience(originalPost) };
-  }, [state.updates]);
+    return { ...withSeals, originalPost, visibility: getPostAudience(originalPost) };
+  }, [founderGrantIds, state.updates]);
 
   const isDeleted = useCallback((id: string) => state.deletedIds.includes(id), [state.deletedIds]);
   const updatePost = useCallback((id: string, changes: Partial<FeedPost>) => {

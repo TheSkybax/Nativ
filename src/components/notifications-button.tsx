@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { applyFounderGrantToActor } from "@/lib/founder-admin";
 import { formatNotificationCount, type AppNotification } from "@/lib/notifications";
 import { useNotifications } from "./notifications-provider";
+import { useFounderGrantIds } from "./use-founder-grants";
 import { VerifiedSeal } from "./verified-seal";
 
 function getNotificationAction(notification: AppNotification) {
@@ -47,6 +49,7 @@ export function NotificationsButton({
   idPrefix?: string;
 } = {}) {
   const { notifications, unreadCount, markRead } = useNotifications();
+  const founderGrantIds = useFounderGrantIds();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -228,7 +231,13 @@ export function NotificationsButton({
 
           {notifications.length ? (
             <ul className="notification-list" ref={listRef}>
-              {notifications.map((notification) => (
+              {notifications.map((notification) => {
+                const actor = applyFounderGrantToActor(
+                  notification.actor,
+                  notification.actor.userId,
+                  founderGrantIds
+                );
+                return (
                 <li key={notification.id} data-notification-id={notification.id}>
                   <Link
                     className="notification-item"
@@ -243,12 +252,12 @@ export function NotificationsButton({
                     </span>
                     <span className="notification-item-body">
                       <span className="notification-item-title">
-                        <strong>{notification.actor.displayName}</strong>
-                        {notification.actor.verified ? (
+                        <strong>{actor.displayName}</strong>
+                        {actor.verified ? (
                           <VerifiedSeal
                             className="notification-verified-seal"
-                            variant={notification.actor.verificationType ?? "standard"}
-                            userId={notification.actor.userId}
+                            variant={actor.verificationType ?? "standard"}
+                            userId={actor.userId}
                           />
                         ) : null}
                         <span> {getNotificationAction(notification)}</span>
@@ -265,7 +274,8 @@ export function NotificationsButton({
                     </span>
                   </Link>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           ) : (
             <p className="notification-empty">
