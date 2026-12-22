@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { createContext, useContext, type ReactNode } from "react";
 
 type AdvertisingContextValue = {
@@ -36,7 +37,12 @@ export function BannerAd({ placement = "global", blocked = false }: { placement?
 
   return (
     <aside className={`banner-ad banner-ad-${placement}`} aria-label="Advertisement">
-      <p className="banner-ad-message">Ads help keep Nativ running. We keep them unobtrusive and never use pop-up ads.</p>
+      <p className="banner-ad-message">
+        Ads help keep Nativ running. We keep them unobtrusive and never use pop-up ads.{" "}
+        <Link className="banner-ad-adfree-link" href="/settings#ad-free">
+          Go ad-free!
+        </Link>
+      </p>
       <div className="banner-ad-slot">
         {blocked ? (
           <p className="banner-ad-blocked">Nativ relies on advertising to help keep the service running. An ad blocker is preventing this space from supporting Nativ.</p>

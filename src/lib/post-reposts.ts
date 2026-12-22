@@ -1,5 +1,6 @@
 import type { FeedPost } from "@/components/feed-post-card";
 import type { VerificationSealVariant } from "@/components/verified-seal";
+import type { PostPoll } from "./post-poll";
 
 export type RepostActor = {
   id: string;
@@ -115,10 +116,29 @@ export function hasDeletedPostInChain(
   return false;
 }
 
+/** Optional words and poll added to a repost. */
+export type RepostContent = {
+  text?: string;
+  poll?: PostPoll | null;
+};
+
+function getRepostContentFields(content?: RepostContent): Partial<FeedPost> {
+  const text = content?.text?.trim();
+  const poll = content?.poll ?? undefined;
+  if (poll) {
+    return { ...(text ? { text } : {}), poll, contentType: "poll" };
+  }
+  if (text) {
+    return { text, contentType: "text" };
+  }
+  return {};
+}
+
 export function createRepostPost(
   originalPost: FeedPost,
   actor: RepostActor,
-  now = Date.now()
+  now = Date.now(),
+  content?: RepostContent
 ): FeedPost {
   return {
     id: `repost-${originalPost.id}-${now}`,
@@ -133,6 +153,7 @@ export function createRepostPost(
       verified: actor.verified,
       verificationType: actor.verificationType
     },
+    ...getRepostContentFields(content),
     originalPost
   };
 }
@@ -141,11 +162,12 @@ export function addRepostPost(
   posts: FeedPost[],
   originalPost: FeedPost,
   actor: RepostActor,
-  now = Date.now()
+  now = Date.now(),
+  content?: RepostContent
 ): FeedPost[] {
   if (!canRepostPost(originalPost, actor.id) || hasRepostByViewer(posts, actor.id, originalPost.id)) {
     return posts;
   }
 
-  return [createRepostPost(originalPost, actor, now), ...posts];
+  return [createRepostPost(originalPost, actor, now, content), ...posts];
 }

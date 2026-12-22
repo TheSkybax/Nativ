@@ -79,6 +79,51 @@ describe("discovery trending ranking", () => {
     });
   });
 
+  it("shows sponsored posts only when the viewer allows sponsored content", () => {
+    const posts = [
+      {
+        id: "post-organic",
+        authorId: "user-2",
+        visibility: "everyone",
+        createdAt: "2026-08-18T08:00:00Z",
+        isAd: false,
+        text: "A regular post."
+      },
+      {
+        id: "post-sponsored",
+        authorId: "ad-mosaic",
+        visibility: "everyone",
+        createdAt: "2026-08-19T08:00:00Z",
+        isAd: true,
+        text: "A sponsored post."
+      }
+    ] as const;
+    const options = {
+      limit: 10,
+      engagement: {
+        "post-organic": { likes: 1, comments: 0 },
+        "post-sponsored": { likes: 9, comments: 0 }
+      }
+    };
+
+    const withoutSponsored = buildDiscoveryFeed(
+      posts,
+      { id: "viewer-1", verified: false },
+      options
+    );
+    expect(withoutSponsored.map((post) => post.id)).toEqual(["post-organic"]);
+
+    const withSponsored = buildDiscoveryFeed(
+      posts,
+      { id: "viewer-1", verified: false },
+      { ...options, includeSponsored: true }
+    );
+    expect(withSponsored.map((post) => post.id)).toEqual([
+      "post-sponsored",
+      "post-organic"
+    ]);
+  });
+
   it("filters own, blocked, private, followers-only, and verified-only posts", () => {
     const posts = [
       {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { RepostContent } from "@/lib/post-reposts";
 import { FeedEndMessage } from "./feed-end-message";
 import { FeedPostCard, type FeedPost } from "./feed-post-card";
 import type { VerificationSealVariant } from "./verified-seal";
@@ -23,7 +24,7 @@ export function DiscoveryFeed({
   posts: FeedPost[];
   viewerId?: string;
   viewerVerificationType?: VerificationSealVariant;
-  onRepost?: (post: FeedPost) => void;
+  onRepost?: (post: FeedPost, content?: RepostContent) => void;
   onTagClick?: (tag: string) => void;
   isSearching?: boolean;
   hasActiveFilters?: boolean;

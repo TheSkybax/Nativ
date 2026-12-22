@@ -7,7 +7,8 @@ import {
   canRepostPost,
   getPostAudience,
   referencesPost,
-  sanitizePostUpdate
+  sanitizePostUpdate,
+  type RepostContent
 } from "@/lib/post-reposts";
 import { createPostMutationState, postMutationReducer } from "@/lib/post-mutations";
 import { useAuth } from "./auth-provider";
@@ -22,7 +23,7 @@ type LocalPostsState = {
 type PostMutationContextValue = {
   localPosts: FeedPost[];
   addPost: (post: FeedPost) => void;
-  repostPost: (originalPost: FeedPost) => void;
+  repostPost: (originalPost: FeedPost, content?: RepostContent) => void;
   resolvePost: (post: FeedPost) => FeedPost;
   isDeleted: (id: string) => boolean;
   updatePost: (id: string, changes: Partial<FeedPost>) => void;
@@ -70,7 +71,7 @@ export function PostMutationsProvider({ children }: { children: ReactNode }) {
     });
   }, [user]);
 
-  const repostPost = useCallback((originalPost: FeedPost) => {
+  const repostPost = useCallback((originalPost: FeedPost, content?: RepostContent) => {
     if (!user || !canRepostPost(originalPost, user.id)) {
       return;
     }
@@ -85,7 +86,7 @@ export function PostMutationsProvider({ children }: { children: ReactNode }) {
 
     setLocalPostsState((current) => {
       const posts = current.ownerId === user.id ? current.posts : [];
-      const nextPosts = addRepostPost(posts, originalPost, actor);
+      const nextPosts = addRepostPost(posts, originalPost, actor, Date.now(), content);
       if (nextPosts === posts && current.ownerId === user.id) {
         return current;
       }

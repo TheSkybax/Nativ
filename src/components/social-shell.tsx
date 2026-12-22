@@ -40,6 +40,7 @@ import { getExploreTopics, getTrendingTags, type ExploreTopic } from "@/lib/tren
 import { getSeededCommunityFeedPosts } from "@/lib/community-posts";
 import { getFollowingFeedPosts } from "@/lib/following-feed";
 import { getPostCommunityId } from "@/lib/post-community";
+import { useAdFree } from "./ad-free-provider";
 import { useAuth } from "./auth-provider";
 import { useBlocks } from "./block-provider";
 import { AdvertisingProvider, SidebarAd, TopBannerAd } from "./banner-ad";
@@ -75,12 +76,13 @@ export function AppShell({
 }) {
   const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
   const { user: viewer, signOut } = useAuth();
+  const adFreeState = useAdFree();
   // The profile editor's shared name only applies while that person is signed
   // in; otherwise a signed-out header would keep the last account's name.
   const viewerName = viewer ? profileDisplayName ?? viewer.displayName : null;
 
   return (
-    <AdvertisingProvider adFree={adFree}>
+    <AdvertisingProvider adFree={adFree || adFreeState.isAdFree}>
       <div className="app-shell">
       <header className="topbar">
         <Link className="brand-wrap" href={viewer ? "/" : "/discovery"} aria-label="Nativ home">

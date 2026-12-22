@@ -30,6 +30,7 @@ import {
 import { readCreatedAccounts } from "@/lib/account-creation";
 import { demoPeople } from "@/lib/demo-people";
 import { getVerificationBadgeTitle } from "@/lib/verification";
+import { AdFreePanel } from "./ad-free-panel";
 import { IdentityVerificationPanel } from "./identity-verification-panel";
 
 const subscribeToNothing = () => () => {};
@@ -55,6 +56,7 @@ export function AccountSettingsSession() {
           eyebrow="Account settings"
           title="Sign in to open account settings"
           description="Name settings belong to your account. Sign in to choose how your name appears on Nativ."
+          nextPath="/settings#ad-free"
         />
       </div>
     );
@@ -377,6 +379,8 @@ function AccountSettings() {
       </section>
 
       <IdentityVerificationPanel />
+
+      <AdFreePanel />
 
       <section
         ref={blockedSectionRef}

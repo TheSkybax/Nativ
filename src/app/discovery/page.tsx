@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAdFree } from "@/components/ad-free-provider";
 import { useAuth } from "@/components/auth-provider";
 import { useBlocks } from "@/components/block-provider";
 import { useFollow } from "@/components/follow-provider";
@@ -9,7 +10,7 @@ import { usePostComments } from "@/components/post-comments-provider";
 import { usePostLikes } from "@/components/post-likes-provider";
 import { usePostMutations } from "@/components/post-mutations-provider";
 import { SocialShell } from "@/components/social-shell";
-import { demoUsers } from "@/lib/demo-data";
+import { demoSponsoredPost, demoUsers } from "@/lib/demo-data";
 import { mergeDiscoveryPosts } from "@/lib/discovery-pagination";
 import { buildDiscoveryFeed } from "@/lib/discovery-rules";
 import { hasDeletedPostInChain } from "@/lib/post-reposts";
@@ -65,6 +66,7 @@ async function fetchDiscoveryPage(
 
 export default function DiscoveryPage() {
   const { user } = useAuth();
+  const { showSponsoredDiscovery } = useAdFree();
   const { blockedPairs } = useBlocks();
   const { followedUserIds } = useFollow();
   const { getLikers } = usePostLikes();
@@ -154,7 +156,9 @@ export default function DiscoveryPage() {
           .filter((post) => !hasDeletedPostInChain(post, isDeleted))
       : [];
     const candidatePosts = new Map<string, FeedPost>();
-    for (const post of [...serverPosts, ...localCandidates]) {
+    const sponsoredCandidates: FeedPost[] =
+      showSponsoredDiscovery && serverPosts.length > 0 ? [demoSponsoredPost] : [];
+    for (const post of [...serverPosts, ...localCandidates, ...sponsoredCandidates]) {
       if (!candidatePosts.has(post.id)) {
         candidatePosts.set(post.id, post);
       }
@@ -187,7 +191,10 @@ export default function DiscoveryPage() {
           candidates
             .filter((post) => post.authorId === viewer.id)
             .map((post) => post.id)
-        )
+        ),
+        // Sponsored posts appear only for the free plan and for ad-free
+        // subscribers who explicitly opt in.
+        includeSponsored: showSponsoredDiscovery
       }
     );
 
@@ -206,6 +213,7 @@ export default function DiscoveryPage() {
     localPosts,
     resolvePost,
     serverPosts,
+    showSponsoredDiscovery,
     user,
     viewer.id,
     viewer.verified

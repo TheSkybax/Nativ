@@ -51,6 +51,8 @@ export type DiscoveryOptions = {
   engagement?: Readonly<Record<string, PostEngagement>>;
   /** Viewer-owned reposts allowed into the trending list. */
   allowedOwnPostIds?: ReadonlySet<string>;
+  /** When true, sponsored posts are eligible for the feed. */
+  includeSponsored?: boolean;
 };
 
 function validCount(value: number | undefined) {
@@ -75,7 +77,7 @@ export function buildDiscoveryFeed(
   return posts
     .filter((post) => {
       if (post.isAd) {
-        return false;
+        return Boolean(options.includeSponsored);
       }
 
       // Community posts belong to their space and the Following feed only.

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AdFreeProvider } from "@/components/ad-free-provider";
 import { AuthProvider } from "@/components/auth-provider";
 import { BlockProvider } from "@/components/block-provider";
 import { CommunityMembershipProvider } from "@/components/community-membership-provider";
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           }}
         />
         <AuthProvider>
+          <AdFreeProvider>
           <BlockProvider>
             <DailyPictureProvider>
             <FollowProvider>
@@ -63,6 +65,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <DailyPictureReminder />
           </DailyPictureProvider>
           </BlockProvider>
+          </AdFreeProvider>
         </AuthProvider>
         <RootBackground />
       </body>

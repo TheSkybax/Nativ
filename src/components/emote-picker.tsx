@@ -121,6 +121,9 @@ export function EmotePicker({
 
     function handleKeyDown(event: globalThis.KeyboardEvent) {
       if (event.key === "Escape") {
+        // Close only the picker, even when it sits inside another dialog.
+        event.preventDefault();
+        event.stopPropagation();
         setOpen(false);
         triggerRef.current?.focus();
       }

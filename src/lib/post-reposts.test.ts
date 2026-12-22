@@ -48,6 +48,46 @@ describe("post reposts", () => {
     expect(repost.originalPost).toBe(originalPost);
   });
 
+  it("adds quote text, emoji text, and a poll to a new repost", () => {
+    const poll = {
+      allowMultiple: false,
+      options: [
+        { id: "poll-option-1", label: "Yes" },
+        { id: "poll-option-2", label: "No" }
+      ]
+    };
+
+    const repost = createRepostPost(originalPost, actor, 1000, {
+      text: "  Love this 😍  ",
+      poll
+    });
+    expect(repost.text).toBe("Love this 😍");
+    expect(repost.poll).toEqual(poll);
+    expect(repost.contentType).toBe("poll");
+    expect(repost.originalPost).toBe(originalPost);
+
+    const added = addRepostPost([], originalPost, actor, 2000, { text: "Just text" });
+    expect(added[0].text).toBe("Just text");
+    expect(added[0].contentType).toBe("text");
+    expect(added[0].poll).toBeUndefined();
+
+    const pollOnly = createRepostPost(originalPost, actor, 3000, { poll });
+    expect(pollOnly.text).toBeUndefined();
+    expect(pollOnly.poll).toEqual(poll);
+    expect(pollOnly.contentType).toBe("poll");
+  });
+
+  it("creates a plain repost when quote content is empty", () => {
+    const repost = createRepostPost(originalPost, actor, 1000, {
+      text: "   ",
+      poll: null
+    });
+
+    expect(repost.text).toBeUndefined();
+    expect(repost.poll).toBeUndefined();
+    expect(repost.contentType).toBeUndefined();
+  });
+
   it("uses the original poster's audience for the repost", () => {
     for (const visibility of ["verified-only", "followers", "verified-followers", "private"]) {
       const repost = createRepostPost({ ...originalPost, visibility }, actor, 1000);

@@ -1,10 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type {
-  MouseEvent as ReactMouseEvent,
-  PointerEvent as ReactPointerEvent
-} from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { useFollow } from "@/components/follow-provider";
 import {
@@ -15,6 +12,7 @@ import {
 import { usePostLikes } from "@/components/post-likes-provider";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { SignInGateDialog } from "@/components/sign-in-gate-dialog";
+import { useTouchLongPress } from "@/components/use-touch-long-press";
 import { getDemoPersonProfileHref } from "@/lib/demo-people";
 import { profileNameColorStyles } from "@/lib/personalization";
 import {
@@ -27,12 +25,6 @@ const PREVIEW_LIMIT = 5;
 // Do not show the preview while the pointer crosses the feed. It opens only
 // after the pointer rests on the like control.
 const HOVER_INTENT_DELAY_MS = 1000;
-// A touch must press and hold this long to open the full list. A normal tap
-// still only likes or unlikes the post.
-const TOUCH_LONG_PRESS_MS = 500;
-// Let the browser finish the click that follows a touch release before the
-// dialog appears under the finger.
-const TOUCH_OPEN_DELAY_MS = 50;
 
 type LikeTargetKind = "post" | "comment";
 
@@ -79,11 +71,6 @@ function LikeControl({
   const [likeMotion, setLikeMotion] = useState<"pop" | "sad" | null>(null);
   const likeButtonRef = useRef<HTMLButtonElement | null>(null);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const openListTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const longPressReadyRef = useRef(false);
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
-  const suppressClickRef = useRef(false);
 
   const cancelHoverTimer = useCallback(() => {
     if (hoverTimerRef.current !== null) {
@@ -114,17 +101,14 @@ function LikeControl({
     [cancelHoverTimer, listOpen]
   );
 
+  const touchLongPress = useTouchLongPress({
+    resetKey: `${targetId}:${targetKind}:${user?.id ?? "guest"}`,
+    onLongPress: openList
+  });
+
   useEffect(() => {
     return () => {
       cancelHoverTimer();
-      if (longPressTimerRef.current !== null) {
-        clearTimeout(longPressTimerRef.current);
-        longPressTimerRef.current = null;
-      }
-      if (openListTimerRef.current !== null) {
-        clearTimeout(openListTimerRef.current);
-        openListTimerRef.current = null;
-      }
     };
   }, [cancelHoverTimer]);
 
@@ -134,17 +118,6 @@ function LikeControl({
     setSignInOpen(false);
     setLikeMotion(null);
     cancelHoverTimer();
-    if (longPressTimerRef.current !== null) {
-      clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-    if (openListTimerRef.current !== null) {
-      clearTimeout(openListTimerRef.current);
-      openListTimerRef.current = null;
-    }
-    longPressReadyRef.current = false;
-    touchStartRef.current = null;
-    suppressClickRef.current = false;
   }, [targetId, targetKind, user?.id, cancelHoverTimer]);
 
   const viewerId = user?.id ?? null;
@@ -173,68 +146,6 @@ function LikeControl({
     setListOpen(true);
   }
 
-  function clearTouchPress() {
-    if (longPressTimerRef.current !== null) {
-      clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-    longPressReadyRef.current = false;
-    touchStartRef.current = null;
-  }
-
-  function handleLikePointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
-    // A new press must never inherit an old long-press guard. If the release
-    // click never arrived, this clears the guard for the next tap.
-    suppressClickRef.current = false;
-    if (event.pointerType !== "touch") {
-      return;
-    }
-
-    clearTouchPress();
-    touchStartRef.current = { x: event.clientX, y: event.clientY };
-    longPressTimerRef.current = setTimeout(() => {
-      longPressTimerRef.current = null;
-      longPressReadyRef.current = true;
-    }, TOUCH_LONG_PRESS_MS);
-  }
-
-  function handleLikePointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
-    const start = touchStartRef.current;
-    if (!start) {
-      return;
-    }
-
-    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) {
-      clearTouchPress();
-    }
-  }
-
-  function handleLikePointerUp() {
-    if (!touchStartRef.current) {
-      return;
-    }
-
-    const openFullList = longPressReadyRef.current;
-    clearTouchPress();
-    if (!openFullList) {
-      return;
-    }
-
-    // The release still produces a click on the like button. Let that click
-    // land before the dialog covers the release point.
-    suppressClickRef.current = true;
-    openListTimerRef.current = setTimeout(() => {
-      openListTimerRef.current = null;
-      openList();
-    }, TOUCH_OPEN_DELAY_MS);
-  }
-
-  function handleLikeContextMenu(event: ReactMouseEvent<HTMLButtonElement>) {
-    if (touchStartRef.current) {
-      event.preventDefault();
-    }
-  }
-
   return (
     <div
       className={`like-control${hoverOpen ? " hover-open" : ""}`}
@@ -250,8 +161,7 @@ function LikeControl({
         title={isOwn ? ownMessage : disabled ? interactionMessage : undefined}
         aria-label={likeLabel}
         onClick={() => {
-          if (suppressClickRef.current) {
-            suppressClickRef.current = false;
+          if (touchLongPress.consumeSuppressedClick()) {
             return;
           }
           if (unavailable) {
@@ -265,12 +175,8 @@ function LikeControl({
           setLikeMotion(liked ? "sad" : "pop");
           onToggle();
         }}
-        onPointerDown={handleLikePointerDown}
-        onPointerMove={handleLikePointerMove}
-        onPointerUp={handleLikePointerUp}
-        onPointerCancel={clearTouchPress}
-        onPointerLeave={clearTouchPress}
-        onContextMenu={handleLikeContextMenu}
+        {...touchLongPress.pointerHandlers}
+        onContextMenu={touchLongPress.handleContextMenu}
         onAnimationEnd={(event) => {
           if (event.target === event.currentTarget) {
             setLikeMotion(null);

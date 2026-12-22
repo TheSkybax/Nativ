@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@/components/auth-provider";
 import { useCommunityStore } from "@/components/community-store-provider";
@@ -31,8 +31,6 @@ import {
   getPollDraftError,
   getPollPercent,
   getRankedPollOptions,
-  maxPollOptionLength,
-  minPollOptions,
   pollOptionPageSize,
   type PollAnswer,
   type PostPoll
@@ -44,7 +42,13 @@ import {
   type TagSuggestionSource
 } from "@/lib/post-tag-suggestions";
 import { submitOnEnter } from "@/lib/enter-submit";
-import { canRepostPost, getPostAudience, hasDeletedPostInChain, hasRepostByViewer } from "@/lib/post-reposts";
+import {
+  canRepostPost,
+  getPostAudience,
+  hasDeletedPostInChain,
+  hasRepostByViewer,
+  type RepostContent
+} from "@/lib/post-reposts";
 import type { PostComment } from "@/lib/post-comments";
 import { getProfileHref } from "@/lib/profile-href";
 import { isHiddenFromUnverifiedViewer, isPostFromBlockedUser } from "@/lib/social-rules";
@@ -56,7 +60,9 @@ import {
 import { EmotePicker } from "./emote-picker";
 import { LinkedText } from "./linked-text";
 import { PersonLink } from "./person-link";
+import { PollDraftEditor } from "./poll-draft-editor";
 import { ProfileAvatar } from "./profile-avatar";
+import { RepostComposerDialog } from "./repost-composer-dialog";
 import { useFollow } from "./follow-provider";
 import { useBlocks } from "./block-provider";
 import { PostImageViewer } from "./post-image-viewer";
@@ -64,6 +70,7 @@ import { CommentLikeControl, PostLikeControl } from "./post-likes";
 import { usePostComments } from "./post-comments-provider";
 import { usePostMutations } from "./post-mutations-provider";
 import { SignInGateDialog, type SignInAction } from "./sign-in-gate-dialog";
+import { useTouchLongPress } from "./use-touch-long-press";
 import { VerifiedSeal, type VerificationSealVariant } from "./verified-seal";
 
 export type SponsoredPostDetails = {
@@ -397,81 +404,6 @@ const visibilityLabels: Record<string, string> = {
   private: "Only me"
 };
 
-function PostPollDraftEditor({
-  options,
-  allowMultiple,
-  error,
-  onOptionsChange,
-  onAllowMultipleChange,
-  onRemove
-}: {
-  options: string[];
-  allowMultiple: boolean;
-  error: string;
-  onOptionsChange: (options: string[]) => void;
-  onAllowMultipleChange: (allowMultiple: boolean) => void;
-  onRemove: () => void;
-}) {
-  return (
-    <div className="composer-poll post-edit-poll">
-      <div className="composer-poll-head">
-        <span>Poll options</span>
-        <button className="composer-poll-remove" type="button" onClick={onRemove}>
-          Remove poll
-        </button>
-      </div>
-      <div className="composer-poll-options">
-        {options.map((option, index) => (
-          <div className="composer-poll-option" key={index}>
-            <input
-              value={option}
-              maxLength={maxPollOptionLength}
-              placeholder={`Option ${index + 1}`}
-              aria-label={`Poll option ${index + 1}`}
-              onChange={(event) => {
-                const value = event.target.value;
-                onOptionsChange(options.map((current, optionIndex) => (
-                  optionIndex === index ? value : current
-                )));
-              }}
-            />
-            {options.length > minPollOptions ? (
-              <button
-                className="composer-poll-option-remove"
-                type="button"
-                aria-label={`Remove poll option ${index + 1}`}
-                onClick={() => onOptionsChange(
-                  options.filter((_, optionIndex) => optionIndex !== index)
-                )}
-              >
-                ×
-              </button>
-            ) : null}
-          </div>
-        ))}
-      </div>
-      <div className="composer-poll-footer">
-        <button
-          className="composer-poll-add"
-          type="button"
-          onClick={() => onOptionsChange([...options, ""])}
-        >
-          + Add option
-        </button>
-        <label className="composer-poll-multiple">
-          <input
-            type="checkbox"
-            checked={allowMultiple}
-            onChange={(event) => onAllowMultipleChange(event.target.checked)}
-          />
-          Allow multiple choice
-        </label>
-      </div>
-      {error ? <p className="composer-poll-hint">{error}</p> : null}
-    </div>
-  );
-}
-
 function PostCopyLinkButton({ postId }: { postId: string }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -736,7 +668,7 @@ export function FeedPostCard({
 }: {
   post: FeedPost;
   footer?: ReactNode;
-  onRepost?: (post: FeedPost) => void;
+  onRepost?: (post: FeedPost, content?: RepostContent) => void;
   /** Filters the current feed by a hashtag; otherwise the tag opens Search. */
   onTagClick?: (tag: string) => void;
   canRepost?: boolean;
@@ -782,7 +714,9 @@ export function FeedPostCard({
     selected: []
   }));
   const [signInPrompt, setSignInPrompt] = useState<SignInAction | null>(null);
+  const [repostComposerOpen, setRepostComposerOpen] = useState(false);
   const signInTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const repostButtonRef = useRef<HTMLButtonElement | null>(null);
   const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [managingAuthor, setManagingAuthor] = useState<{
@@ -833,6 +767,15 @@ export function FeedPostCard({
     ? getCommunityPostVisibilityLabel(currentPost, postCommunity)
     : undefined;
   const reposted = hasRepostByViewer(localPosts, viewerId, currentPost.id);
+  const repostTouchLongPress = useTouchLongPress({
+    resetKey: `${currentPost.id}:${viewerId ?? "guest"}:${reposted ? "reposted" : "idle"}`,
+    onLongPress: () => {
+      const trigger = repostButtonRef.current;
+      if (trigger && !reposted) {
+        openRepostOptions(trigger);
+      }
+    }
+  });
   const canRepostCurrent =
     canRepost && !nested && !postCommunityId && canRepostPost(currentPost, viewerId);
   const suggestedTags = getPopularTagSuggestions(draftText, 5, relatedPosts);
@@ -1067,6 +1010,60 @@ export function FeedPostCard({
     signInTriggerRef.current?.focus();
   }
 
+  function openRepostOptions(trigger: HTMLButtonElement) {
+    if (!sessionUser) {
+      openSignInPrompt("repost", trigger);
+      return;
+    }
+    if (!onRepost) {
+      return;
+    }
+    // Keep the button as the modal's focus-return target.
+    trigger.focus();
+    setRepostComposerOpen(true);
+  }
+
+  function handleRepostContextMenu(event: ReactMouseEvent<HTMLButtonElement>) {
+    if (reposted) {
+      return;
+    }
+    // A touch long press opens the composer from its own timer. Do not let
+    // the browser menu cover it or open the composer twice.
+    if (repostTouchLongPress.handleContextMenu(event)) {
+      return;
+    }
+    event.preventDefault();
+    openRepostOptions(event.currentTarget);
+  }
+
+  function submitQuoteRepost(draft: RepostContent) {
+    const originalId = currentPost.id;
+    onRepost?.(currentPost, draft);
+    setRepostComposerOpen(false);
+    // The Repost button becomes disabled, so move focus to the new repost card.
+    window.setTimeout(() => {
+      const newRepost = [
+        ...document.querySelectorAll<HTMLElement>("article.repost-card")
+      ].find((card) => card.id.startsWith(`post-repost-${originalId}-`));
+      newRepost?.focus();
+    }, 0);
+  }
+
+  function renderRepostComposer() {
+    if (!repostComposerOpen || !sessionUser || !onRepost) {
+      return null;
+    }
+
+    return (
+      <RepostComposerDialog
+        post={currentPost}
+        audienceLabel={visibilityLabels[repostVisibility] ?? repostVisibility}
+        onClose={() => setRepostComposerOpen(false)}
+        onSubmit={submitQuoteRepost}
+      />
+    );
+  }
+
   function renderCommunityBadge() {
     if (!postCommunityId) {
       return null;
@@ -1115,16 +1112,27 @@ export function FeedPostCard({
           <button className={`post-action ${commenting ? "active" : ""}`} type="button" onClick={() => setCommenting((value) => !value)} aria-expanded={commenting}>💬 {comments.length}</button>
           {canRepostCurrent ? (
             <button
+              ref={repostButtonRef}
               className={`post-action ${reposted ? "active" : ""}`}
               type="button"
               disabled={reposted}
+              title={
+                reposted
+                  ? undefined
+                  : "Left click to repost. Right click or long press to add text, emojis, or a poll."
+              }
               onClick={(event) => {
+                if (repostTouchLongPress.consumeSuppressedClick()) {
+                  return;
+                }
                 if (!sessionUser) {
                   openSignInPrompt("repost", event.currentTarget);
                   return;
                 }
                 onRepost?.(currentPost);
               }}
+              {...repostTouchLongPress.pointerHandlers}
+              onContextMenu={handleRepostContextMenu}
             >
               {reposted ? "✓ Reposted" : "↻ Repost"}
             </button>
@@ -1143,6 +1151,7 @@ export function FeedPostCard({
             {memberActionNotice}
           </p>
         ) : null}
+        {renderRepostComposer()}
       </>
     );
   }
@@ -1201,7 +1210,7 @@ export function FeedPostCard({
 
   if (currentPost.repostedBy && currentPost.originalPost) {
     return (
-      <article className="post-card repost-card" id={`post-${currentPost.id}`}>
+      <article className="post-card repost-card" id={`post-${currentPost.id}`} tabIndex={-1}>
         <div className="post-topline">
           <p className="repost-label">
             <span className="repost-icon" aria-hidden="true">↻</span>{" "}
@@ -1260,7 +1269,7 @@ export function FeedPostCard({
               <small>Reposts keep the audience of the original post.</small>
             </div>
             {draftPollOpen ? (
-              <PostPollDraftEditor
+              <PollDraftEditor
                 options={draftPollOptions}
                 allowMultiple={draftPollMultiple}
                 error={hasDraftPollError ? draftPollError : ""}
@@ -1477,7 +1486,7 @@ export function FeedPostCard({
             </label>
           )}
           {draftPollOpen ? (
-            <PostPollDraftEditor
+            <PollDraftEditor
               options={draftPollOptions}
               allowMultiple={draftPollMultiple}
               error={hasDraftPollError ? draftPollError : ""}

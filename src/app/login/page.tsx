@@ -18,6 +18,13 @@ import {
 } from "@/lib/auth-session";
 import { getVerificationBadgeTitle } from "@/lib/verification";
 
+function getSafeNextPath(value: string | null) {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) {
+    return "/";
+  }
+  return value;
+}
+
 const loginPoints = [
   {
     title: "A calmer feed",
@@ -84,7 +91,8 @@ export default function LoginPage() {
     }
 
     setErrors({});
-    router.replace("/");
+    const nextPath = new URLSearchParams(window.location.search).get("next");
+    router.replace(getSafeNextPath(nextPath));
   }
 
   function clearFieldError(field: "username" | "displayName" | "email" | "password") {
@@ -120,7 +128,14 @@ export default function LoginPage() {
     setErrors({});
     setAttempted(false);
     const path = window.location.pathname;
-    window.history.replaceState(null, "", nextCreating ? `${path}?new=1` : path);
+    const params = new URLSearchParams(window.location.search);
+    if (nextCreating) {
+      params.set("new", "1");
+    } else {
+      params.delete("new");
+    }
+    const query = params.toString();
+    window.history.replaceState(null, "", query ? `${path}?${query}` : path);
   }
 
   function chooseDemoAccount(email: string) {

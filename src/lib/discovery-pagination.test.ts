@@ -103,4 +103,31 @@ describe("discovery feed pagination", () => {
       commentCount: 1
     });
   });
+
+  it("adds the sponsored post to Discovery when sponsored content is allowed", () => {
+    const publicOptions = {
+      ...getPublicDiscoveryOptions(),
+      pageSize: DISCOVERY_PAGE_SIZE,
+      includeSponsored: true
+    };
+    const pageCount = getDiscoveryPageCount(
+      discoveryPool,
+      publicDiscoveryViewer,
+      publicOptions
+    );
+    const loaded = [];
+    for (let page = 1; page <= pageCount; page += 1) {
+      loaded.push(
+        ...getDiscoveryPage(
+          discoveryPool,
+          publicDiscoveryViewer,
+          publicOptions,
+          String(page)
+        ).posts
+      );
+    }
+
+    expect(loaded.some((post) => post.id === "post-4" && post.isAd)).toBe(true);
+    expect(loaded.filter((post) => post.id === "post-4")).toHaveLength(1);
+  });
 });
