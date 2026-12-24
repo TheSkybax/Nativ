@@ -83,7 +83,7 @@ export const AD_SLOTS: readonly AdSlotDefinition[] = [
     exampleWidth: 640,
     exampleHeight: 100,
     placementNote:
-      "Shows at 320 × 50 px at the top of the site on screens 800 px wide or less, in the lower sidebar spots and above the Discovery feed on screens 1100 px wide or less.",
+      "Shows at 320 × 50 px at the top of the site on screens 800 px wide or less, and in the lower sidebar spot on Following on screens 1100 px wide or less. On Discovery, screens 1100 px wide or less show only the ad directly below the nav bar.",
     uploadNote:
       "Upload at 320 × 50 px or larger with the same ratio, such as 640 × 100 px."
   }

@@ -114,7 +114,7 @@ function getSlotForPlacement(
   if (placement === "top") {
     return topIsMobile ? "mobile" : "banner";
   }
-  if (placement === "following-right" || placement === "discovery-left") {
+  if (placement === "following-right") {
     return sideRailsStacked ? "mobile" : "sidebar";
   }
   return "sidebar";

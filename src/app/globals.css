@@ -6017,28 +6017,25 @@ a.post-community-badge:focus-visible {
 }
 
 /* Stacked mobile layouts: drop the upper side banner, keep only the top banner
-   and the bottom side banner, and turn the lower and Discovery ads into
-   horizontal mobile banners. */
+   and the bottom side banner, and turn the lower side banner into a horizontal
+   mobile banner. Discovery hides both rail ads in the block below. */
 @media (max-width: 1100px) {
   .page-ad-rail-left,
   .banner-ad-following-left {
     display: none;
   }
 
-  .banner-ad-following-right,
-  .banner-ad-discovery-left {
+  .banner-ad-following-right {
     width: min(100%, var(--ad-mobile-banner-card-width));
     max-width: var(--ad-mobile-banner-card-width);
     padding: 6px 3px;
   }
 
-  .banner-ad-following-right .banner-ad-message,
-  .banner-ad-discovery-left .banner-ad-message {
+  .banner-ad-following-right .banner-ad-message {
     padding: 0 5px;
   }
 
-  .banner-ad-following-right .banner-ad-slot,
-  .banner-ad-discovery-left .banner-ad-slot {
+  .banner-ad-following-right .banner-ad-slot {
     aspect-ratio: var(--ad-mobile-banner-ratio);
   }
 }
@@ -10899,8 +10896,9 @@ button.comment-signin-note:focus-visible {
     display: none;
   }
 
-  /* Discovery already has an ad above the feed. Remove the bottom ad so people
-     do not reach another ad far below the posts. */
+  /* On stacked and mobile layouts, Discovery keeps only the ad directly below
+     the nav bar. Hide both rail ads, including the one above the feed. */
+  .banner-ad-discovery-left,
   .banner-ad-discovery-right {
     display: none;
   }
