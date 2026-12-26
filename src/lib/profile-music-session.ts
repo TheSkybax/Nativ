@@ -44,7 +44,7 @@ export function getProfileMusicTrackSync(
   current: ProfileMusicTrack | null,
   next: ProfileMusicTrack | null
 ): ProfileMusicTrackSync {
-  if (!next || current?.src === next.src) {
+  if (!next || current?.trackId === next.trackId) {
     return "keep";
   }
 
@@ -60,7 +60,7 @@ export function shouldRetryProfileMusicTrack(
   next: ProfileMusicTrack | null,
   failed: boolean
 ) {
-  return Boolean(failed && current && next && current.src === next.src);
+  return Boolean(failed && current && next && current.trackId === next.trackId);
 }
 
 /**

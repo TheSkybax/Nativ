@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ProfileMusicSelection } from "./profile-music";
 import {
   defaultProfileMusicPlayback,
   getProfileMusicPreference,
@@ -9,20 +10,58 @@ import {
   type ProfileMusicPreferences
 } from "./profile-music-storage";
 
+const lofiTrack: ProfileMusicSelection = {
+  trackId: "ng9rl",
+  title: "lofi type beat",
+  artist: "[bsdu]",
+  url: "https://audius.co/bsdu/lofi-type-beat-14815",
+  license: "CC BY"
+};
+
 describe("profile music preferences", () => {
-  it("keeps valid profile moods and drops malformed entries", () => {
+  it("keeps valid Audius selections and no-music entries, and drops legacy moods or bad data", () => {
     const raw = JSON.stringify({
-      "user-1": "indie",
+      "user-1": lofiTrack,
       "user-2": "none",
-      "user-3": "metal",
-      "user-4": 3,
-      "": "lofi"
+      "user-3": "ambient",
+      "user-4": "indie",
+      "user-5": {
+        ...lofiTrack,
+        license: "All rights reserved",
+        extraField: "should not survive"
+      },
+      "user-6": { ...lofiTrack, trackId: "ng9rl", extraField: "dropped" },
+      "user-7": 3,
+      "": "none"
     });
 
     expect(parseProfileMusicPreferences(raw)).toEqual({
-      "user-1": "indie",
-      "user-2": "none"
+      "user-1": lofiTrack,
+      "user-2": "none",
+      "user-6": lofiTrack
     });
+  });
+
+  it("drops derived or malformed fields from a saved selection", () => {
+    const parsed = parseProfileMusicPreferences(
+      JSON.stringify({
+        "user-1": {
+          ...lofiTrack,
+          src: "https://api.audius.co/v1/tracks/ng9rl/stream",
+          licenseUrl: "https://creativecommons.org/licenses/by/4.0/"
+        },
+        "user-2": {
+          ...lofiTrack,
+          license: "CC0"
+        },
+        "user-3": {
+          ...lofiTrack,
+          url: "https://example.com/not-audius"
+        }
+      })
+    );
+
+    expect(parsed).toEqual({ "user-1": lofiTrack });
   });
 
   it("returns an empty map for missing or broken storage data", () => {
@@ -33,13 +72,17 @@ describe("profile music preferences", () => {
   });
 
   it("round-trips a map and looks up one profile's choice", () => {
-    const preferences: ProfileMusicPreferences = { "user-1": "acoustic" };
+    const preferences: ProfileMusicPreferences = {
+      "user-1": lofiTrack,
+      "user-2": "none"
+    };
     const parsed = parseProfileMusicPreferences(
       serializeProfileMusicPreferences(preferences)
     );
 
-    expect(getProfileMusicPreference(parsed, "user-1")).toBe("acoustic");
-    expect(getProfileMusicPreference(parsed, "user-2")).toBeNull();
+    expect(getProfileMusicPreference(parsed, "user-1")).toEqual(lofiTrack);
+    expect(getProfileMusicPreference(parsed, "user-2")).toBe("none");
+    expect(getProfileMusicPreference(parsed, "user-3")).toBeNull();
   });
 });
 

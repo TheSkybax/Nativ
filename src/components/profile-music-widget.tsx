@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent } from "react";
+import { ProfileMusicCredit } from "@/components/profile-music-credit";
 import {
   ProfileMusicToggleButton,
   ProfileMusicVolumeDial
@@ -195,7 +196,7 @@ function FloatingMusicPlayer({
       <span className="profile-music-copy" title="Drag to move">
         <span className="profile-music-line">
           <strong className="profile-music-title">{track.title}</strong>
-          <span className="profile-music-credit">{track.artist} · {track.license}</span>
+          <ProfileMusicCredit track={track} />
         </span>
       </span>
       <ProfileMusicVolumeDial />

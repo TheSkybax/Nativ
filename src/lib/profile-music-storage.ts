@@ -1,9 +1,11 @@
-import type { MusicMood } from "./personalization";
+import type { ProfileMusicSelection } from "./profile-music";
+import { parseProfileMusicSelection } from "./profile-music";
 
 export const PROFILE_MUSIC_STORAGE_KEY = "nativ-demo-profile-music";
 export const PROFILE_MUSIC_PLAYBACK_STORAGE_KEY = "nativ-demo-profile-music-playback";
 
-export type ProfileMusicPreferences = Record<string, MusicMood>;
+export type ProfileMusicPreference = ProfileMusicSelection | "none";
+export type ProfileMusicPreferences = Record<string, ProfileMusicPreference>;
 
 export type ProfileMusicPlayback = {
   playing: boolean;
@@ -15,10 +17,12 @@ export const defaultProfileMusicPlayback: Readonly<ProfileMusicPlayback> = {
   volume: 1
 };
 
-const musicMoods: readonly MusicMood[] = ["ambient", "lofi", "acoustic", "indie", "none"];
+export function parseProfileMusicPreference(value: unknown): ProfileMusicPreference | null {
+  if (value === "none") {
+    return "none";
+  }
 
-export function isMusicMood(value: unknown): value is MusicMood {
-  return typeof value === "string" && (musicMoods as readonly string[]).includes(value);
+  return parseProfileMusicSelection(value);
 }
 
 export function parseProfileMusicPreferences(raw: string | null): ProfileMusicPreferences {
@@ -33,9 +37,14 @@ export function parseProfileMusicPreferences(raw: string | null): ProfileMusicPr
     }
 
     const preferences: ProfileMusicPreferences = {};
-    for (const [profileId, mood] of Object.entries(parsed)) {
-      if (profileId && isMusicMood(mood)) {
-        preferences[profileId] = mood;
+    for (const [profileId, value] of Object.entries(parsed)) {
+      if (!profileId) {
+        continue;
+      }
+
+      const preference = parseProfileMusicPreference(value);
+      if (preference) {
+        preferences[profileId] = preference;
       }
     }
     return preferences;
@@ -51,11 +60,11 @@ export function serializeProfileMusicPreferences(preferences: ProfileMusicPrefer
 export function getProfileMusicPreference(
   preferences: ProfileMusicPreferences,
   profileId: string
-): MusicMood | null {
+): ProfileMusicPreference | null {
   return preferences[profileId] ?? null;
 }
 
-export function readProfileMusicPreference(profileId: string): MusicMood | null {
+export function readProfileMusicPreference(profileId: string): ProfileMusicPreference | null {
   if (typeof window === "undefined") {
     return null;
   }
@@ -66,8 +75,16 @@ export function readProfileMusicPreference(profileId: string): MusicMood | null 
   );
 }
 
-export function writeProfileMusicPreference(profileId: string, mood: MusicMood) {
+export function writeProfileMusicPreference(
+  profileId: string,
+  preference: ProfileMusicPreference
+) {
   if (typeof window === "undefined") {
+    return;
+  }
+
+  const parsed = parseProfileMusicPreference(preference);
+  if (!parsed) {
     return;
   }
 
@@ -76,7 +93,7 @@ export function writeProfileMusicPreference(profileId: string, mood: MusicMood) 
   );
   window.localStorage.setItem(
     PROFILE_MUSIC_STORAGE_KEY,
-    serializeProfileMusicPreferences({ ...current, [profileId]: mood })
+    serializeProfileMusicPreferences({ ...current, [profileId]: parsed })
   );
 }
 

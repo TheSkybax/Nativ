@@ -76,8 +76,7 @@ export const demoUsers = [
 export const demoProfileCustomization = {
   theme: "aurora",
   background: "forest",
-  nameColor: "nativ",
-  musicMood: "ambient"
+  nameColor: "nativ"
 } as const;
 
 export const demoBadgeAssignments: Record<string, BadgeSlug[]> = {

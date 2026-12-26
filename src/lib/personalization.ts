@@ -1,3 +1,5 @@
+import type { ProfileMusicSelection } from "./profile-music";
+
 export type ThemeName = "forest" | "aurora" | "midnight" | "sunset" | "lilac";
 export type BackgroundName =
   | "forest"
@@ -7,7 +9,6 @@ export type BackgroundName =
   | "founder"
   | `gradient-${BasicColorFamily}`
   | "gradient-event-preview";
-export type MusicMood = "ambient" | "indie" | "lofi" | "acoustic" | "none";
 export type NameColor = "nativ" | "gold" | "sage";
 export type ProfilePanelColor =
   | "default"
@@ -30,7 +31,7 @@ export type ProfileCustomization = {
   profileCardsColor: ProfileCardsColor;
   theme: ThemeName;
   background: BackgroundName;
-  musicMood: MusicMood;
+  music: ProfileMusicSelection | null;
   style: {
     label: string;
     gradient: string;
@@ -356,7 +357,7 @@ export function buildProfileCustomization(input: Partial<ProfileCustomization> =
   const nameColor = input.nameColor ?? "nativ";
   const profilePanelColor = input.profilePanelColor ?? "default";
   const profileCardsColor = input.profileCardsColor ?? "default";
-  const musicMood = input.musicMood ?? "ambient";
+  const music = input.music ?? null;
 
   return {
     nameColor,
@@ -364,7 +365,7 @@ export function buildProfileCustomization(input: Partial<ProfileCustomization> =
     profileCardsColor,
     theme,
     background,
-    musicMood,
+    music,
     style: getThemeStyle(theme)
   };
 }

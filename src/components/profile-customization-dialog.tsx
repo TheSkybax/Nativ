@@ -5,6 +5,10 @@ import { createPortal } from "react-dom";
 import { BadgeIcon } from "@/components/badge-icon";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { ProfileMusicChoices } from "@/components/profile-music-choices";
+import {
+  useProfileMusicControls,
+  useProfileMusicState
+} from "@/components/profile-music-provider";
 import { VerifiedSeal } from "@/components/verified-seal";
 import {
   getBadge,
@@ -15,7 +19,6 @@ import {
   profileHeaderBackgroundOptions,
   profileNameColorOptions,
   profilePanelColorOptions,
-  type MusicMood,
   type ProfileColorOption,
   type ProfileCosmeticEligibility,
   type ProfileCosmeticStatus,
@@ -23,6 +26,7 @@ import {
   type ProfileCustomization
 } from "@/lib/personalization";
 import type { ProfileAccount } from "@/lib/demo-profiles";
+import type { ProfileMusicSelection } from "@/lib/profile-music";
 
 function ColorChoiceGroup<T extends string>({
   label,
@@ -162,13 +166,15 @@ export function ProfileCustomizationDialog({
     value: ProfileCustomization[K],
     status: ProfileCosmeticStatus
   ) => void;
-  onSelectMusic: (mood: MusicMood) => void;
+  onSelectMusic: (music: ProfileMusicSelection | null) => void;
   onClose: () => void;
 }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const onCloseRef = useRef(onClose);
   const titleId = useId();
+  const { playbackState } = useProfileMusicState();
+  const { togglePlayback } = useProfileMusicControls();
   const showDeveloperCatalog = developerPreviewEnabled && developerCatalogVisible;
   const lockedBadges = showDeveloperCatalog
     ? getLockedProfileBadges(eligibility.earnedBadgeSlugs)
@@ -208,7 +214,7 @@ export function ProfileCustomizationDialog({
 
       const focusable = [
         ...panelRef.current.querySelectorAll<HTMLElement>(
-          "a[href], button:not([disabled]), [tabindex='0']"
+          "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex='0']"
         )
       ];
       const first = focusable[0];
@@ -353,8 +359,14 @@ export function ProfileCustomizationDialog({
             />
             <ProfileMusicChoices
               key={musicPromptActive ? "music-prompted" : "music-collapsed"}
-              selected={customization.musicMood}
+              selected={customization.music}
               initialExpanded={musicPromptActive}
+              onPreviewStart={() => {
+                // Pause the profile song so the preview is the only sound.
+                if (playbackState === "playing") {
+                  togglePlayback();
+                }
+              }}
               onSelect={onSelectMusic}
             />
           </div>

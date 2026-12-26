@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { profileMusicTracks } from "./profile-music";
+import { toProfileMusicTrack } from "./profile-music";
 import {
   getProfileMusicTrackSync,
   isProfileMusicPage,
@@ -7,6 +7,21 @@ import {
   shouldRetryProfileMusicTrack,
   shouldShowFloatingMusicPlayer
 } from "./profile-music-session";
+
+const ambient = toProfileMusicTrack({
+  trackId: "ng9rl",
+  title: "lofi type beat",
+  artist: "[bsdu]",
+  url: "https://audius.co/bsdu/lofi-type-beat-14815",
+  license: "CC BY"
+})!;
+const lofi = toProfileMusicTrack({
+  trackId: "LKKdO",
+  title: "leaf beach - rain",
+  artist: "Lofi",
+  url: "https://audius.co/lofi/leaf-beach-rain-2348",
+  license: "CC BY"
+})!;
 
 describe("profile music page detection", () => {
   it("matches the profile page with or without a base path and trailing slash", () => {
@@ -28,8 +43,6 @@ describe("profile music page detection", () => {
 });
 
 describe("profile music track sync", () => {
-  const [ambient, lofi] = profileMusicTracks;
-
   it("keeps the current track when the next profile has the same song", () => {
     expect(getProfileMusicTrackSync(ambient, ambient)).toBe("keep");
     expect(getProfileMusicTrackSync(ambient, { ...ambient })).toBe("keep");

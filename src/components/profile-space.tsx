@@ -32,13 +32,16 @@ import {
   type ProfilePanelColor,
   profileNameColorStyles,
   type BadgeSlug,
-  type MusicMood,
   type ProfileCustomization
 } from "@/lib/personalization";
-import { getProfileMusicTrack } from "@/lib/profile-music";
+import {
+  toProfileMusicTrack,
+  type ProfileMusicSelection
+} from "@/lib/profile-music";
 import {
   readProfileMusicPreference,
-  writeProfileMusicPreference
+  writeProfileMusicPreference,
+  type ProfileMusicPreference
 } from "@/lib/profile-music-storage";
 import { getAccountNameMode } from "@/lib/account-settings";
 import { prepareProfileAvatarImage } from "@/lib/profile-avatar";
@@ -216,7 +219,7 @@ export function ProfileSpace({
   );
   const [profileMusicPreference, setProfileMusicPreference] = useState<{
     profileId: string;
-    mood: MusicMood | null;
+    choice: ProfileMusicPreference | null;
   } | null>(null);
   const [musicPromptActive, setMusicPromptActive] = useState(false);
   const [developerPreviewCustomization, setDeveloperPreviewCustomization] = useState<Partial<ProfileCustomization>>({});
@@ -336,25 +339,31 @@ export function ProfileSpace({
   };
   const profileMusicPreferenceReady =
     profileMusicPreference?.profileId === viewedProfile.account.id;
-  const storedMusicMood = profileMusicPreferenceReady
-    ? profileMusicPreference.mood
+  const storedMusicChoice = profileMusicPreferenceReady
+    ? profileMusicPreference.choice
     : null;
+  const fallbackMusic = isOwner
+    ? profileCustomization.music
+    : viewedProfile.customization.music;
+  const effectiveMusic =
+    storedMusicChoice === "none" ? null : storedMusicChoice ?? fallbackMusic;
   const displayCustomization = isOwner
     ? {
         ...profileCustomization,
         nameColor: sharedNameColor,
-        musicMood: storedMusicMood ?? profileCustomization.musicMood,
-        ...developerPreviewCustomization
+        ...developerPreviewCustomization,
+        music: effectiveMusic
       }
     : {
         ...viewedProfile.customization,
-        musicMood: storedMusicMood ?? viewedProfile.customization.musicMood
+        music: effectiveMusic
       };
   const bannerBackground = backgroundStyles[displayCustomization.background];
   const nameColor = profileNameColorStyles[displayCustomization.nameColor];
-  const profileMusicTrack = profileMusicPreferenceReady
-    ? getProfileMusicTrack(displayCustomization.musicMood)
-    : null;
+  const profileMusicTrack = useMemo(
+    () => (profileMusicPreferenceReady ? toProfileMusicTrack(effectiveMusic) : null),
+    [effectiveMusic, profileMusicPreferenceReady]
+  );
   const { stopProfileMusic } = useProfileMusicControls();
   useProfileMusicTrack(
     blockedFromProfile
@@ -509,7 +518,7 @@ export function ProfileSpace({
     const profileId = viewedProfile.account.id;
     setProfileMusicPreference({
       profileId,
-      mood: readProfileMusicPreference(profileId)
+      choice: readProfileMusicPreference(profileId)
     });
   }, [viewedProfile.account.id]);
 
@@ -647,14 +656,15 @@ export function ProfileSpace({
     setDeveloperPreviewCustomization((current) => ({ ...current, [key]: value }));
   }
 
-  function chooseProfileMusic(musicMood: MusicMood) {
-    chooseCosmetic("musicMood", musicMood, "available");
+  function chooseProfileMusic(music: ProfileMusicSelection | null) {
+    const preference: ProfileMusicPreference = music ?? "none";
+    chooseCosmetic("music", music, "available");
     setProfileMusicPreference({
       profileId: viewedProfile.account.id,
-      mood: musicMood
+      choice: preference
     });
-    writeProfileMusicPreference(viewedProfile.account.id, musicMood);
-    if (musicMood === "none") {
+    writeProfileMusicPreference(viewedProfile.account.id, preference);
+    if (!music) {
       // Removing the profile's own song is an explicit stop, not a visit to a
       // profile that happens to have no song.
       stopProfileMusic();
@@ -1154,7 +1164,7 @@ export function ProfileSpace({
                 <span className="profile-music-copy">
                   <span className="profile-music-label">Profile music</span>
                   <strong className="profile-music-title">No track yet</strong>
-                  <span className="profile-music-credit">Choose a royalty-free track for visitors.</span>
+                  <span className="profile-music-credit">Search Audius for a commercial-safe track.</span>
                 </span>
                 <button
                   className="profile-music-add"

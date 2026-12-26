@@ -2874,9 +2874,36 @@ a.post-community-badge:focus-visible {
     padding: 5px 6px;
   }
 
-  /* Drop the art and credit so the title keeps room beside the dial and play button. */
-  .profile-overview .profile-music-art,
+  /* Drop only the art; keep the linked artist and license credit visible. */
+  .profile-overview .profile-music-art {
+    display: none;
+  }
+
+  .profile-overview .profile-music-line {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .profile-overview .profile-music-line .profile-music-title {
+    max-width: 100%;
+  }
+
+  .profile-overview .profile-music-line .profile-music-credit {
+    flex: 0 0 auto;
+  }
+
   .profile-overview .profile-music-credit {
+    display: block;
+    max-width: 100%;
+    overflow: visible;
+    font-size: 0.6rem;
+    line-height: 1.15;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .profile-overview .profile-music-empty .profile-music-credit {
     display: none;
   }
 
@@ -3686,6 +3713,25 @@ a.post-community-badge:focus-visible {
   white-space: nowrap;
 }
 
+.profile-music-credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgba(148, 163, 184, 0.55);
+  text-underline-offset: 2px;
+}
+
+.profile-music-credit a:hover,
+.profile-music-credit a:focus-visible {
+  color: var(--text-primary);
+  text-decoration-color: currentColor;
+}
+
+.profile-music-credit a:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 1px;
+}
+
 .profile-music-volume {
   position: relative;
   grid-area: volume;
@@ -3828,7 +3874,8 @@ a.post-community-badge:focus-visible {
 }
 
 [data-theme="light"] .profile-music-volume:focus-visible,
-[data-theme="light"] .profile-music-toggle:not(:disabled):focus-visible {
+[data-theme="light"] .profile-music-toggle:not(:disabled):focus-visible,
+[data-theme="light"] .profile-music-credit a:focus-visible {
   outline-color: var(--brand-teal-deep);
 }
 
@@ -6533,7 +6580,6 @@ a.post-community-badge:focus-visible {
 
 .customization-music-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 8px;
   margin-top: 8px;
 }
@@ -6544,14 +6590,144 @@ a.post-community-badge:focus-visible {
 
 .customization-music-option {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 9px;
   padding: 9px 10px;
   border-radius: 10px;
+  text-align: left;
+}
+
+.customization-music-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px 6px 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.customization-music-preview {
+  position: relative;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.customization-music-preview-badge {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--brand-teal-bright);
+  color: var(--brand-midnight);
+  box-shadow: 0 0 0 2px var(--surface-primary);
+  transition: transform 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+
+.customization-music-preview-badge svg {
+  width: 10px;
+  height: 10px;
+  fill: currentColor;
+}
+
+.customization-music-preview-spinner {
+  width: 10px;
+  height: 10px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: customization-music-preview-spin 700ms linear infinite;
+}
+
+@keyframes customization-music-preview-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.customization-music-preview.is-error .customization-music-preview-badge {
+  background: #f4bd67;
+  color: var(--brand-midnight);
+}
+
+.customization-music-preview:hover .customization-music-art,
+.customization-music-preview:focus-visible .customization-music-art {
+  background: rgba(57, 197, 178, 0.32);
+}
+
+.customization-music-preview:hover .customization-music-preview-badge,
+.customization-music-preview:focus-visible .customization-music-preview-badge {
+  transform: scale(1.12);
+}
+
+.customization-music-preview.is-playing .customization-music-art {
+  background: var(--brand-teal-bright);
+  color: var(--brand-midnight);
+}
+
+.customization-music-preview.is-playing .customization-music-preview-badge {
+  background: var(--brand-midnight);
+  color: var(--brand-teal-bright);
+}
+
+.customization-music-preview:focus-visible,
+.customization-music-select:focus-visible {
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 2px;
+}
+
+.customization-music-select {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .customization-music-row,
+  .customization-music-preview-badge {
+    transition: none;
+  }
+
+  .customization-music-preview:hover .customization-music-preview-badge,
+  .customization-music-preview:focus-visible .customization-music-preview-badge {
+    transform: none;
+  }
+
+  .customization-music-preview-spinner {
+    animation: none;
+  }
 }
 
 .customization-music-option-copy {
   display: grid;
+  flex: 1 1 auto;
   min-width: 0;
   gap: 1px;
 }
@@ -6576,11 +6752,129 @@ a.post-community-badge:focus-visible {
   font-weight: 800;
 }
 
+.customization-music-current {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 6px 10px 6px 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--brand-soft);
+}
+
+.customization-music-search {
+  display: grid;
+  gap: 4px;
+}
+
+.customization-music-search label {
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.customization-music-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.84rem;
+}
+
+.customization-music-search input::placeholder {
+  color: var(--muted);
+}
+
+.customization-music-search input:focus-visible {
+  border-color: transparent;
+  outline: 2px solid var(--brand-teal-bright);
+  outline-offset: 1px;
+}
+
+.customization-music-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+.customization-music-feedback p {
+  margin: 0;
+}
+
+.customization-music-feedback .text-button {
+  flex: 0 0 auto;
+  font-weight: 800;
+}
+
+.customization-music-results {
+  min-width: 0;
+}
+
+.customization-music-results ul {
+  display: grid;
+  max-height: 250px;
+  gap: 6px;
+  margin: 0;
+  padding: 3px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.customization-music-results li {
+  min-width: 0;
+}
+
+.customization-music-results .customization-music-row:hover,
+.customization-music-results .customization-music-row:focus-within {
+  border-color: var(--brand-teal-bright);
+  background-color: rgba(57, 197, 178, 0.24);
+}
+
+.customization-music-results .customization-music-row.is-selected,
+.customization-music-results .customization-music-row.is-selected:hover,
+.customization-music-results .customization-music-row.is-selected:focus-within {
+  border-color: var(--accent);
+  background: var(--brand-soft);
+  box-shadow: 0 0 0 2px var(--brand-soft);
+}
+
 .customization-music-note {
   margin: 8px 0 0;
   color: var(--muted);
   font-size: 0.72rem;
   line-height: 1.4;
+}
+
+.customization-music-options .customization-music-note {
+  margin: 0;
+}
+
+.customization-music-status.is-empty {
+  padding: 9px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+}
+
+[data-theme="light"] .customization-music-search input:focus-visible,
+[data-theme="light"] .customization-music-preview:focus-visible,
+[data-theme="light"] .customization-music-select:focus-visible {
+  outline-color: var(--brand-teal-deep);
 }
 
 

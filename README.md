@@ -22,6 +22,7 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 - Profile editing for display name, bio, and a profile picture, with save and cancel behavior. The picture is cropped to a square, previews in edit mode, and can be changed or removed before saving. Saved pictures stay in this browser for each account and show on that account's profile, header, posts, comments, composers, community and people lists, mail, and Daily Picture cards.
 - Earned badges can be selected for display and reordered by dragging; accessible move controls are also available.
 - Profile customization previews name colors, header gradients, and profile panel colors.
+- Profile music searches the Audius catalog for tracks with commercial-use licenses (CC BY, CC BY-SA, or CC BY-ND). Results drop All Rights Reserved, NonCommercial, gated, and non-streamable tracks before a small in-memory cache. Choosing a track saves only its track ID, title, artist, canonical Audius URL, and license label in this browser. The profile and floating players stream from Audius and show linked artist and license credit.
 - The signed-in profile name color is shared across supported profile, post, and comment surfaces.
 - Verified badges support Verified (blue), Verified Creator (green), and Founder (gold) variants.
 - Unverified accounts can start paid identity verification in Account settings (`/settings`). The screen states the one-time $3 fee up front: "We charge a one-time $3 fee strictly to cover third-party identity verification costs and prevent spam. We never profit from or store your ID." A checkout step explains the One-Strike rule in a required checkbox before payment: verification permanently locks the profile to the legal name, and if the account is banned for violating the Terms, the fee is non-refundable and the identity cannot be used to verify a new account. The KYC partner window opens only after payment succeeds, or when resuming a paid check. In production, the partner collects the government ID and selfie and returns only `verified_name` and a non-reversible deduplication fingerprint. On success, the account gets the blue Verified badge, its display name locks to the vendor's verified name, and Nativ saves only that name, the fingerprint, and the $3 payment receipt. Raw ID numbers, photos, and selfies are never collected or stored. A deduplication fingerprint can verify only one Nativ account.
@@ -91,6 +92,7 @@ The UI login is separate from those handlers and works on the static export. `/l
 
 ## Prototype boundaries
 
+- Profile music choices are stored in `localStorage` (`nativ-demo-profile-music`), and the shared play state and volume are stored in `nativ-demo-profile-music-playback`. Because the site is a static export on GitHub Pages, catalog searches and audio streams go from the browser directly to Audius read-only endpoints; there is no backend proxy. Read-only requests work without a key, and the optional `NEXT_PUBLIC_AUDIUS_API_KEY` is public in the browser and only raises rate limits. Do not put an Audius bearer token or API secret in client code.
 - Admin and moderation tools are a browser-local prototype: Founder badge grants (`nativ-demo-founder-grants`), the ad rotation (`nativ-demo-ad-rotation`), Site Moderator roles (`nativ-demo-site-moderators`), warnings (`nativ-demo-site-warnings`), bans (`nativ-demo-site-bans`), and ban appeals (`nativ-demo-site-ban-appeals`) are stored in `localStorage`. Access checks and mutation guards run in the browser, so this is not production security and does not protect against a user editing browser storage. In production these tools need server-side authentication, authorization, and storage.
 
 - Demo accounts, feed content, community membership, yesterday's Daily Picture photos, today's demo Daily Picture responses, and badge assignments are used throughout the app. Profile post history includes the seeded Discovery posts for each account, so the Posts count covers all of that account's content. Verified Creator large-following eligibility uses seeded demo follower audiences, separate from the live profile follower counts. The profile's Show more posts button loads another page automatically when it reaches the viewport while the page is open and online.
@@ -140,6 +142,8 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
+
+Profile music uses Audius read-only endpoints and works without a key. To use a free Audius API key for higher rate limits, set `NEXT_PUBLIC_AUDIUS_API_KEY` before building or starting the app. Do not set an Audius bearer token or API secret in a public environment variable.
 
 ## Validation
 

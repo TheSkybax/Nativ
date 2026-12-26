@@ -2,6 +2,7 @@
 
 import type { ChangeEvent, CSSProperties } from "react";
 import type { ProfileMusicTrack } from "@/lib/profile-music";
+import { ProfileMusicCredit } from "@/components/profile-music-credit";
 import {
   ProfileMusicToggleButton,
   ProfileMusicVolumeDial
@@ -34,7 +35,7 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
     togglePlayback,
     seekTo
   } = useProfileMusic();
-  const isCurrentTrack = activeTrack?.src === track.src;
+  const isCurrentTrack = activeTrack?.trackId === track.trackId;
   const playbackState = isCurrentTrack ? activePlaybackState : "loading";
   const currentTime = isCurrentTrack ? activeCurrentTime : 0;
   const duration = isCurrentTrack ? activeDuration : 0;
@@ -61,7 +62,7 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
       <span className="profile-music-copy">
         <span className="profile-music-line">
           <strong className="profile-music-title">{track.title}</strong>
-          <span className="profile-music-credit">{track.artist} · {track.license}</span>
+          <ProfileMusicCredit track={track} />
         </span>
       </span>
       <ProfileMusicVolumeDial />

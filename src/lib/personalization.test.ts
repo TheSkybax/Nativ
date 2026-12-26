@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ProfileMusicSelection } from "./profile-music";
 import {
   badgeCatalog,
   badgeEligibility,
@@ -32,6 +33,14 @@ const noCosmeticEligibility = {
   earnedBadgeSlugs: [],
   accountAgeDays: 0
 } as const;
+
+const testMusic: ProfileMusicSelection = {
+  trackId: "ng9rl",
+  title: "lofi type beat",
+  artist: "[bsdu]",
+  url: "https://audius.co/bsdu/lofi-type-beat-14815",
+  license: "CC BY"
+};
 
 describe("phase 2 personalization", () => {
   it("defines stable unique badge IDs across all requested categories", () => {
@@ -118,7 +127,7 @@ describe("phase 2 personalization", () => {
       profileCardsColor: "plum",
       theme: "aurora",
       background: "forest",
-      musicMood: "ambient"
+      music: testMusic
     });
 
     expect(profile.nameColor).toBe("gold");
@@ -126,6 +135,8 @@ describe("phase 2 personalization", () => {
     expect(profile.profileCardsColor).toBe("plum");
     expect(profile.theme).toBe("aurora");
     expect(profile.background).toBe("forest");
+    expect(profile.music).toEqual(testMusic);
+    expect(buildProfileCustomization().music).toBeNull();
   });
 
   it("uses the original white Nativ name color as the default option", () => {

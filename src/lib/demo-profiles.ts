@@ -15,6 +15,7 @@ import {
   extraDiscoveryPosts,
   type ExtraDiscoveryPost
 } from "./discovery-seed-posts";
+import type { ProfileMusicSelection } from "./profile-music";
 import {
   buildProfileCustomization,
   getAccountAgeDays,
@@ -52,6 +53,44 @@ type ProfileDetails = {
   customization: Partial<ProfileCustomization>;
 };
 
+const demoProfileMusic = {
+  lofi: {
+    trackId: "ng9rl",
+    title: "lofi type beat",
+    artist: "[bsdu]",
+    url: "https://audius.co/bsdu/lofi-type-beat-14815",
+    license: "CC BY"
+  },
+  rain: {
+    trackId: "LKKdO",
+    title: "leaf beach - rain",
+    artist: "Lofi",
+    url: "https://audius.co/lofi/leaf-beach-rain-2348",
+    license: "CC BY"
+  },
+  ambient: {
+    trackId: "ebloO",
+    title: "Mystic Rising (Edan Frei Remix)",
+    artist: "Equanimous",
+    url: "https://audius.co/Equanimous/mystic-rising-edan-frei-remix-18903",
+    license: "CC BY"
+  },
+  chill: {
+    trackId: "emlpr",
+    title: "Chill Out (live set)",
+    artist: "PARTYPREET",
+    url: "https://audius.co/partypreet/chill-out-live-set",
+    license: "CC BY"
+  },
+  lofiNoDerivs: {
+    trackId: "mRpav",
+    title: "Lo-Fi-1",
+    artist: "Audiocydal Music",
+    url: "https://audius.co/audiocydal/lo-fi-1",
+    license: "CC BY-ND"
+  }
+} satisfies Record<string, ProfileMusicSelection>;
+
 /**
  * Profile-only fixture data, kept separate from the feed fixtures. Profile
  * post history and connection counts are live: posts come from the fixture
@@ -60,14 +99,17 @@ type ProfileDetails = {
  */
 const profileDetails: Record<string, ProfileDetails> = {
   "user-1": {
-    customization: demoProfileCustomization
+    customization: {
+      ...demoProfileCustomization,
+      music: demoProfileMusic.lofi
+    }
   },
   "user-2": {
     customization: {
       theme: "sunset",
       background: "sunset",
       nameColor: "gold",
-      musicMood: "acoustic"
+      music: demoProfileMusic.rain
     }
   },
   "user-3": {
@@ -75,7 +117,7 @@ const profileDetails: Record<string, ProfileDetails> = {
       theme: "forest",
       background: "aurora",
       nameColor: "sage",
-      musicMood: "lofi"
+      music: demoProfileMusic.ambient
     }
   },
   "user-4": {
@@ -83,7 +125,7 @@ const profileDetails: Record<string, ProfileDetails> = {
       theme: "forest",
       background: "gradient-green",
       nameColor: "sage",
-      musicMood: "acoustic"
+      music: demoProfileMusic.lofiNoDerivs
     }
   },
   "user-5": {
@@ -91,7 +133,7 @@ const profileDetails: Record<string, ProfileDetails> = {
       theme: "lilac",
       background: "gradient-blue",
       nameColor: "gold",
-      musicMood: "indie"
+      music: demoProfileMusic.chill
     }
   },
   "user-6": {
@@ -99,7 +141,7 @@ const profileDetails: Record<string, ProfileDetails> = {
       theme: "midnight",
       background: "gradient-purple",
       nameColor: "nativ",
-      musicMood: "none"
+      music: null
     }
   }
 };
@@ -212,7 +254,7 @@ export function createKnownPersonProfile(person: DemoPerson): ProfileRecord {
       createdAt,
       joinedLabel: joinedLabel(createdAt)
     },
-    customization: buildProfileCustomization({ musicMood: "none" }),
+    customization: buildProfileCustomization(),
     badges: [],
     visibleBadgeSlugs: [],
     posts: [],
@@ -231,7 +273,7 @@ export function createDerivedProfile(user: AuthSession): ProfileRecord {
       createdAt: new Date().toISOString(),
       joinedLabel: "Joined this month"
     },
-    customization: buildProfileCustomization({ musicMood: "none" }),
+    customization: buildProfileCustomization(),
     badges: [],
     visibleBadgeSlugs: [],
     posts: [],

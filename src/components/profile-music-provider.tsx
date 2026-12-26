@@ -435,7 +435,13 @@ export function ProfileMusicProvider({ children }: { children: ReactNode }) {
   return (
     <ProfileMusicControlsContext.Provider value={controls}>
       <ProfileMusicStateContext.Provider value={state}>
-        <audio ref={audioRef} src={track?.src} preload="metadata" loop />
+        <audio
+          ref={audioRef}
+          src={track?.src}
+          crossOrigin="anonymous"
+          preload="metadata"
+          loop
+        />
         {children}
       </ProfileMusicStateContext.Provider>
     </ProfileMusicControlsContext.Provider>
