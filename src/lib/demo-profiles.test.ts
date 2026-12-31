@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demoPostCounts, demoSponsoredPost, demoUsers } from "./demo-data";
+import { demoBadgeAsOf, demoPostCounts, demoSponsoredPost, demoUsers } from "./demo-data";
 import { buildSession } from "./auth-session";
 import { communityPeople } from "./demo-people";
 import {
@@ -8,6 +8,15 @@ import {
   demoProfiles,
   resolveProfileQuery
 } from "./demo-profiles";
+import {
+  getCompletedAccountYears,
+  getProfileCosmeticStatus,
+  profileCardsColorOptions,
+  profileHeaderBackgroundOptions,
+  profileNameColorOptions,
+  profilePanelColorOptions
+} from "./personalization";
+import { getSeededHeaderTheme, getSeededProfileCustomization } from "./profile-customization-seed";
 
 describe("demo profiles", () => {
   it("gives every seeded demo account a profile, including the new mock accounts", () => {
@@ -87,6 +96,43 @@ describe("demo profiles", () => {
 
     const maya = resolveProfileQuery(demoProfiles, "user-3");
     expect(maya?.posts.some((post) => post.id === "post-3")).toBe(false);
+  });
+
+  it("keeps every seeded profile color unlockable by its own badges and account age", () => {
+    const now = new Date(demoBadgeAsOf);
+    for (const profile of demoProfiles) {
+      const eligibility = {
+        earnedBadgeSlugs: profile.badges.map((badge) => badge.slug),
+        accountAgeDays: profile.accountAgeDays,
+        accountAgeYears: getCompletedAccountYears(profile.account.createdAt, now)
+      };
+      const checks = [
+        ["name color", profileNameColorOptions.find((option) => option.value === profile.customization.nameColor)],
+        ["header", profileHeaderBackgroundOptions.find((option) => option.value === profile.customization.background)],
+        ["main panel", profilePanelColorOptions.find((option) => option.value === profile.customization.profilePanelColor)],
+        ["card panels", profileCardsColorOptions.find((option) => option.value === profile.customization.profileCardsColor)]
+      ] as const;
+      for (const [label, option] of checks) {
+        if (!option) {
+          throw new Error(`Missing ${label} option for ${profile.account.id}`);
+        }
+        expect(getProfileCosmeticStatus(option, eligibility), `${profile.account.id} ${label}`).toBe("available");
+      }
+    }
+  });
+
+  it("keeps seeded profile colors and comment themes in step with the shared seed", () => {
+    for (const profile of demoProfiles) {
+      const seed = getSeededProfileCustomization(profile.account.id);
+      expect(profile.customization.nameColor, profile.account.id).toBe(seed.nameColor);
+      expect(profile.customization.background, profile.account.id).toBe(seed.background);
+      expect(profile.customization.profilePanelColor, profile.account.id).toBe(seed.profilePanelColor);
+      expect(profile.customization.profileCardsColor, profile.account.id).toBe(seed.profileCardsColor);
+      expect(getSeededHeaderTheme(profile.account.id), profile.account.id).toBe(seed.background);
+    }
+    expect(getSeededHeaderTheme("user-2")).toBe("sunset");
+    expect(getSeededHeaderTheme("user-5")).toBe("gradient-blue");
+    expect(getSeededHeaderTheme("new-account")).toBe("forest");
   });
 
   it("keeps demo post totals for badge eligibility while profile posts stay live", () => {

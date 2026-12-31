@@ -112,6 +112,21 @@ export function createCommentOverrides(): CommentOverrides {
   return { added: {}, edited: {}, deleted: {} };
 }
 
+/** Comments this account posted in this session. Edits are not counted again. */
+export function countAddedCommentsByUser(overrides: CommentOverrides, userId: string) {
+  let count = 0;
+
+  for (const comments of Object.values(overrides.added)) {
+    for (const comment of comments) {
+      if (comment.userId === userId && !overrides.deleted[comment.id]) {
+        count += 1;
+      }
+    }
+  }
+
+  return count;
+}
+
 /**
  * The comments for a post with this session's additions, edits and deletions
  * applied. Seeded fixtures are never changed, so the same overrides always

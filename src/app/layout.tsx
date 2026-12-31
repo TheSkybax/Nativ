@@ -16,6 +16,7 @@ import { ProfileAppearanceProvider } from "@/components/profile-appearance-provi
 import { ProfileMusicFloatingPlayer } from "@/components/profile-music-widget";
 import { ProfileMusicProvider } from "@/components/profile-music-provider";
 import { RootBackground } from "@/components/root-background";
+import { ViewerBadgeProvider } from "@/components/viewer-badge-provider";
 import "./globals.css";
 import "./community-admin.css";
 import "./founder-admin.css";
@@ -49,14 +50,16 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                     <PostLikesProvider>
                       <PostCommentsProvider>
                         <PostMutationsProvider>
-                          <NotificationsProvider>
-                            <MailProvider>
-                              <ProfileMusicProvider>
-                                {children}
-                                <ProfileMusicFloatingPlayer />
-                              </ProfileMusicProvider>
-                            </MailProvider>
-                          </NotificationsProvider>
+                          <ViewerBadgeProvider>
+                            <NotificationsProvider>
+                              <MailProvider>
+                                <ProfileMusicProvider>
+                                  {children}
+                                  <ProfileMusicFloatingPlayer />
+                                </ProfileMusicProvider>
+                              </MailProvider>
+                            </NotificationsProvider>
+                          </ViewerBadgeProvider>
                         </PostMutationsProvider>
                       </PostCommentsProvider>
                     </PostLikesProvider>

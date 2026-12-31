@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  countAddedCommentsByUser,
   createCommentOverrides,
   findCommentWithOverrides,
   getCommentsWithOverrides,
@@ -79,6 +80,30 @@ describe("comment overrides", () => {
     expect(comments.some((comment) => comment.id === "comment-5")).toBe(false);
     expect(comments.some((comment) => comment.id === addedComment.id)).toBe(false);
     expect(comments).toHaveLength(getDemoCommentsForPost("post-3").length - 1);
+  });
+
+  it("counts posted comments per account and skips deleted ones", () => {
+    const otherComment: PostComment = {
+      ...addedComment,
+      id: "comment-added-2",
+      userId: "user-2"
+    };
+    const overrides = {
+      ...createCommentOverrides(),
+      added: {
+        "post-3": [addedComment],
+        "post-1": [otherComment, { ...addedComment, id: "comment-added-3" }]
+      },
+      edited: { [addedComment.id]: "An edited comment." }
+    };
+
+    expect(countAddedCommentsByUser(overrides, "user-1")).toBe(2);
+    expect(countAddedCommentsByUser(overrides, "user-2")).toBe(1);
+    expect(countAddedCommentsByUser(overrides, "user-3")).toBe(0);
+    expect(countAddedCommentsByUser({
+      ...overrides,
+      deleted: { "comment-added-3": true as const }
+    }, "user-1")).toBe(1);
   });
 
   it("finds seeded and added comments, but not deleted ones", () => {

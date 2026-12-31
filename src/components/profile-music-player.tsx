@@ -3,6 +3,7 @@
 import type { ChangeEvent, CSSProperties } from "react";
 import type { ProfileMusicTrack } from "@/lib/profile-music";
 import { ProfileMusicCredit } from "@/components/profile-music-credit";
+import { CustomizeHandle, isCustomizeControlTarget } from "@/components/profile-customize-target";
 import {
   ProfileMusicToggleButton,
   ProfileMusicVolumeDial
@@ -26,7 +27,13 @@ function formatPlaybackTime(value: number) {
  * refuse that start until the visitor interacts, so a refused attempt becomes
  * a paused player with a clear "press play" note.
  */
-export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
+export function ProfileMusicPlayer({
+  track,
+  onCustomize
+}: {
+  track: ProfileMusicTrack;
+  onCustomize?: (trigger?: HTMLElement) => void;
+}) {
   const {
     track: activeTrack,
     playbackState: activePlaybackState,
@@ -54,10 +61,21 @@ export function ProfileMusicPlayer({ track }: { track: ProfileMusicTrack }) {
 
   return (
     <div
-      className={`profile-music${isPlaying ? " is-playing" : ""}`}
+      className={`profile-music${isPlaying ? " is-playing" : ""}${onCustomize ? " profile-customizable" : ""}`}
       role="group"
       aria-label="Profile music"
+      data-customize-section={onCustomize ? "music" : undefined}
+      onClick={onCustomize ? (event) => {
+        if (isCustomizeControlTarget(event.target) || window.getSelection()?.toString()) {
+          return;
+        }
+        event.stopPropagation();
+        onCustomize(event.currentTarget.querySelector<HTMLElement>(".profile-customize-handle") ?? undefined);
+      } : undefined}
     >
+      {onCustomize ? (
+        <CustomizeHandle section="music" label="Customize profile music" onOpen={(trigger) => onCustomize(trigger)} />
+      ) : null}
       <span className="profile-music-art" aria-hidden="true">♫</span>
       <span className="profile-music-copy">
         <span className="profile-music-line">

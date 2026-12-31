@@ -20,8 +20,9 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 - Follow and unfollow buttons on profiles and the discovery people list update follower and following counts, verified follower counts, and connection lists for the demo session.
 - Sign in or create an account from `/login`. Account creation asks for a username and display name. A username cannot be changed, and a display name can be changed only until the account is verified.
 - Profile editing for display name, bio, and a profile picture, with save and cancel behavior. The picture is cropped to a square, previews in edit mode, and can be changed or removed before saving. Saved pictures stay in this browser for each account and show on that account's profile, header, posts, comments, composers, community and people lists, mail, and Daily Picture cards.
-- Earned badges can be selected for display and reordered by dragging; accessible move controls are also available.
-- Profile customization previews name colors, header gradients, and profile panel colors.
+- Earned badges can be selected for display and reordered by dragging; accessible move controls are also available. Badge icons show no numbers; higher tiers add more gold stars or shine lines. Hidden badge choices stay hidden for that account in this browser. Unlock requirements stay secret for normal accounts. Only the primary Founder account sees the **Badge rules** list on its own Badges card. It lists every badge's exact rule and tied rewards, and marks each one Unlocked for the Founder account. The Founder account also sees each badge's requirement and reward in the badge details pop-up.
+- Profile customization shows only unlocked colors and the free starter colors. Locked colors, unearned top-rank name color upgrades, and unlock rules stay hidden from normal accounts. The Founder account sees every released color option with its unlock rule and can use every option. Starter colors are the Nativ name color; the Nativ, Sunset, and Lavender headers; and Nativ and Azure Mist (blue tint) for main panels and card and div colors. Every other color unlocks through a badge, account age, event eligibility, or a thank-you grant, as listed under Color schemes and unlock rules below. The Founder account unlocks every badge and every released cosmetic option for debugging in its own signed-in view.
+- Profile colors apply across the site: the header color gives each of the author's comments a muted background in that color, the main panel color themes main panels, ad spaces, and input boxes, and the card and div color themes posts, cards, sidebar boxes, and other divs across Nativ. Six legendary goals (Ten Years, Posting Luminary, 1,000 comments, 500 community posts, 100 Daily Pictures, and three years of supporting) unlock the rarest header, panel, and card colors. These rare colors have an optional pattern control in Customize: tick it to add layers that match the color name. Deep Cosmos and Cosmic Glass add stars and space, Solar Flare and Solar Forge add solar rays, Velvet Dusk and Velvet Throne add velvet folds, Emerald Crown and Emerald Keep add emerald facets, Prism Sky and Prism Glass add prism beams, and Sovereign Amethyst and Sovereign Plum add amethyst crystals. Header patterns show on the profile banner, while panel and card patterns show on those surfaces across Nativ; form fields and the Customize window keep the solid color so text and swatches stay clear. The pattern stays off until ticked and only shows for the selected rare color. High-rank badges also unlock profile name colors: Five Years, Posting Legend, 1,000 comments, 500 community posts, and 100 Daily Pictures give a solid color, and Ten Years, Posting Luminary, 10,000 comments, 1,000 community posts, and 365 Daily Pictures replace it with the same color and a shine. Founder Gold also has a shine. Unearned options stay hidden in Customize for normal accounts, and each earned upgrade takes the place of the solid color below it. The Founder account can use both the solid colors and their shine upgrades. Colors chosen in Customize stay while you move between pages and reset when the page is refreshed.
 - Profile music searches the Audius catalog for tracks with commercial-use licenses (CC BY, CC BY-SA, or CC BY-ND). Results drop All Rights Reserved, NonCommercial, gated, and non-streamable tracks before a small in-memory cache. Choosing a track saves only its track ID, title, artist, canonical Audius URL, and license label in this browser. The profile and floating players stream from Audius and show linked artist and license credit.
 - The signed-in profile name color is shared across supported profile, post, and comment surfaces.
 - Verified badges support Verified (blue), Verified Creator (green), and Founder (gold) variants.
@@ -103,22 +104,83 @@ The UI login is separate from those handlers and works on the static export. `/l
 - The API login and registration endpoints are not connected to a durable identity system. The `/login` page is a client-side prototype session, so the stored email is not a security boundary and should not be treated as authentication.
 - Community creation, moderation, access requests, event tracking, background push notifications, and production recommendation infrastructure are not implemented. Daily Picture reminders appear in the app while it is open; they do not arrive when the app is closed.
 - Computer camera previews and screenshot clips use the browser's camera and screen-sharing permissions. The browser asks for permission, and screen sharing stops as soon as the clip is taken. A phone opens its camera through the browser's camera input.
-- Profile badges and cosmetics have modeled eligibility rules, but several awards rely on explicit demo assignments because the required account, billing, participation, or event data is not connected.
-- The Early Member cutoff (`2026-01-01`) and Founding Member limit (first 1,000 members) are placeholders. Early Supporter is defined as one of the first 100 subscribers, but subscription order is not tracked.
+- Profile badges and cosmetics use the rules below. Seeded demo accounts keep demo badge history and assignments. For the signed-in account, rules that can be measured use live activity in this browser: account age, posts, comments, community posts, Daily Pictures shared while the app stays open, and the ad-free plan. Hidden badge choices are stored per account in `nativ-demo-profile-hidden-badges`.
+- Founding Member (first 1,000 members) and Early Supporter (first 100 subscribers) ranks are not tracked yet, so those badges and their unlock colors are seeded for demo accounts only. Founder is assigned by Nativ. The Early Member cutoff (`2026-01-01`) has passed, so the badge shows as closed for accounts that joined later.
+- The 7-day demo ad-free plan does not track subscription time across plans, so One Month Supporting, One Year Supporting, and Three Years Supporting are not earnable yet. The Founder badge rules list marks these badges with a short note, and the colors that need these badges show the same note to the Founder account.
 - Cosmetics are not purchasable. Event eligibility and free-promotion grants are represented in the catalog model but have no connected grant workflow.
 
-### Badge and cosmetic demo rules
+### Color schemes and unlock rules
 
-The badge catalog covers membership, posting, conversations, community participation, Daily Picture participation, founder, and subscription milestones. Demo thresholds include 50 and 250 posted comments for conversation badges; 25 and 100 qualifying community discussion participations; 7 and 30 Daily Picture shares; and 30 and 365 eligible subscription days. These values demonstrate the model and are not production requirements. Comment aggregates should count posted comments rather than edits when event tracking is added.
+On your own profile, select **Customize** to turn on edit mode. In edit mode, each customizable area is a click target: the name, header, main panel, cards, and profile music each open a pop-up for that area only, and the button changes to **Save**. Select **Save** to leave edit mode. On an empty profile music card, **Add** opens the music pop-up without turning on edit mode. Profile name, header, main panel, and card and div colors are chosen separately. Everyone starts with a small set of colors. Every other color is locked and stays hidden in the customizer until it unlocks. Only the Founder account sees every color option and its unlock rule: each option shows its rule, and hovering over or focusing a color shows what unlocks it. The header color also gives the author's comments a muted background in that color, the main panel color applies to main panels, ad spaces, and input boxes across Nativ, and the card and div color applies to posts, cards, sidebar boxes, and other divs.
 
-Normal profile customization hides locked and unreleased cosmetics. To inspect the catalog during development, set `NATIV_PROFILE_COSMETICS_PREVIEW=1` before starting the app:
+- **Free starter colors:** Nativ name color; Nativ, Sunset, and Lavender headers; and Nativ and Azure Mist (blue tint) for main panels and card and div colors.
+- **Colors unlocked by rules:** every other released color needs the badge, age, event, or thank-you rule in the table below. The table lists whether each color applies to the profile name, header, main panels, or card and div colors.
+
+| Color | Unlock rule |
+| --- | --- |
+| Founder Gold name with a shine and header | Founder badge: Chosen by Nativ as a founder |
+| One-Year Sage name | Unlocks at 1 year on Nativ (account age); the Founder account sees the rule and the days to go |
+| Aurora header; Golden Veil (yellow tint) main panels and card and div colors | One Year badge: Have an account for 1 full year |
+| Five-Year Silver name; Golden Hour header; Golden Ochre (yellow solid) main panels and card and div colors | Five Years badge: Have an account for 5 full years |
+| Crimson Mist (red tint) main panels and card and div colors | First Conversation badge: Post 1 comment |
+| Crimson Velvet (red solid) main panels and card and div colors | Active Conversationalist badge: Post 50 comments |
+| Crimson Current header | Conversation Regular badge: Post 250 comments |
+| Citrus Glow (orange tint) main panels and card and div colors | First Post badge: Publish 1 original post |
+| Citrus Clay (orange solid) main panels and card and div colors | Posting Regular badge: Publish 100 original posts |
+| Citrus Ember header | Posting Veteran badge: Publish 1,000 original posts |
+| Ten-K Coral name | Posting Legend badge: Publish 10,000 original posts |
+| Verdant Mist (green tint) main panels and card and div colors | Community Member badge: Post in a community for the first time |
+| Verdant Grove (green solid) main panels and card and div colors | Community Regular badge: Post in communities 25 times |
+| Verdant Tide header | Community Contributor badge: Post in communities 100 times |
+| Azure Slate (blue solid) main panels and card and div colors | First Daily Picture badge: Share 1 Daily Picture |
+| Azure Drift header | Daily Picture Regular badge: Share 7 Daily Pictures |
+| Amethyst Mist (purple tint) main panels and card and div colors | Ad-Free Supporter badge: Have an active ad-free subscription |
+| Amethyst Stone (purple solid) main panels and card and div colors | One Month Supporting badge: Keep a subscription for 30 days |
+| Amethyst Haze header | One Year Supporting badge: Keep a subscription for 365 days |
+| Founding Midnight main panels | Founding Member badge: Join as one of the first 1,000 members |
+| Supporter Plum card and div colors | Early Supporter badge: Subscribe as one of the first 100 subscribers |
+| Decade Silver name with a shine, Deep Cosmos header, Cosmic Glass card and div colors | Ten Years badge: Have an account for 10 full years |
+| Solar Coral name with a shine; Solar Flare header; Solar Forge main panels | Posting Luminary badge: Publish 50,000 original posts |
+| Legend Violet name; Velvet Dusk header; Velvet Throne main panels | Conversation Legend badge: Post 1,000 comments |
+| Luminary Violet name with a shine | Conversation Luminary badge: Post 10,000 comments |
+| Pillar Jade name; Emerald Crown header; Emerald Keep main panels | Community Pillar badge: Post in communities 500 times |
+| Cornerstone Jade name with a shine | Community Cornerstone badge: Post in communities 1,000 times |
+| Legend Azure name; Prism Sky header; Prism Glass card and div colors | Daily Picture Legend badge: Share 100 Daily Pictures |
+| Luminary Azure name with a shine | Daily Picture Luminary badge: Share 365 Daily Pictures |
+| Sovereign Amethyst header, Sovereign Plum card and div colors | Three Years Supporting badge: Keep a subscription for 1,095 days |
+| Launch Event Gradient header | Unlocks during the Nativ launch event |
+| Community Thank-You Tint main panels and card and div colors | Given by Nativ as a community thank-you |
+
+Founding Member, Early Supporter, One Month Supporting, One Year Supporting, and Three Years Supporting are not tracked live yet. Their colors stay locked for normal accounts and stay hidden in normal customization. The Founder account sees them and the same note as the badge rules list next to the rule. Seeded demo accounts keep demo badge assignments that match their colors. Launch Event Gradient and Community Thank-You Tint are visible only to the Founder account with their rules; event eligibility and free-promotion grants are represented in the catalog model, but no event or grant workflow is connected yet. Normal customization shows only unlocked colors. The Founder account sees every option, including locked colors and all top-rank name colors, and can use them. When a normal account earns a top-rank name color, it replaces the solid color below it: Decade Silver replaces Five-Year Silver, Solar Coral replaces Ten-K Coral, Luminary Violet replaces Legend Violet, Cornerstone Jade replaces Pillar Jade, and Luminary Azure replaces Legend Azure. Only colors marked unreleased in the catalog stay hidden and appear with the developer preview. Solid panel colors are darker in dark mode and lighter in light mode so secondary text stays readable on every panel and div. Founder Gold and top-rank name colors use their solid base color and a soft, fast pulsing glow behind each letter. The glow stays behind the letters, so the name color stays clear. The animation stops when the device asks for reduced motion.
+
+### Badge rules
+
+Badges unlock automatically when their rule is met:
+
+| Badge | Rule |
+| --- | --- |
+| Early Member | Join before January 1, 2026 |
+| One Year / Five Years / Ten Years | Have an account for 1 / 5 / 10 full years |
+| First Post / Posting Regular / Posting Veteran / Posting Legend / Posting Luminary | Publish 1, 100, 1,000, 10,000, or 50,000 original posts |
+| First Conversation / Active Conversationalist / Conversation Regular / Conversation Legend / Conversation Luminary | Post 1 / 50 / 250 / 1,000 / 10,000 comments |
+| Community Member / Community Regular / Community Contributor / Community Pillar / Community Cornerstone | Post in a community 1 / 25 / 100 / 500 / 1,000 times |
+| First Daily Picture / Daily Picture Regular / Daily Picture Veteran / Daily Picture Legend / Daily Picture Luminary | Share 1 / 7 / 30 / 100 / 365 Daily Pictures |
+| Founder | Chosen by Nativ as a founder |
+| Founding Member | Join as one of the first 1,000 members |
+| Early Supporter | Subscribe as one of the first 100 subscribers |
+| Ad-Free Supporter | Have an active ad-free subscription |
+| One Month / One Year / Three Years Supporting | Keep a subscription for 30 / 365 / 1,095 days |
+
+Only the primary Founder account sees the badge rules list with every badge's exact rule, tied color rewards, and notes. The Founder account has every badge and every released cosmetic option unlocked for debugging, so each rule row is marked Unlocked instead of showing progress. The list marks badges whose rules have closed or are not tracked yet (Early Member, Founding Member, Early Supporter, One Month Supporting, One Year Supporting, and Three Years Supporting) with a short note. This debug state is local to the Founder's own signed-in view in this browser; other accounts who open the Founder profile keep the seeded demo badge history. Normal accounts see only their earned badges and no badge rules, rewards, or progress. The thresholds are product rules for this prototype. Comment counts include posted comments in this browser session rather than edits, and Daily Picture counts use the current day's share in this browser session. Seeded demo accounts use demo post totals and assignments.
+
+To preview unreleased colors during development, set `NATIV_PROFILE_COSMETICS_PREVIEW=1` before starting the app:
 
 ```powershell
 $env:NATIV_PROFILE_COSMETICS_PREVIEW = "1"
 npm run dev
 ```
 
-The preview is enabled only in development. In the profile's **Customize** pop-up, select **Show locked options and badges** to reveal the catalog. Locked or unreleased colors can be applied temporarily; hiding the catalog or leaving customization clears those previews. The preview flag is server-checked and does not grant production rewards.
+The preview controls are enabled only in development and only for the primary Founder account. On your own profile, select **Customize**, then click a customizable area (name, header, main panel, cards, or music) to open its customization pop-up, and select **Show developer preview controls** to show statuses and the ability to apply unreleased colors temporarily. Hiding the controls or closing the pop-up clears those previews. The preview flag is server-checked and does not grant production rewards. Unreleased colors, if added later, appear only in this catalog.
 
 ## Technology
 

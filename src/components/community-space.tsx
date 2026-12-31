@@ -43,7 +43,7 @@ import {
   type CommunityTabId
 } from "@/lib/community-admin";
 import { demoPeople, type DemoPerson } from "@/lib/demo-people";
-import { profileNameColorStyles } from "@/lib/personalization";
+import { getProfileNameColorClassName, profileNameColorStyles } from "@/lib/personalization";
 import { useAuth } from "./auth-provider";
 import { useBlocks } from "./block-provider";
 import { CommunityJoinButton } from "./community-join-button";
@@ -58,6 +58,7 @@ import { PeopleDialog } from "./people-dialog";
 import { PostComposer, type ComposerPostDraft } from "./post-composer";
 import { ProfileAvatar } from "./profile-avatar";
 import { usePostMutations } from "./post-mutations-provider";
+import { useResolvedProfileNameColor } from "./viewer-badge-provider";
 import { useProfileAppearance } from "./profile-appearance-provider";
 import { useCommunityKickCooldown } from "./use-community-kick-cooldown";
 
@@ -175,7 +176,8 @@ export function CommunitySpace({ slug }: { slug: string }) {
   const { localPosts, addPost, resolvePost, isDeleted } = usePostMutations();
   const { user, ready: authReady } = useAuth();
   const { isBlocked, blockedPairs } = useBlocks();
-  const { nameColor, displayName: profileDisplayName, avatarImage: profileAvatarImage } = useProfileAppearance();
+  const { displayName: profileDisplayName, avatarImage: profileAvatarImage } = useProfileAppearance();
+  const nameColor = useResolvedProfileNameColor();
   const [activeTab, setActiveTab] = useState<CommunityTabId>("overview");
   const [peopleList, setPeopleList] = useState<PeopleListKind | null>(null);
   const peopleTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -774,7 +776,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
               </div>
             </div>
 
-            <div className="panel">
+            <div className="panel community-overview-aside">
               <div className="community-panel-heading">
                 <div>
                   <p className="panel-label">
@@ -1648,6 +1650,7 @@ export function CommunitySpace({ slug }: { slug: string }) {
           }
           viewerId={user?.id ?? null}
           viewerNameColor={profileNameColorStyles[nameColor]}
+          viewerNameColorClassName={getProfileNameColorClassName(nameColor)}
           emptyMessage={
             peopleList === "members"
               ? "No members to show yet."

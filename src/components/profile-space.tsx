@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
-import type { ChangeEvent, CSSProperties, PointerEvent } from "react";
+import type { ChangeEvent, CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import { BadgeIcon } from "@/components/badge-icon";
 import { DailyPicturePhotoView } from "@/components/daily-picture-photo";
@@ -12,28 +12,46 @@ import { useBlocks } from "@/components/block-provider";
 import { BlockUserDialog } from "@/components/block-user-dialog";
 import { PeopleDialog } from "@/components/people-dialog";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { ProfileBadgeGuide } from "@/components/profile-badge-guide";
 import { ProfileCustomizationDialog } from "@/components/profile-customization-dialog";
 import { ProfileMusicPlayer } from "@/components/profile-music-player";
+import { CustomizeHandle, isCustomizeControlTarget } from "@/components/profile-customize-target";
 import {
   useProfileMusicControls,
   useProfileMusicTrack
 } from "@/components/profile-music-provider";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { VerifiedSeal } from "@/components/verified-seal";
+import { useViewerBadgeState } from "@/components/viewer-badge-provider";
 import { FeedPostCard } from "@/components/feed-post-card";
 import { LinkedText } from "@/components/linked-text";
 import { PersonLink } from "@/components/person-link";
 import { usePostMutations } from "@/components/post-mutations-provider";
 import {
+  getAccountAgeDays,
   getBadge,
+  getBadgeRewardLabels,
+  getCompletedAccountYears,
+  getProfileCardsPattern,
+  getProfileHeaderPattern,
+  getProfileNameColorClassName,
+  getProfilePanelPattern,
+  getProfilePatternBackground,
+  resolveProfileNameColor,
   type BackgroundName,
   type ProfileCosmeticEligibility,
   type ProfileCosmeticStatus,
-  type ProfilePanelColor,
+  profileCardsColorBackgrounds,
+  profilePanelColorBackgrounds,
   profileNameColorStyles,
   type BadgeSlug,
-  type ProfileCustomization
+  type ProfileCustomization,
+  type ProfileCustomizationSection
 } from "@/lib/personalization";
+import {
+  readProfileHiddenBadges,
+  writeProfileHiddenBadges
+} from "@/lib/profile-badge-visibility";
 import {
   toProfileMusicTrack,
   type ProfileMusicSelection
@@ -76,24 +94,6 @@ type ActiveBadgeDrag = {
 };
 
 const PROFILE_POSTS_PAGE_SIZE = 5;
-
-const profilePanelBackgrounds: Record<ProfilePanelColor, string> = {
-  default: "var(--surface-primary)",
-  "red-tint": "var(--profile-panel-red-tint)",
-  "red-solid": "var(--profile-panel-red-solid)",
-  "orange-tint": "var(--profile-panel-orange-tint)",
-  "orange-solid": "var(--profile-panel-orange-solid)",
-  "yellow-tint": "var(--profile-panel-yellow-tint)",
-  "yellow-solid": "var(--profile-panel-yellow-solid)",
-  "green-tint": "var(--profile-panel-green-tint)",
-  "green-solid": "var(--profile-panel-green-solid)",
-  "blue-tint": "var(--profile-panel-blue-tint)",
-  "blue-solid": "var(--profile-panel-blue-solid)",
-  "purple-tint": "var(--profile-panel-purple-tint)",
-  "purple-solid": "var(--profile-panel-purple-solid)",
-  midnight: "#182a45",
-  "promotion-preview": "var(--profile-panel-green-tint)"
-};
 
 function orderBadgesBySlugs(badges: ProfileBadge[], orderedSlugs: readonly string[]) {
   const badgesBySlug = new Map<string, ProfileBadge>(badges.map((badge) => [badge.slug, badge]));
@@ -170,6 +170,12 @@ const backgroundStyles: Record<BackgroundName, string> = {
   "gradient-green": "var(--profile-header-green-gradient)",
   "gradient-blue": "var(--profile-header-blue-gradient)",
   "gradient-purple": "var(--profile-header-purple-gradient)",
+  "solar-flare": "var(--profile-header-solar-flare-gradient)",
+  "deep-cosmos": "var(--profile-header-deep-cosmos-gradient)",
+  "velvet-dusk": "var(--profile-header-velvet-dusk-gradient)",
+  "emerald-crown": "var(--profile-header-emerald-crown-gradient)",
+  "prism-sky": "var(--profile-header-prism-sky-gradient)",
+  "sovereign-amethyst": "var(--profile-header-sovereign-amethyst-gradient)",
   "gradient-event-preview": "linear-gradient(135deg, #183f4c 0%, #397365 100%)"
 };
 
@@ -190,8 +196,16 @@ export function ProfileSpace({
     setNameColor: setSharedNameColor,
     displayName: sharedDisplayName,
     avatarImage: sharedAvatarImage,
-    saveProfileAvatar
+    saveProfileAvatar,
+    updateSiteCosmetics
   } = useProfileAppearance();
+  const {
+    viewerBadges,
+    badgeGuideEntries,
+    cosmeticEligibility,
+    nameColor: resolvedSharedNameColor,
+    canViewUnlockDetails
+  } = useViewerBadgeState();
   const {
     followedUserIds,
     isFollowing,
@@ -212,7 +226,12 @@ export function ProfileSpace({
   const [followerCountExpanded, setFollowerCountExpanded] = useState(false);
   const [connectionList, setConnectionList] = useState<"following" | "followers" | null>(null);
   const [blockDialogOpen, setBlockDialogOpen] = useState(false);
+  // Revamp test: the Customize button turns on edit mode. In edit mode, each
+  // customizable area opens a focused popup for itself. The old full-dialog
+  // block below stays commented out for now.
   const [isCustomizing, setIsCustomizing] = useState(false);
+  const [customizationSection, setCustomizationSection] = useState<ProfileCustomizationSection | null>(null);
+  const customizationTriggerRef = useRef<HTMLElement | null>(null);
   const [developerCatalogVisible, setDeveloperCatalogVisible] = useState(false);
   const [profileCustomization, setProfileCustomization] = useState(
     viewerProfile.customization
@@ -252,6 +271,17 @@ export function ProfileSpace({
   const [activeBadgeDrag, setActiveBadgeDrag] = useState<ActiveBadgeDrag | null>(null);
   const postMutations = usePostMutations();
   const { localPosts, repostPost } = postMutations;
+  const viewerBadgeSlugKey = viewerBadges.map((badge) => badge.slug).join("|");
+  // Hidden badges are stored per account, so a hidden badge stays hidden after
+  // navigation, and a newly earned badge shows unless the owner hid it.
+  const [hiddenBadgeSlugs, setHiddenBadgeSlugs] = useState<BadgeSlug[]>(() =>
+    readProfileHiddenBadges(viewerProfile.account.id)
+  );
+  const hiddenBadgeSlugSet = new Set<string>(hiddenBadgeSlugs);
+  const initialVisibleBadgeSlugs = viewerBadges
+    .filter((badge) => !hiddenBadgeSlugSet.has(badge.slug))
+    .map((badge) => badge.slug);
+  const earnedViewerBadgesRef = useRef<string | null>(null);
   const [activeBadgeSlug, setActiveBadgeSlug] = useState<string | null>(null);
   const [hoveredBadgeSlug, setHoveredBadgeSlug] = useState<string | null>(null);
   const [isBadgePopupClosing, setIsBadgePopupClosing] = useState(false);
@@ -264,7 +294,7 @@ export function ProfileSpace({
       displayName: sharedDisplayName ?? viewerProfile.account.displayName,
       bio: viewerProfile.account.bio,
       avatarImage: sharedAvatarImage ?? viewerProfile.account.avatarImage ?? null,
-      visibleBadgeSlugs: viewerProfile.badges.map((badge) => badge.slug)
+      visibleBadgeSlugs: initialVisibleBadgeSlugs
     },
     createProfileEditState
   );
@@ -274,6 +304,7 @@ export function ProfileSpace({
   const profilePictureInputRef = useRef<HTMLInputElement | null>(null);
   const restoreProfilePictureFocusRef = useRef(false);
   const { editing } = profileEdit;
+  const canCustomizeSections = isOwner && !editing && isCustomizing;
   const account = isOwner
     ? { ...viewerProfile.account, ...profileEdit.saved }
     : viewedProfile.account;
@@ -295,17 +326,17 @@ export function ProfileSpace({
     response: todayResponses.find((picture) => picture.userId === viewedProfile.account.id) ?? null
   });
   const ownerNameMode = getAccountNameMode(viewerProfile.account);
-  const earnedBadges = viewedProfile.badges;
+  const earnedBadges = isOwner ? viewerBadges : viewedProfile.badges;
   const visibleBadgeSlugs = isOwner
     ? profileEdit.saved.visibleBadgeSlugs
     : viewedProfile.visibleBadgeSlugs;
   const displayedBadges = orderBadgesBySlugs(
-    viewedProfile.badges.filter((badge) => visibleBadgeSlugs.includes(badge.slug)),
+    earnedBadges.filter((badge) => visibleBadgeSlugs.includes(badge.slug)),
     visibleBadgeSlugs
   );
   const profileBadges =
     isOwner && editing
-      ? orderBadgesBySlugs(viewerProfile.badges, profileEdit.draft.visibleBadgeSlugs)
+      ? orderBadgesBySlugs(earnedBadges, profileEdit.draft.visibleBadgeSlugs)
       : displayedBadges;
   const existingProfilePosts = (isOwner ? [...localPosts, ...viewerProfile.posts] : viewedProfile.posts)
     .filter((post) => !getPostCommunityId(post))
@@ -331,12 +362,17 @@ export function ProfileSpace({
   const hasMoreProfilePosts = visibleProfilePosts.length < filteredProfilePosts.length;
   const activeBadge = earnedBadges.find((badge) => badge.slug === activeBadgeSlug);
   const hoveredBadge = activeBadgeDrag ? undefined : earnedBadges.find((badge) => badge.slug === hoveredBadgeSlug);
-  const draggedBadge = activeBadgeDrag ? viewedProfile.badges.find((badge) => badge.slug === activeBadgeDrag.slug) : undefined;
-  const earnedBadgeSlugs = viewerProfile.badges.map((badge) => badge.slug);
-  const cosmeticEligibility: ProfileCosmeticEligibility = {
-    earnedBadgeSlugs,
-    accountAgeDays: viewerProfile.accountAgeDays
+  const draggedBadge = activeBadgeDrag ? earnedBadges.find((badge) => badge.slug === activeBadgeDrag.slug) : undefined;
+  const viewedEligibilityNow = new Date();
+  const viewedCosmeticEligibility: ProfileCosmeticEligibility = {
+    earnedBadgeSlugs: viewedProfile.badges.map((badge) => badge.slug),
+    accountAgeDays: getAccountAgeDays(viewedProfile.account.createdAt, viewedEligibilityNow),
+    accountAgeYears: getCompletedAccountYears(viewedProfile.account.createdAt, viewedEligibilityNow)
   };
+  const viewedNameColor = resolveProfileNameColor(
+    viewedProfile.customization.nameColor,
+    viewedCosmeticEligibility
+  );
   const profileMusicPreferenceReady =
     profileMusicPreference?.profileId === viewedProfile.account.id;
   const storedMusicChoice = profileMusicPreferenceReady
@@ -350,16 +386,42 @@ export function ProfileSpace({
   const displayCustomization = isOwner
     ? {
         ...profileCustomization,
-        nameColor: sharedNameColor,
+        nameColor: resolvedSharedNameColor,
         ...developerPreviewCustomization,
         music: effectiveMusic
       }
     : {
         ...viewedProfile.customization,
+        nameColor: viewedNameColor,
         music: effectiveMusic
       };
-  const bannerBackground = backgroundStyles[displayCustomization.background];
+  const headerPattern = displayCustomization.backgroundPattern
+    ? getProfileHeaderPattern(displayCustomization.background)
+    : undefined;
+  const bannerBackground = getProfilePatternBackground(
+    backgroundStyles[displayCustomization.background],
+    headerPattern
+  );
+  const panelPattern = displayCustomization.profilePanelPattern
+    ? getProfilePanelPattern(displayCustomization.profilePanelColor)
+    : undefined;
+  const panelBackground = panelPattern
+    ? getProfilePatternBackground(
+        profilePanelColorBackgrounds[displayCustomization.profilePanelColor],
+        panelPattern
+      )
+    : null;
+  const cardsPattern = displayCustomization.profileCardsPattern
+    ? getProfileCardsPattern(displayCustomization.profileCardsColor)
+    : undefined;
+  const cardsBackground = cardsPattern
+    ? getProfilePatternBackground(
+        profileCardsColorBackgrounds[displayCustomization.profileCardsColor],
+        cardsPattern
+      )
+    : null;
   const nameColor = profileNameColorStyles[displayCustomization.nameColor];
+  const nameColorClassName = getProfileNameColorClassName(displayCustomization.nameColor);
   const profileMusicTrack = useMemo(
     () => (profileMusicPreferenceReady ? toProfileMusicTrack(effectiveMusic) : null),
     [effectiveMusic, profileMusicPreferenceReady]
@@ -457,6 +519,8 @@ export function ProfileSpace({
     setBlockDialogOpen(false);
     setBadgeReorderAnnouncement("");
     setIsCustomizing(false);
+    setCustomizationSection(null);
+    customizationTriggerRef.current = null;
     setDeveloperCatalogVisible(false);
     setDeveloperPreviewCustomization({});
     setMusicPromptActive(false);
@@ -533,11 +597,32 @@ export function ProfileSpace({
     return () => URL.revokeObjectURL(url);
   }, [daily.todayPost, isOwner]);
 
+  // A newly earned badge shows on the profile unless the owner hid it.
+  useEffect(() => {
+    const previousKey = earnedViewerBadgesRef.current;
+    earnedViewerBadgesRef.current = viewerBadgeSlugKey;
+    if (!isOwner || previousKey === null) {
+      return;
+    }
+
+    const previous = new Set(previousKey.split("|").filter(Boolean));
+    const hidden = new Set<string>(hiddenBadgeSlugs);
+    const newlyEarned = viewerBadgeSlugKey
+      .split("|")
+      .filter((slug) => slug.length > 0 && !previous.has(slug) && !hidden.has(slug));
+    if (newlyEarned.length > 0) {
+      dispatchProfileEdit({ type: "reveal-badges", slugs: newlyEarned });
+    }
+  }, [hiddenBadgeSlugs, isOwner, viewerBadgeSlugKey]);
+
   function goToOwnProfile() {
     router.push("/profile");
   }
 
   function openProfileEdit() {
+    if (isCustomizing) {
+      stopCustomizationMode();
+    }
     restoreProfilePictureFocusRef.current = false;
     setProfilePictureError("");
     setProfilePictureStatus("");
@@ -566,6 +651,13 @@ export function ProfileSpace({
       );
       return;
     }
+
+    const visibleSlugs = new Set(draft.visibleBadgeSlugs);
+    const hiddenBadges = viewerBadges
+      .filter((badge) => !visibleSlugs.has(badge.slug))
+      .map((badge) => badge.slug);
+    writeProfileHiddenBadges(viewerProfile.account.id, hiddenBadges);
+    setHiddenBadgeSlugs(hiddenBadges);
 
     profilePictureRequestRef.current += 1;
     restoreProfilePictureFocusRef.current = false;
@@ -644,7 +736,37 @@ export function ProfileSpace({
     status: ProfileCosmeticStatus
   ) {
     if (status === "available") {
-      setProfileCustomization((current) => ({ ...current, [key]: value }));
+      const nextBackground = key === "background" ? (value as ProfileCustomization["background"]) : null;
+      const nextPanelColor = key === "profilePanelColor" ? (value as ProfileCustomization["profilePanelColor"]) : null;
+      const nextCardsColor = key === "profileCardsColor" ? (value as ProfileCustomization["profileCardsColor"]) : null;
+      const clearBackgroundPattern = nextBackground !== null && !getProfileHeaderPattern(nextBackground);
+      const clearPanelPattern = nextPanelColor !== null && !getProfilePanelPattern(nextPanelColor);
+      const clearCardsPattern = nextCardsColor !== null && !getProfileCardsPattern(nextCardsColor);
+      setProfileCustomization((current) => ({
+        ...current,
+        [key]: value,
+        ...(clearBackgroundPattern ? { backgroundPattern: false } : {}),
+        ...(clearPanelPattern ? { profilePanelPattern: false } : {}),
+        ...(clearCardsPattern ? { profileCardsPattern: false } : {})
+      }));
+      // The header, main panel, and card colors also apply across the site.
+      if (nextBackground !== null) {
+        updateSiteCosmetics({ background: nextBackground });
+      } else if (nextPanelColor !== null) {
+        updateSiteCosmetics({
+          profilePanelColor: nextPanelColor,
+          ...(clearPanelPattern ? { profilePanelPattern: false } : {})
+        });
+      } else if (nextCardsColor !== null) {
+        updateSiteCosmetics({
+          profileCardsColor: nextCardsColor,
+          ...(clearCardsPattern ? { profileCardsPattern: false } : {})
+        });
+      } else if (key === "profilePanelPattern") {
+        updateSiteCosmetics({ profilePanelPattern: Boolean(value) });
+      } else if (key === "profileCardsPattern") {
+        updateSiteCosmetics({ profileCardsPattern: Boolean(value) });
+      }
       setDeveloperPreviewCustomization((current) => {
         const next = { ...current };
         delete next[key];
@@ -671,17 +793,98 @@ export function ProfileSpace({
     }
   }
 
-  function startProfileMusicSetup() {
+  // The Add button on an empty music card opens the music popup directly. It
+  // never turns on edit mode and does not open while profile editing is active.
+  function startProfileMusicSetup(trigger?: HTMLElement | null) {
+    if (editing) {
+      return;
+    }
     setMusicPromptActive(true);
-    setIsCustomizing(true);
+    openCustomizationSection("music", trigger);
   }
 
-  function finishCustomization() {
-    setIsCustomizing(false);
+  // Close the focused popup and clear any temporary preview.
+  function clearCustomizationPopup() {
+    setCustomizationSection(null);
+    customizationTriggerRef.current = null;
     setDeveloperCatalogVisible(false);
     setDeveloperPreviewCustomization({});
     setMusicPromptActive(false);
+  }
+
+  // Leave edit mode. Focus returns to the button, which is called Customize again.
+  function stopCustomizationMode() {
+    setIsCustomizing(false);
+    clearCustomizationPopup();
+  }
+
+  function finishCustomization() {
+    stopCustomizationMode();
     customizeButtonRef.current?.focus();
+  }
+
+  function openCustomizationSection(section: ProfileCustomizationSection, trigger?: HTMLElement | null) {
+    customizationTriggerRef.current = trigger ?? null;
+    setCustomizationSection(section);
+  }
+
+  function finishSectionCustomization() {
+    const section = customizationSection;
+    const trigger = customizationTriggerRef.current;
+    const wasCustomizing = isCustomizing;
+    clearCustomizationPopup();
+    if (trigger?.isConnected) {
+      trigger.focus();
+    } else if (wasCustomizing && section) {
+      document.querySelector<HTMLElement>(`[data-customize-handle="${section}"]`)?.focus();
+    } else {
+      customizeButtonRef.current?.focus();
+    }
+  }
+
+  function getAreaCustomizeHandle(area: HTMLElement) {
+    return area.querySelector<HTMLElement>(":scope > .profile-customize-handle");
+  }
+
+  // A click on a customizable area opens its focused popup. Controls inside the
+  // area, and text selection, keep their normal action.
+  function handleCustomizeSectionClick(section: ProfileCustomizationSection) {
+    return (event: ReactMouseEvent<HTMLElement>) => {
+      if (!canCustomizeSections) {
+        return;
+      }
+      const target = event.target instanceof Element ? event.target : null;
+      // A nested customizable area owns its own click, even when its handler
+      // does not stop the event from bubbling to this outer area.
+      const innerSection = target?.closest("[data-customize-section]");
+      if (innerSection && innerSection !== event.currentTarget) {
+        return;
+      }
+      if (isCustomizeControlTarget(event.target) || window.getSelection()?.toString()) {
+        return;
+      }
+      event.stopPropagation();
+      openCustomizationSection(section, getAreaCustomizeHandle(event.currentTarget));
+    };
+  }
+
+  // The display name is a link. Catch its click in the capture phase, before
+  // the link navigates, so a click on your own name opens the name popup.
+  function handleNameCustomizeClick(event: ReactMouseEvent<HTMLElement>) {
+    if (!canCustomizeSections) {
+      return;
+    }
+    const target = event.target instanceof Element ? event.target : null;
+    const isNameLink = Boolean(target?.closest(".profile-display-name"));
+    if (!isNameLink && isCustomizeControlTarget(event.target)) {
+      return;
+    }
+    if (window.getSelection()?.toString()) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    openCustomizationSection("name", getAreaCustomizeHandle(event.currentTarget));
   }
 
   function toggleDeveloperCatalog() {
@@ -711,7 +914,7 @@ export function ProfileSpace({
   }
 
   function isEarnedBadgeSlug(slug: string): slug is BadgeSlug {
-    return viewerProfile.badges.some((badge) => badge.slug === slug);
+    return viewerBadges.some((badge) => badge.slug === slug);
   }
 
   function moveBadgeToIndex(slug: BadgeSlug, targetIndex: number, announce = true) {
@@ -1031,12 +1234,22 @@ export function ProfileSpace({
       ) : null}
 
       <section
-        className="profile-panel panel"
+        className={`profile-panel panel${canCustomizeSections ? " profile-customizable" : ""}`}
+        data-customize-section={canCustomizeSections ? "panel" : undefined}
+        onClick={canCustomizeSections ? handleCustomizeSectionClick("panel") : undefined}
         data-profile-color={displayCustomization.profilePanelColor}
-        style={{ "--profile-edit-field-background": profilePanelBackgrounds[displayCustomization.profilePanelColor] } as CSSProperties}
+        style={{
+          "--profile-edit-field-background": profilePanelColorBackgrounds[displayCustomization.profilePanelColor],
+          ...(panelBackground ? { background: panelBackground } : {})
+        } as CSSProperties}
       >
+        {canCustomizeSections ? (
+          <CustomizeHandle section="panel" label="Customize main panels" onOpen={(trigger) => openCustomizationSection("panel", trigger)} />
+        ) : null}
         <div
-          className="profile-banner"
+          className={`profile-banner${canCustomizeSections ? " profile-customizable" : ""}`}
+          data-customize-section={canCustomizeSections ? "header" : undefined}
+          onClick={canCustomizeSections ? handleCustomizeSectionClick("header") : undefined}
           data-profile-header-theme={displayCustomization.background}
           style={{ background: bannerBackground }}
         >
@@ -1047,10 +1260,17 @@ export function ProfileSpace({
               image={headerAvatarImage}
               fallback={account.avatar}
             />
-            <div className="profile-heading-copy">
+            <div
+              className={`profile-heading-copy${canCustomizeSections ? " profile-customizable" : ""}`}
+              data-customize-section={canCustomizeSections ? "name" : undefined}
+              onClickCapture={canCustomizeSections ? handleNameCustomizeClick : undefined}
+            >
+              {canCustomizeSections ? (
+                <CustomizeHandle section="name" label="Customize profile name" onOpen={(trigger) => openCustomizationSection("name", trigger)} />
+              ) : null}
               <p className="eyebrow">{isOwner ? "My profile" : "Public profile"}</p>
               <h1 style={{ color: nameColor }}>
-                <PersonLink userId={account.id} className="profile-display-name">{account.displayName}</PersonLink>
+                <PersonLink userId={account.id} className={`profile-display-name${nameColorClassName ? ` ${nameColorClassName}` : ""}`}>{account.displayName}</PersonLink>
                 {account.verified ? (
                   <VerifiedSeal className="profile-verified-seal" variant={account.verificationType ?? "standard"} userId={account.id} />
                 ) : null}
@@ -1072,14 +1292,17 @@ export function ProfileSpace({
                   ) : (
                     <button className="profile-action light-action" type="button" onClick={openProfileEdit}>Edit profile</button>
                   )}
+                  {/* Revamp test: Customize turns on edit mode, where each
+                      customizable area opens its own focused popup. The old
+                      full-dialog flow stays commented out at the bottom. */}
                   <button
                     ref={customizeButtonRef}
                     className="profile-action light-action"
                     type="button"
-                    aria-haspopup="dialog"
-                    onClick={() => setIsCustomizing(true)}
+                    disabled={editing}
+                    onClick={isCustomizing ? finishCustomization : () => setIsCustomizing(true)}
                   >
-                    Customize
+                    {isCustomizing ? "Save" : "Customize"}
                   </button>
                 </>
               ) : (
@@ -1106,6 +1329,9 @@ export function ProfileSpace({
               )}
             </div>
           </div>
+          {canCustomizeSections ? (
+            <CustomizeHandle section="header" label="Customize header color" onOpen={(trigger) => openCustomizationSection("header", trigger)} />
+          ) : null}
         </div>
 
         <div className="profile-overview">
@@ -1157,30 +1383,53 @@ export function ProfileSpace({
           </div>
           {profileMusicPreferenceReady ? (
             profileMusicTrack ? (
-              <ProfileMusicPlayer track={profileMusicTrack} />
+              <ProfileMusicPlayer
+                track={profileMusicTrack}
+                onCustomize={canCustomizeSections ? (trigger) => openCustomizationSection("music", trigger) : undefined}
+              />
             ) : isOwner ? (
-              <div className="profile-music profile-music-empty" role="group" aria-label="Profile music">
+              <div
+                className={`profile-music profile-music-empty${canCustomizeSections ? " profile-customizable" : ""}`}
+                role="group"
+                aria-label="Profile music"
+                data-customize-section={canCustomizeSections ? "music" : undefined}
+                onClick={canCustomizeSections ? handleCustomizeSectionClick("music") : undefined}
+              >
+                {canCustomizeSections ? (
+                  <CustomizeHandle section="music" label="Customize profile music" onOpen={(trigger) => openCustomizationSection("music", trigger)} />
+                ) : null}
                 <span className="profile-music-art is-muted" aria-hidden="true">♫</span>
                 <span className="profile-music-copy">
                   <span className="profile-music-label">Profile music</span>
                   <strong className="profile-music-title">No track yet</strong>
                   <span className="profile-music-credit">Search Audius for a commercial-safe track.</span>
                 </span>
-                <button
-                  className="profile-music-add"
-                  type="button"
-                  aria-label="Choose profile music"
-                  onClick={startProfileMusicSetup}
-                >
-                  Add
-                </button>
+                {!editing ? (
+                  <button
+                    className="profile-music-add"
+                    type="button"
+                    aria-label="Choose profile music"
+                    onClick={(event) => startProfileMusicSetup(event.currentTarget)}
+                  >
+                    Add
+                  </button>
+                ) : null}
               </div>
             ) : null
           ) : null}
         </div>
 
         <div className="profile-content-grid">
-          <section className="profile-about-card panel dark-panel" data-profile-color={displayCustomization.profileCardsColor}>
+          <section
+            className={`profile-about-card panel dark-panel${canCustomizeSections ? " profile-customizable" : ""}`}
+            data-customize-section={canCustomizeSections ? "cards" : undefined}
+            onClick={canCustomizeSections ? handleCustomizeSectionClick("cards") : undefined}
+            data-profile-color={displayCustomization.profileCardsColor}
+            style={cardsBackground ? { background: cardsBackground } : undefined}
+          >
+            {canCustomizeSections ? (
+              <CustomizeHandle section="cards" label="Customize about card colors" onOpen={(trigger) => openCustomizationSection("cards", trigger)} />
+            ) : null}
             <div className="profile-section-heading"><h2>About</h2>{isOwner && editing ? <span className="tag">Editing</span> : null}</div>
             {isOwner && editing ? (
               <>
@@ -1293,12 +1542,21 @@ export function ProfileSpace({
             </div>
           </section>
 
-          <section className="profile-badges-card panel dark-panel" data-profile-color={displayCustomization.profileCardsColor}>
+          <section
+            className={`profile-badges-card panel dark-panel${canCustomizeSections ? " profile-customizable" : ""}`}
+            data-customize-section={canCustomizeSections ? "cards" : undefined}
+            onClick={canCustomizeSections ? handleCustomizeSectionClick("cards") : undefined}
+            data-profile-color={displayCustomization.profileCardsColor}
+            style={cardsBackground ? { background: cardsBackground } : undefined}
+          >
+            {canCustomizeSections ? (
+              <CustomizeHandle section="cards" label="Customize badges card colors" onOpen={(trigger) => openCustomizationSection("cards", trigger)} />
+            ) : null}
             <div className="profile-section-heading">
               <h2>Badges</h2>
               <span className="muted">{earnedBadges.length} Total Badges</span>
             </div>
-            <p className="badge-demo-note">Badge dates, assignments, and eligibility totals are demo data; event tracking is not connected.</p>
+            <p className="badge-demo-note">Badge history for seeded demo accounts is sample data. Your progress uses activity in this browser.</p>
             {isOwner && editing ? (
               <>
                 <p className="badge-edit-hint">Select badges to display, then drag selected badges to reorder them.</p>
@@ -1313,6 +1571,7 @@ export function ProfileSpace({
                   const selectable = isOwner && editing;
                   const selectedIndex = profileEdit.draft.visibleBadgeSlugs.indexOf(badge.slug);
                   const isBeingDragged = activeBadgeDrag?.slug === badge.slug;
+                  const rewardLabels = canViewUnlockDetails ? getBadgeRewardLabels(badge.slug) : [];
 
                   return (
                     <div
@@ -1391,6 +1650,12 @@ export function ProfileSpace({
                           <div>
                             <strong>{badge.label}</strong>
                             <p>{badge.description}</p>
+                            {canViewUnlockDetails ? (
+                              <p className="badge-popup-requirement">Requirement: {badge.requirement}</p>
+                            ) : null}
+                            {rewardLabels.length > 0 ? (
+                              <p className="badge-popup-reward">Reward: {rewardLabels.join(" · ")}</p>
+                            ) : null}
                           </div>
                           {!selectable ? <button type="button" aria-label="Dismiss badge details" onClick={() => setIsBadgePopupClosing(true)}>×</button> : null}
                         </div>
@@ -1418,15 +1683,22 @@ export function ProfileSpace({
                 ) : null}
               </div>
             ) : null}
+            {isOwner && !editing ? <ProfileBadgeGuide entries={badgeGuideEntries} /> : null}
           </section>
         </div>
 
         {profileDailyPhoto ? (
           <section
-            className="profile-daily-photo panel dark-panel"
+            className={`profile-daily-photo panel dark-panel${canCustomizeSections ? " profile-customizable" : ""}`}
+            data-customize-section={canCustomizeSections ? "cards" : undefined}
+            onClick={canCustomizeSections ? handleCustomizeSectionClick("cards") : undefined}
             data-profile-color={displayCustomization.profileCardsColor}
+            style={cardsBackground ? { background: cardsBackground } : undefined}
             aria-labelledby="profile-daily-photo-heading"
           >
+            {canCustomizeSections ? (
+              <CustomizeHandle section="cards" label="Customize daily picture card colors" onOpen={(trigger) => openCustomizationSection("cards", trigger)} />
+            ) : null}
             <div className="profile-section-heading">
               <div>
                 <p className="eyebrow">Today</p>
@@ -1509,14 +1781,20 @@ export function ProfileSpace({
                 </div>
               ) : null}
               {visibleProfilePosts.map((post) => (
-                <FeedPostCard
+                <div
                   key={post.id}
-                  post={post}
-                  onRepost={isOwner ? repostPost : undefined}
-                  canRepost={isOwner}
-                  viewerId={viewer.id}
-                  viewerVerificationType={viewer.verificationType ?? "standard"}
-                />
+                  className={canCustomizeSections ? "profile-customizable" : undefined}
+                  data-customize-section={canCustomizeSections ? "cards" : undefined}
+                  onClick={canCustomizeSections ? handleCustomizeSectionClick("cards") : undefined}
+                >
+                  <FeedPostCard
+                    post={post}
+                    onRepost={isOwner ? repostPost : undefined}
+                    canRepost={isOwner}
+                    viewerId={viewer.id}
+                    viewerVerificationType={viewer.verificationType ?? "standard"}
+                  />
+                </div>
               ))}
             </div>
             {hasMoreProfilePosts ? (
@@ -1535,6 +1813,7 @@ export function ProfileSpace({
 
       </section>
 
+      {/* Revamp test: the old full customization dialog stays here for now.
       {isOwner && isCustomizing ? (
         <ProfileCustomizationDialog
           account={account}
@@ -1542,6 +1821,7 @@ export function ProfileSpace({
           nameColor={nameColor}
           bannerBackground={bannerBackground}
           eligibility={cosmeticEligibility}
+          showUnlockDetails={canViewUnlockDetails}
           developerPreviewEnabled={developerCosmeticsPreview}
           developerCatalogVisible={developerCatalogVisible}
           developerPreviewCustomization={developerPreviewCustomization}
@@ -1559,6 +1839,33 @@ export function ProfileSpace({
           onClose={finishCustomization}
         />
       ) : null}
+      */}
+      {isOwner && !editing && customizationSection ? (
+        <ProfileCustomizationDialog
+          section={customizationSection}
+          account={account}
+          customization={displayCustomization}
+          nameColor={nameColor}
+          bannerBackground={bannerBackground}
+          eligibility={cosmeticEligibility}
+          showUnlockDetails={canViewUnlockDetails}
+          developerPreviewEnabled={developerCosmeticsPreview}
+          developerCatalogVisible={developerCatalogVisible}
+          developerPreviewCustomization={developerPreviewCustomization}
+          musicPromptActive={musicPromptActive}
+          onToggleDeveloperCatalog={toggleDeveloperCatalog}
+          onClearDeveloperPreview={() => setDeveloperPreviewCustomization({})}
+          onChooseNameColor={(value, status) => {
+            chooseCosmetic("nameColor", value, status);
+            if (status === "available") {
+              setSharedNameColor(value);
+            }
+          }}
+          onChooseCosmetic={chooseCosmetic}
+          onSelectMusic={chooseProfileMusic}
+          onClose={finishSectionCustomization}
+        />
+      ) : null}
 
       {connectionList ? (
         <PeopleDialog
@@ -1566,7 +1873,8 @@ export function ProfileSpace({
           countLabel={connectionCountLabel}
           people={connectionPeople}
           viewerId={viewer.id}
-          viewerNameColor={profileNameColorStyles[sharedNameColor]}
+          viewerNameColor={profileNameColorStyles[resolvedSharedNameColor]}
+          viewerNameColorClassName={getProfileNameColorClassName(resolvedSharedNameColor)}
           emptyMessage={connectionEmptyMessage}
           onClose={closeConnections}
         />

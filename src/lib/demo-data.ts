@@ -83,9 +83,9 @@ export const demoBadgeAssignments: Record<string, BadgeSlug[]> = {
   "user-1": ["founder", "founding-member", "first-conversation", "community-member", "first-prompt"],
   "user-2": ["first-conversation", "community-member", "first-prompt"],
   "user-3": ["first-post", "first-conversation", "community-member", "first-prompt"],
-  "user-4": ["first-post", "first-conversation", "community-member"],
-  "user-5": ["founding-member", "first-post", "community-member", "first-prompt"],
-  "user-6": ["first-post", "community-member"]
+  "user-4": ["first-post", "first-conversation", "community-member", "community-contributor"],
+  "user-5": ["founding-member", "first-post", "community-member", "first-prompt", "prompt-regular"],
+  "user-6": ["first-post", "community-member", "one-year-supporting"]
 };
 export const demoBadgeAsOf = "2026-10-12T00:00:00Z";
 export const demoPostCounts: Record<string, number> = {

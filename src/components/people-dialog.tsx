@@ -51,11 +51,13 @@ export function PersonAvatar({
 export function PersonName({
   person,
   className,
+  nameClassName,
   href,
   style
 }: {
   person: DemoPerson;
   className: string;
+  nameClassName?: string;
   href: string | null;
   style?: CSSProperties;
 }) {
@@ -69,9 +71,11 @@ export function PersonName({
   return (
     <span className={className} style={style}>
       {href ? (
-        <Link className="like-person-link" href={href}>
+        <Link className={nameClassName ? `like-person-link ${nameClassName}` : "like-person-link"} href={href}>
           {person.displayName}
         </Link>
+      ) : nameClassName ? (
+        <span className={nameClassName}>{person.displayName}</span>
       ) : (
         person.displayName
       )}
@@ -97,6 +101,7 @@ export function PeopleDialog({
   roleById,
   viewerId,
   viewerNameColor,
+  viewerNameColorClassName,
   emptyMessage,
   note,
   onClose
@@ -107,6 +112,7 @@ export function PeopleDialog({
   roleById?: Readonly<Record<string, string>>;
   viewerId: string | null;
   viewerNameColor: string;
+  viewerNameColorClassName?: string;
   emptyMessage: string;
   note?: string;
   onClose: () => void;
@@ -225,6 +231,7 @@ export function PeopleDialog({
                     <PersonName
                       person={person}
                       className="likes-dialog-name"
+                      nameClassName={isViewer ? viewerNameColorClassName : undefined}
                       href={href}
                       style={isViewer ? { color: viewerNameColor } : undefined}
                     />

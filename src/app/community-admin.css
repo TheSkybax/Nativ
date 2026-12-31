@@ -346,7 +346,7 @@
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--surface-secondary);
+  background: var(--surface-secondary-bg);
 }
 
 .community-rule-number {
@@ -445,7 +445,7 @@
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--surface-primary);
+  background: var(--surface-primary-bg);
   color: var(--text-primary);
 }
 
@@ -527,7 +527,7 @@
   border: 1px solid var(--line);
   border-left: 3px solid var(--brand-teal);
   border-radius: 12px;
-  background: var(--surface-secondary);
+  background: var(--surface-secondary-bg);
 }
 
 .community-announcement.is-preview {
@@ -633,7 +633,7 @@
   padding: 9px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--surface-secondary);
+  background: var(--surface-primary-bg);
   color: var(--text-primary);
   font: inherit;
   font-size: 0.85rem;
@@ -679,7 +679,7 @@
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--surface-secondary);
+  background: var(--surface-secondary-bg);
 }
 
 .community-person-avatar {
@@ -879,7 +879,7 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 12px 13px;
-  background: var(--surface-secondary);
+  background: var(--surface-primary-bg);
   color: var(--text-primary);
 }
 
@@ -979,7 +979,7 @@
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 22px;
-  background: var(--surface-primary, var(--panel));
+  background: var(--surface-primary-bg);
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
 }
 
@@ -1054,7 +1054,7 @@
   padding: 13px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--surface-secondary);
+  background: var(--surface-secondary-bg);
 }
 
 .community-match-icon {
@@ -1189,7 +1189,7 @@
 /* Directory search */
 
 .community-search input {
-    background: var(--surface-secondary);
+  background: var(--surface-primary-bg);
   color: var(--text-primary);
 }
 
@@ -1396,7 +1396,7 @@
 [data-theme="light"] .community-inline-row textarea,
 [data-theme="light"] .community-setting select,
 [data-theme="light"] .community-moderator-form select {
-  background: #fbfdfc;
+  background: var(--surface-primary-bg);
 }
 
 /* Responsive */
@@ -1555,7 +1555,7 @@
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--surface-secondary);
+  background: var(--surface-secondary-bg);
   cursor: pointer;
 }
 
@@ -1598,7 +1598,7 @@
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--surface-secondary);
+  background: var(--surface-primary-bg);
   color: var(--text-primary);
   font: inherit;
   font-size: 0.85rem;
@@ -1707,7 +1707,7 @@
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--surface-secondary);
+  background: var(--surface-secondary-bg);
 }
 
 .community-audit-body {

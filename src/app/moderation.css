@@ -81,7 +81,7 @@
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--surface-secondary);
+  background: var(--surface-secondary-bg);
 }
 
 .founder-admin-day-head {
@@ -246,7 +246,7 @@
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--surface-secondary);
+  background: var(--surface-secondary-bg);
 }
 
 .moderation-account-row.is-banned {
@@ -318,7 +318,7 @@
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgba(7, 21, 37, 0.55);
+  background: var(--surface-primary-bg);
   color: var(--text-primary);
   font: inherit;
   font-size: 0.78rem;
@@ -609,10 +609,6 @@
   color: #a62a2a;
 }
 
-[data-theme="light"] .moderation-reason-field input {
-  background: rgba(255, 255, 255, 0.78);
-}
-
 [data-theme="light"] .moderation-moderator-pill {
   border-color: rgba(84, 96, 112, 0.35);
   color: #4f5b6b;
@@ -726,7 +722,7 @@
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--surface-primary);
+  background: var(--surface-primary-bg);
   color: var(--text-primary);
   font: inherit;
   font-weight: 400;
@@ -843,7 +839,7 @@
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--surface-secondary);
+  background: var(--surface-secondary-bg);
   color: var(--text-primary);
   font-weight: 600;
   white-space: pre-wrap;
@@ -856,7 +852,7 @@
   padding: 5px 10px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: var(--surface-secondary);
+  background: var(--surface-secondary-bg);
   color: var(--muted);
   font-size: 0.72rem;
   font-weight: 700;
@@ -877,7 +873,7 @@
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--surface-secondary);
+  background: var(--surface-secondary-bg);
 }
 
 .ban-appeal-row-head {
@@ -934,7 +930,7 @@
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--surface-primary);
+  background: var(--surface-primary-bg);
   color: var(--text-primary);
   font-size: 0.86rem;
   line-height: 1.5;

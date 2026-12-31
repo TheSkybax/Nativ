@@ -93,7 +93,7 @@
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--surface-secondary);
+  background: var(--surface-primary-bg);
   color: var(--text-primary);
   font: inherit;
   font-weight: 500;
@@ -141,7 +141,7 @@
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--surface-secondary);
+  background: var(--surface-secondary-bg);
 }
 
 .founder-admin-account-avatar {
@@ -242,7 +242,7 @@
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--surface-secondary);
+  background: var(--surface-secondary-bg);
 }
 
 .founder-admin-ad-preview {
@@ -251,7 +251,7 @@
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgba(7, 21, 37, 0.96);
+  background: var(--surface-primary-bg);
 }
 
 .founder-admin-ad-preview img {
@@ -519,7 +519,7 @@
 }
 
 [data-theme="light"] .founder-admin-ad-preview {
-  background: var(--surface-secondary);
+  background: var(--surface-primary-bg);
 }
 
 [data-theme="light"] .founder-admin-ad-slot {

@@ -83,6 +83,18 @@ describe("profile editing", () => {
     });
   });
 
+  it("reveals newly earned badges without changing saved hidden ones", () => {
+    const state = createProfileEditState({ ...savedProfile, visibleBadgeSlugs: ["founder"] });
+    const revealed = profileEditReducer(state, {
+      type: "reveal-badges",
+      slugs: ["first-post", "founder"]
+    });
+
+    expect(revealed.saved.visibleBadgeSlugs).toEqual(["founder", "first-post"]);
+    expect(revealed.draft.visibleBadgeSlugs).toEqual(["founder", "first-post"]);
+    expect(profileEditReducer(revealed, { type: "reveal-badges", slugs: ["founder"] })).toBe(revealed);
+  });
+
   it("reorders visible badges in the draft and saves the new order", () => {
     const editing = profileEditReducer(createProfileEditState(savedProfile), { type: "open" });
     const reordered = profileEditReducer(editing, {

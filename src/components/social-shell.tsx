@@ -23,7 +23,7 @@ import { contentFilterOptions,
   type ContentFilter,
   type ContentFilterSelection
 } from "@/lib/following-filters";
-import { profileNameColorStyles } from "@/lib/personalization";
+import { getProfileNameColorClassName, profileNameColorStyles } from "@/lib/personalization";
 import { filterPostsBySearch } from "@/lib/post-search";
 import {
   COMMUNITY_RECENT_SEARCHES_KEY,
@@ -60,6 +60,7 @@ import { PostComposer, type ComposerPostDraft } from "./post-composer";
 import { ProfileAvatar } from "./profile-avatar";
 import { useProfileAppearance } from "./profile-appearance-provider";
 import { usePostMutations } from "./post-mutations-provider";
+import { useResolvedProfileNameColor } from "./viewer-badge-provider";
 import { useRootBackdrop } from "./use-root-backdrop";
 import { NativLogo } from "./nativ-logo";
 import { MailLink } from "./mail-link";
@@ -77,7 +78,8 @@ export function AppShell({
   children: ReactNode;
   adFree?: boolean;
 }) {
-  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
+  const { displayName: profileDisplayName } = useProfileAppearance();
+  const nameColor = useResolvedProfileNameColor();
   const { user: viewer, signOut } = useAuth();
   const { moderatorIds, warnings } = useSiteModeration();
   const adFreeState = useAdFree();
@@ -113,7 +115,7 @@ export function AppShell({
                   userId={viewer.id}
                   fallback={viewer.avatar ?? viewerName?.slice(0, 2) ?? "NA"}
                 />
-                <span style={{ color: profileNameColorStyles[nameColor] }}>
+                <span className={getProfileNameColorClassName(nameColor) || undefined} style={{ color: profileNameColorStyles[nameColor] }}>
                   {viewerName || viewer.displayName || "Member"}
                 </span>
                 {viewer.verified ? (

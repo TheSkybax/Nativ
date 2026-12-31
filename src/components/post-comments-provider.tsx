@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
+  countAddedCommentsByUser,
   createCommentOverrides,
   findCommentWithOverrides,
   getCommentsWithOverrides,
@@ -20,6 +21,8 @@ type PostCommentsContextValue = {
   addComment: (postId: string, comment: PostComment) => void;
   updateComment: (commentId: string, text: string) => void;
   deleteComment: (commentId: string) => void;
+  /** Comments posted by one account in this session, for badge progress. */
+  getAuthoredCommentCount: (userId: string) => number;
 };
 
 const PostCommentsContext = createContext<PostCommentsContextValue | null>(null);
@@ -109,9 +112,14 @@ export function PostCommentsProvider({ children }: { children: ReactNode }) {
     [user]
   );
 
+  const getAuthoredCommentCount = useCallback(
+    (userId: string) => countAddedCommentsByUser(overrides, userId),
+    [overrides]
+  );
+
   const value = useMemo(
-    () => ({ getComments, addComment, updateComment, deleteComment }),
-    [addComment, deleteComment, getComments, updateComment]
+    () => ({ getComments, addComment, updateComment, deleteComment, getAuthoredCommentCount }),
+    [addComment, deleteComment, getAuthoredCommentCount, getComments, updateComment]
   );
 
   return (

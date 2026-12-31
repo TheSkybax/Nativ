@@ -8,9 +8,9 @@ import {
   demoDiscoveryPosts,
   demoPostCounts,
   demoPosts,
-  demoProfileCustomization,
   demoUsers
 } from "./demo-data";
+import { getSeededProfileCustomization } from "./profile-customization-seed";
 import {
   extraDiscoveryPosts,
   type ExtraDiscoveryPost
@@ -47,6 +47,8 @@ export type ProfileRecord = {
   visibleBadgeSlugs: BadgeSlug[];
   posts: FeedPost[];
   accountAgeDays: number;
+  /** Original-post total used by badge rules. Seeded accounts keep demo history. */
+  badgePostCount: number;
 };
 
 type ProfileDetails = {
@@ -100,47 +102,37 @@ const demoProfileMusic = {
 const profileDetails: Record<string, ProfileDetails> = {
   "user-1": {
     customization: {
-      ...demoProfileCustomization,
+      ...getSeededProfileCustomization("user-1"),
       music: demoProfileMusic.lofi
     }
   },
   "user-2": {
     customization: {
-      theme: "sunset",
-      background: "sunset",
-      nameColor: "gold",
+      ...getSeededProfileCustomization("user-2"),
       music: demoProfileMusic.rain
     }
   },
   "user-3": {
     customization: {
-      theme: "forest",
-      background: "aurora",
-      nameColor: "sage",
+      ...getSeededProfileCustomization("user-3"),
       music: demoProfileMusic.ambient
     }
   },
   "user-4": {
     customization: {
-      theme: "forest",
-      background: "gradient-green",
-      nameColor: "sage",
+      ...getSeededProfileCustomization("user-4"),
       music: demoProfileMusic.lofiNoDerivs
     }
   },
   "user-5": {
     customization: {
-      theme: "lilac",
-      background: "gradient-blue",
-      nameColor: "gold",
+      ...getSeededProfileCustomization("user-5"),
       music: demoProfileMusic.chill
     }
   },
   "user-6": {
     customization: {
-      theme: "midnight",
-      background: "gradient-purple",
-      nameColor: "nativ",
+      ...getSeededProfileCustomization("user-6"),
       music: null
     }
   }
@@ -231,7 +223,8 @@ export const demoProfiles: ProfileRecord[] = demoUsers.flatMap((user) => {
     badges,
     visibleBadgeSlugs: badges.map((badge) => badge.slug),
     posts: postsFor(user.id),
-    accountAgeDays: getAccountAgeDays(user.createdAt, new Date(demoBadgeAsOf))
+    accountAgeDays: getAccountAgeDays(user.createdAt, new Date(demoBadgeAsOf)),
+    badgePostCount
   }];
 });
 
@@ -258,7 +251,8 @@ export function createKnownPersonProfile(person: DemoPerson): ProfileRecord {
     badges: [],
     visibleBadgeSlugs: [],
     posts: [],
-    accountAgeDays: getAccountAgeDays(createdAt, new Date(demoBadgeAsOf))
+    accountAgeDays: getAccountAgeDays(createdAt, new Date(demoBadgeAsOf)),
+    badgePostCount: 0
   };
 }
 
@@ -267,17 +261,20 @@ export function createKnownPersonProfile(person: DemoPerson): ProfileRecord {
  * own profile, with no borrowed history.
  */
 export function createDerivedProfile(user: AuthSession): ProfileRecord {
+  const createdAt = user.createdAt ?? new Date().toISOString();
+
   return {
     account: {
       ...user,
-      createdAt: new Date().toISOString(),
+      createdAt,
       joinedLabel: "Joined this month"
     },
     customization: buildProfileCustomization(),
     badges: [],
     visibleBadgeSlugs: [],
     posts: [],
-    accountAgeDays: 0
+    accountAgeDays: getAccountAgeDays(createdAt),
+    badgePostCount: 0
   };
 }
 

@@ -7,7 +7,8 @@ import { createPortal } from "react-dom";
 import { useAuth } from "@/components/auth-provider";
 import { useCommunityStore } from "@/components/community-store-provider";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
-import { profileNameColorStyles } from "@/lib/personalization";
+import { useResolvedProfileNameColor } from "@/components/viewer-badge-provider";
+import { getProfileNameColorClassName, profileNameColorStyles } from "@/lib/personalization";
 import {
   canModerateCommunityMember,
   getCommunityKickNotice,
@@ -463,7 +464,8 @@ function CommentItem({
   interactionsLocked?: boolean;
 }) {
   const { user } = useAuth();
-  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
+  const { displayName: profileDisplayName, getHeaderThemeForUser } = useProfileAppearance();
+  const nameColor = useResolvedProfileNameColor();
   const { updateComment, deleteComment } = usePostComments();
   const viewerId = user?.id;
   const viewerDisplayName = user
@@ -474,6 +476,9 @@ function CommentItem({
       ? viewerDisplayName
       : comment.displayName;
   const isOwn = Boolean(user && comment.userId === user.id);
+  // The author's header color gives their comment a muted background.
+  const commentTheme = getHeaderThemeForUser(comment.userId);
+  const commentNameColorClassName = comment.userId === viewerId ? getProfileNameColorClassName(nameColor) : "";
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(comment.text);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -570,7 +575,7 @@ function CommentItem({
   }
 
   return (
-    <div ref={itemRef} className="comment-item">
+    <div ref={itemRef} className="comment-item" data-comment-theme={commentTheme}>
       <Link href={getProfileHref(comment.userId)} className="avatar-link" aria-label={`View ${comment.displayName}'s profile`}>
         <ProfileAvatar
           className="mini-avatar"
@@ -578,10 +583,10 @@ function CommentItem({
           fallback={comment.avatar}
         />
       </Link>
-      <div>
+      <div className="comment-body">
         <span className="comment-author-line">
           <Link
-            className="comment-author"
+            className={commentNameColorClassName ? `comment-author ${commentNameColorClassName}` : "comment-author"}
             href={getProfileHref(comment.userId)}
             style={comment.userId === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}
           >
@@ -689,7 +694,8 @@ export function FeedPostCard({
   const { blockedPairs } = useBlocks();
   const { communities, kickMember, banMember, logDeletedPost } = useCommunityStore();
   const { joinedIds, removeMembership } = useCommunityMembership();
-  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
+  const { displayName: profileDisplayName } = useProfileAppearance();
+  const nameColor = useResolvedProfileNameColor();
   const viewerDisplayName = sessionUser
     ? profileDisplayName ?? sessionUser.displayName ?? "You"
     : null;
@@ -1216,6 +1222,7 @@ export function FeedPostCard({
             <span className="repost-icon" aria-hidden="true">↻</span>{" "}
             <PersonLink
               userId={currentPost.repostedBy.id}
+              className={currentPost.repostedBy.id === viewerId ? getProfileNameColorClassName(nameColor) || undefined : undefined}
               style={currentPost.repostedBy.id === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}
             >
               {currentPost.repostedBy.id === viewerId && viewerDisplayName
@@ -1354,7 +1361,7 @@ export function FeedPostCard({
               </a>
             ) : (
               <Link className="post-author-link" href={getProfileHref(currentPost.authorId)}>
-                <span style={currentPost.authorId === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}>
+                <span className={currentPost.authorId === viewerId ? getProfileNameColorClassName(nameColor) || undefined : undefined} style={currentPost.authorId === viewerId ? { color: profileNameColorStyles[nameColor] } : undefined}>
                   {currentPost.authorId === viewerId && viewerDisplayName
                     ? viewerDisplayName
                     : currentPost.author?.displayName ?? "Community member"}

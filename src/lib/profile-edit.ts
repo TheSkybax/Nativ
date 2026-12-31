@@ -18,6 +18,7 @@ export type ProfileEditAction =
   | { type: "sync-display-name"; displayName: string }
   | { type: "sync-avatar-image"; image: string | null }
   | { type: "toggle-badge"; slug: string; visible: boolean }
+  | { type: "reveal-badges"; slugs: string[] }
   | { type: "reorder-badge"; slug: string; targetIndex: number }
   | { type: "restore-badge-order"; slugs: string[] }
   | { type: "save" }
@@ -99,6 +100,31 @@ export function profileEditReducer(state: ProfileEditState, action: ProfileEditA
             : state.draft.visibleBadgeSlugs.filter((slug) => slug !== action.slug)
         }
       };
+    case "reveal-badges": {
+      // Newly earned badges show on the profile once. A badge the owner hides
+      // later stays hidden until they add it again.
+      const addMissing = (slugs: string[]) => {
+        const additions = action.slugs.filter((slug) => !slugs.includes(slug));
+        return additions.length > 0 ? [...slugs, ...additions] : slugs;
+      };
+      const savedVisible = addMissing(state.saved.visibleBadgeSlugs);
+      const draftVisible = addMissing(state.draft.visibleBadgeSlugs);
+      if (savedVisible === state.saved.visibleBadgeSlugs && draftVisible === state.draft.visibleBadgeSlugs) {
+        return state;
+      }
+
+      return {
+        ...state,
+        saved:
+          savedVisible === state.saved.visibleBadgeSlugs
+            ? state.saved
+            : { ...state.saved, visibleBadgeSlugs: savedVisible },
+        draft:
+          draftVisible === state.draft.visibleBadgeSlugs
+            ? state.draft
+            : { ...state.draft, visibleBadgeSlugs: draftVisible }
+      };
+    }
     case "reorder-badge": {
       if (!state.editing) {
         return state;

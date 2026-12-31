@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { BadgeIcon } from "@/components/badge-icon";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { ProfileMusicChoices } from "@/components/profile-music-choices";
 import {
@@ -11,59 +10,76 @@ import {
 } from "@/components/profile-music-provider";
 import { VerifiedSeal } from "@/components/verified-seal";
 import {
-  getBadge,
-  getLockedProfileBadges,
   getProfileCosmeticStatus,
+  getProfileNameColorClassName,
+  getProfileCosmeticUnlockDescription,
+  getProfileCosmeticUnlockHint,
+  getProfileCosmeticUnlockNote,
   getVisibleProfileCosmeticOptions,
+  getVisibleProfileNameColorOptions,
+  profileNameShineLabel,
+  resolveProfileNameColor,
   profileCardsColorOptions,
   profileHeaderBackgroundOptions,
-  profileNameColorOptions,
   profilePanelColorOptions,
+  profileBackgroundPatternLabels,
+  profileCustomizationSectionDetails,
   type ProfileColorOption,
   type ProfileCosmeticEligibility,
   type ProfileCosmeticStatus,
-  type ProfileCosmeticUnlock,
-  type ProfileCustomization
+  type ProfileCustomization,
+  type ProfileCustomizationSection
 } from "@/lib/personalization";
 import type { ProfileAccount } from "@/lib/demo-profiles";
 import type { ProfileMusicSelection } from "@/lib/profile-music";
+
+type ColorHint = {
+  text: string;
+  left: number;
+  top: number;
+  placement: "above" | "below";
+};
+
+function getSwatchStyle(swatch: string, effect: "shine" | undefined) {
+  return effect === "shine"
+    ? { background: swatch, boxShadow: `0 0 6px ${swatch}` }
+    : { background: swatch };
+}
 
 function ColorChoiceGroup<T extends string>({
   label,
   options,
   selected,
   eligibility,
+  showUnlockDetails,
   developerPreview,
+  patternEnabled,
+  patternScope = "this color",
+  initialExpanded = false,
+  onTogglePattern,
+  onShowHint,
+  onHideHint,
   onSelect
 }: {
   label: string;
   options: readonly ProfileColorOption<T>[];
   selected: T;
   eligibility: ProfileCosmeticEligibility;
+  showUnlockDetails: boolean;
   developerPreview: boolean;
+  patternEnabled?: boolean;
+  patternScope?: string;
+  initialExpanded?: boolean;
+  onTogglePattern?: (enabled: boolean) => void;
+  onShowHint: (element: HTMLElement, text: string) => void;
+  onHideHint: () => void;
   onSelect: (value: T, status: ProfileCosmeticStatus) => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(initialExpanded);
   const visibleOptions = getVisibleProfileCosmeticOptions(options, eligibility, developerPreview);
   const selectedOption = visibleOptions.find((option) => option.value === selected);
+  const patternLabel = selectedOption?.pattern ? profileBackgroundPatternLabels[selectedOption.pattern] : null;
   const sectionId = `customization-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
-
-  function getUnlockDescription(unlock: ProfileCosmeticUnlock | undefined) {
-    if (!unlock) {
-      return "";
-    }
-
-    switch (unlock.method) {
-      case "earned-badge":
-        return `Requires ${getBadge(unlock.badgeSlug).label}`;
-      case "event-eligibility":
-        return "Requires event eligibility";
-      case "free-promotion":
-        return "Requires an explicit free promotion grant";
-      case "account-age":
-        return `Requires an account age of ${unlock.days} days`;
-    }
-  }
 
   return (
     <fieldset className="customization-color-group">
@@ -73,7 +89,10 @@ function ColorChoiceGroup<T extends string>({
           type="button"
           aria-expanded={expanded}
           aria-controls={`${sectionId}-options`}
-          onClick={() => setExpanded(!expanded)}
+          onClick={() => {
+            onHideHint();
+            setExpanded(!expanded);
+          }}
         >
           <span>{label}</span>
           <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -83,41 +102,91 @@ function ColorChoiceGroup<T extends string>({
       </legend>
       {!expanded && selectedOption ? (
         <div className="customization-color-group-selection">
-          <span className="customization-color-swatch" style={{ background: selectedOption.swatch }} aria-hidden="true" />
+          <span className="customization-color-swatch" style={getSwatchStyle(selectedOption.swatch, selectedOption.effect)} aria-hidden="true" />
           <span>{selectedOption.label}</span>
-          {developerPreview ? (
+          {selectedOption.effect === "shine" ? <small className="customization-option-effect">{profileNameShineLabel}</small> : null}
+          {showUnlockDetails ? (
             <small className={`customization-option-status status-${getProfileCosmeticStatus(selectedOption, eligibility)}`}>
               {getProfileCosmeticStatus(selectedOption, eligibility)}
             </small>
           ) : null}
         </div>
       ) : null}
+      {patternLabel && onTogglePattern ? (
+        <button
+          className="customization-pattern-toggle"
+          type="button"
+          role="checkbox"
+          aria-checked={Boolean(patternEnabled)}
+          aria-label={`${patternLabel} pattern`}
+          aria-describedby={`${sectionId}-pattern-hint`}
+          onClick={() => onTogglePattern(!patternEnabled)}
+        >
+          <span className="customization-pattern-check" aria-hidden="true">
+            <svg viewBox="0 0 12 12" focusable="false">
+              <path d="m2.2 6.2 2.4 2.4 5.2-5.3" />
+            </svg>
+          </span>
+          <span className="customization-pattern-copy">
+            <strong>{patternLabel} pattern</strong>
+            <small id={`${sectionId}-pattern-hint`}>
+              {patternEnabled ? `Added to ${patternScope}` : `Optional · tick to add to ${patternScope}`}
+            </small>
+          </span>
+        </button>
+      ) : null}
       <div id={`${sectionId}-options`} className="customization-color-options" hidden={!expanded}>
         {visibleOptions.map((option) => {
           const status = getProfileCosmeticStatus(option, eligibility);
           const unlocked = status === "available";
           const statusLabel = status === "unreleased" ? "Unreleased" : status === "locked" ? "Locked" : "Available";
-          const unlockDescription = getUnlockDescription(option.unlock);
-          const accessibleStatus = developerPreview
-            ? `, ${statusLabel.toLowerCase()}${unlockDescription ? `; ${unlockDescription}` : ""}`
+          // Unlock requirements are secret for every account but the founder.
+          const unlockDescription = showUnlockDetails
+            ? getProfileCosmeticUnlockDescription(option.unlock, eligibility)
+            : "";
+          const unlockNote = showUnlockDetails
+            ? getProfileCosmeticUnlockNote(option, eligibility)
+            : "";
+          const unlockHint = showUnlockDetails
+            ? getProfileCosmeticUnlockHint(option, eligibility)
+            : "";
+          const effectDescription = option.effect === "shine" ? profileNameShineLabel : "";
+          const colorHint = unlockHint
+            ? effectDescription
+              ? `${unlockHint} · ${effectDescription}`
+              : unlockHint
+            : "";
+          const accessibleStatus = showUnlockDetails
+            ? `, ${statusLabel.toLowerCase()}${unlockDescription ? `; ${unlockDescription}` : ""}${unlockNote ? `. ${unlockNote}` : ""}`
             : "";
           return (
             <button
               key={option.value}
-              className={`customization-color-option${developerPreview ? ` is-${status}` : ""}`}
+              className={`customization-color-option is-${status}`}
               data-cosmetic-status={developerPreview ? status : undefined}
               type="button"
-              aria-label={`${option.label}${accessibleStatus}`}
+              aria-label={`${option.label}${effectDescription ? `, ${effectDescription.toLowerCase()}` : ""}${accessibleStatus}`}
               aria-pressed={selected === option.value}
-              disabled={!unlocked && !developerPreview}
-              onClick={() => onSelect(option.value, status)}
+              aria-disabled={!unlocked && !developerPreview ? true : undefined}
+              onMouseEnter={colorHint ? (event) => onShowHint(event.currentTarget, colorHint) : undefined}
+              onMouseLeave={onHideHint}
+              onFocus={colorHint ? (event) => onShowHint(event.currentTarget, colorHint) : undefined}
+              onBlur={onHideHint}
+              onClick={() => {
+                if (!unlocked && !developerPreview) {
+                  return;
+                }
+                onSelect(option.value, status);
+              }}
             >
-              <span className="customization-color-swatch" style={{ background: option.swatch }} aria-hidden="true" />
+              <span className="customization-color-swatch" style={getSwatchStyle(option.swatch, option.effect)} aria-hidden="true" />
               <span>{option.label}</span>
-              {developerPreview ? (
+              {effectDescription ? <small className="customization-option-effect">{effectDescription}</small> : null}
+              {showUnlockDetails ? (
                 <>
                   <small className={`customization-option-status status-${status}`}>{statusLabel}</small>
                   {unlockDescription ? <small className="customization-option-requirement">{unlockDescription}</small> : null}
+                  {unlockNote ? <small className="customization-option-note">{unlockNote}</small> : null}
                 </>
               ) : null}
             </button>
@@ -133,11 +202,13 @@ function ColorChoiceGroup<T extends string>({
  * trap, Escape, backdrop click, scroll lock and an inert app shell.
  */
 export function ProfileCustomizationDialog({
+  section,
   account,
   customization,
   nameColor,
   bannerBackground,
   eligibility,
+  showUnlockDetails,
   developerPreviewEnabled,
   developerCatalogVisible,
   developerPreviewCustomization,
@@ -149,11 +220,14 @@ export function ProfileCustomizationDialog({
   onSelectMusic,
   onClose
 }: {
+  /** When set, the dialog shows only the controls for this profile area. */
+  section?: ProfileCustomizationSection;
   account: ProfileAccount;
   customization: ProfileCustomization;
   nameColor: string;
   bannerBackground: string;
   eligibility: ProfileCosmeticEligibility;
+  showUnlockDetails: boolean;
   developerPreviewEnabled: boolean;
   developerCatalogVisible: boolean;
   developerPreviewCustomization: Partial<ProfileCustomization>;
@@ -170,15 +244,57 @@ export function ProfileCustomizationDialog({
   onClose: () => void;
 }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const dialogBodyRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const onCloseRef = useRef(onClose);
   const titleId = useId();
+  const [hint, setHint] = useState<ColorHint | null>(null);
   const { playbackState } = useProfileMusicState();
   const { togglePlayback } = useProfileMusicControls();
-  const showDeveloperCatalog = developerPreviewEnabled && developerCatalogVisible;
-  const lockedBadges = showDeveloperCatalog
-    ? getLockedProfileBadges(eligibility.earnedBadgeSlugs)
-    : [];
+  const canUseDeveloperPreview = showUnlockDetails && developerPreviewEnabled;
+  const showDeveloperCatalog = canUseDeveloperPreview && developerCatalogVisible;
+  const visibleNameColorOptions = getVisibleProfileNameColorOptions(eligibility, showDeveloperCatalog);
+  const selectedNameColor = resolveProfileNameColor(customization.nameColor, eligibility);
+  const sectionDetails = section ? profileCustomizationSectionDetails[section] : null;
+  const showSection = (target: ProfileCustomizationSection) => !section || section === target;
+
+  useEffect(() => {
+    if (!hint) {
+      return;
+    }
+
+    const hideHint = () => setHint(null);
+    const scrollContainer = dialogBodyRef.current;
+    window.addEventListener("scroll", hideHint, true);
+    window.addEventListener("resize", hideHint);
+    scrollContainer?.addEventListener("scroll", hideHint);
+    return () => {
+      window.removeEventListener("scroll", hideHint, true);
+      window.removeEventListener("resize", hideHint);
+      scrollContainer?.removeEventListener("scroll", hideHint);
+    };
+  }, [hint]);
+
+  function showColorHint(element: HTMLElement, text: string) {
+    const rect = element.getBoundingClientRect();
+    const viewportPadding = 12;
+    const tooltipHalfWidth = Math.min(135, (window.innerWidth - viewportPadding * 2) / 2);
+    const left = Math.min(
+      Math.max(rect.left + rect.width / 2, tooltipHalfWidth + viewportPadding),
+      window.innerWidth - tooltipHalfWidth - viewportPadding
+    );
+    const placement = rect.top < 110 ? "below" : "above";
+    setHint({
+      text,
+      left,
+      top: placement === "below" ? rect.bottom + 8 : rect.top - 8,
+      placement
+    });
+  }
+
+  function hideColorHint() {
+    setHint((current) => (current ? null : current));
+  }
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -243,7 +359,7 @@ export function ProfileCustomizationDialog({
   // The "Add" music button opens this dialog with the music group expanded.
   // The dialog body owns the scroll, so bring that group into view.
   useEffect(() => {
-    if (!musicPromptActive) {
+    if (!musicPromptActive && section !== "music") {
       return;
     }
 
@@ -254,13 +370,13 @@ export function ProfileCustomizationDialog({
 
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
-  }, [musicPromptActive]);
+  }, [musicPromptActive, section]);
 
   return createPortal(
     <div className="profile-customization-dialog" onClick={releaseDialog}>
       <div
         ref={panelRef}
-        className="profile-customization-dialog-panel"
+        className={`profile-customization-dialog-panel${section ? " is-focused" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -268,8 +384,8 @@ export function ProfileCustomizationDialog({
       >
         <div className="profile-customization-dialog-head">
           <div>
-            <p className="eyebrow">Your look</p>
-            <h2 id={titleId}>Customization</h2>
+            <p className="eyebrow">{sectionDetails ? "Customize your profile" : "Your look"}</p>
+            <h2 id={titleId}>{sectionDetails ? sectionDetails.label : "Customization"}</h2>
           </div>
           <button
             ref={closeButtonRef}
@@ -281,7 +397,8 @@ export function ProfileCustomizationDialog({
             <span aria-hidden="true">×</span>
           </button>
         </div>
-        <div className="profile-customization-dialog-body" tabIndex={0} aria-label="Customization options">
+        <div ref={dialogBodyRef} className="profile-customization-dialog-body" tabIndex={0} aria-label="Customization options">
+          {!section || section === "name" || section === "header" ? (
           <div className="customization-preview-row">
             <div
               className="customization-header-preview"
@@ -297,7 +414,7 @@ export function ProfileCustomizationDialog({
                   fallback={account.avatar}
                 />
                 <span className="customization-preview-name">
-                  <strong style={{ color: nameColor }}>{account.displayName}</strong>
+                  <strong className={getProfileNameColorClassName(selectedNameColor) || undefined} style={{ color: nameColor }}>{account.displayName}</strong>
                   {account.verified ? (
                     <VerifiedSeal
                       className="profile-verified-seal"
@@ -313,7 +430,8 @@ export function ProfileCustomizationDialog({
               </div>
             </div>
           </div>
-          {developerPreviewEnabled ? (
+          ) : null}
+          {canUseDeveloperPreview ? (
             <button
               className="profile-action subtle-action developer-catalog-toggle"
               type="button"
@@ -321,59 +439,94 @@ export function ProfileCustomizationDialog({
               aria-controls="developer-cosmetic-catalog"
               onClick={onToggleDeveloperCatalog}
             >
-              {developerCatalogVisible ? "Hide locked options and badges" : "Show locked options and badges"}
+              {developerCatalogVisible ? "Hide developer preview controls" : "Show developer preview controls"}
             </button>
           ) : null}
           <div className="customization-color-groups" id="developer-cosmetic-catalog">
-            <ColorChoiceGroup
-              label="Profile name"
-              options={profileNameColorOptions}
-              selected={customization.nameColor}
-              eligibility={eligibility}
-              developerPreview={showDeveloperCatalog}
-              onSelect={onChooseNameColor}
-            />
-            <ColorChoiceGroup
-              label="Profile header color and buttons"
-              options={profileHeaderBackgroundOptions}
-              selected={customization.background}
-              eligibility={eligibility}
-              developerPreview={showDeveloperCatalog}
-              onSelect={(background, status) => onChooseCosmetic("background", background, status)}
-            />
-            <ColorChoiceGroup
-              label="Main profile panel"
-              options={profilePanelColorOptions}
-              selected={customization.profilePanelColor}
-              eligibility={eligibility}
-              developerPreview={showDeveloperCatalog}
-              onSelect={(profilePanelColor, status) => onChooseCosmetic("profilePanelColor", profilePanelColor, status)}
-            />
-            <ColorChoiceGroup
-              label="About, Badges, and Daily Picture panels"
-              options={profileCardsColorOptions}
-              selected={customization.profileCardsColor}
-              eligibility={eligibility}
-              developerPreview={showDeveloperCatalog}
-              onSelect={(profileCardsColor, status) => onChooseCosmetic("profileCardsColor", profileCardsColor, status)}
-            />
-            <ProfileMusicChoices
-              key={musicPromptActive ? "music-prompted" : "music-collapsed"}
-              selected={customization.music}
-              initialExpanded={musicPromptActive}
-              onPreviewStart={() => {
-                // Pause the profile song so the preview is the only sound.
-                if (playbackState === "playing") {
-                  togglePlayback();
-                }
-              }}
-              onSelect={onSelectMusic}
-            />
+            {showSection("name") ? (
+              <ColorChoiceGroup
+                label="Profile name"
+                options={visibleNameColorOptions}
+                selected={selectedNameColor}
+                eligibility={eligibility}
+                showUnlockDetails={showUnlockDetails}
+                developerPreview={showDeveloperCatalog}
+                initialExpanded={section === "name"}
+                onShowHint={showColorHint}
+                onHideHint={hideColorHint}
+                onSelect={onChooseNameColor}
+              />
+            ) : null}
+            {showSection("header") ? (
+              <ColorChoiceGroup
+                label="Header color, buttons, and comments"
+                options={profileHeaderBackgroundOptions}
+                selected={customization.background}
+                eligibility={eligibility}
+                showUnlockDetails={showUnlockDetails}
+                developerPreview={showDeveloperCatalog}
+                patternEnabled={customization.backgroundPattern}
+                patternScope="profile banner"
+                initialExpanded={section === "header"}
+                onTogglePattern={(enabled) => onChooseCosmetic("backgroundPattern", enabled, "available")}
+                onShowHint={showColorHint}
+                onHideHint={hideColorHint}
+                onSelect={(background, status) => onChooseCosmetic("background", background, status)}
+              />
+            ) : null}
+            {showSection("panel") ? (
+              <ColorChoiceGroup
+                label="Main panels (profile and site)"
+                options={profilePanelColorOptions}
+                selected={customization.profilePanelColor}
+                eligibility={eligibility}
+                showUnlockDetails={showUnlockDetails}
+                developerPreview={showDeveloperCatalog}
+                patternEnabled={customization.profilePanelPattern}
+                patternScope="panels"
+                initialExpanded={section === "panel"}
+                onTogglePattern={(enabled) => onChooseCosmetic("profilePanelPattern", enabled, "available")}
+                onShowHint={showColorHint}
+                onHideHint={hideColorHint}
+                onSelect={(profilePanelColor, status) => onChooseCosmetic("profilePanelColor", profilePanelColor, status)}
+              />
+            ) : null}
+            {showSection("cards") ? (
+              <ColorChoiceGroup
+                label="Cards and divs (profile and site)"
+                options={profileCardsColorOptions}
+                selected={customization.profileCardsColor}
+                eligibility={eligibility}
+                showUnlockDetails={showUnlockDetails}
+                developerPreview={showDeveloperCatalog}
+                patternEnabled={customization.profileCardsPattern}
+                patternScope="cards"
+                initialExpanded={section === "cards"}
+                onTogglePattern={(enabled) => onChooseCosmetic("profileCardsPattern", enabled, "available")}
+                onShowHint={showColorHint}
+                onHideHint={hideColorHint}
+                onSelect={(profileCardsColor, status) => onChooseCosmetic("profileCardsColor", profileCardsColor, status)}
+              />
+            ) : null}
+            {showSection("music") ? (
+              <ProfileMusicChoices
+                key={section === "music" ? "music-focused" : musicPromptActive ? "music-prompted" : "music-collapsed"}
+                selected={customization.music}
+                initialExpanded={section === "music" || musicPromptActive}
+                onPreviewStart={() => {
+                  // Pause the profile song so the preview is the only sound.
+                  if (playbackState === "playing") {
+                    togglePlayback();
+                  }
+                }}
+                onSelect={onSelectMusic}
+              />
+            ) : null}
           </div>
           {showDeveloperCatalog ? (
             <div className="customization-developer-preview" role="status">
               <strong>Local developer catalog preview</strong>
-              <span>Available choices update this page only. Locked and unreleased choices are temporary visual previews; they do not unlock cosmetics or award rewards.</span>
+              <span>Available choices update this page only. Unreleased choices are temporary visual previews; they do not unlock cosmetics or award rewards.</span>
               {Object.keys(developerPreviewCustomization).length > 0 ? (
                 <button type="button" className="text-button" onClick={onClearDeveloperPreview}>
                   Clear temporary previews
@@ -381,29 +534,29 @@ export function ProfileCustomizationDialog({
               ) : null}
             </div>
           ) : null}
-          {showDeveloperCatalog ? (
-            <div className="developer-badge-catalog" aria-label="Locked badge catalog">
-              <h3>Locked badge catalog</h3>
-              <div className="badge-grid">
-                {lockedBadges.map((badge) => (
-                  <div key={badge.slug} className="badge-tile badge-tile-locked">
-                    <BadgeIcon icon={badge.icon} category={badge.category} />
-                    <strong>{badge.label}</strong>
-                    <small className="developer-badge-description">{badge.description}</small>
-                    <small>Locked</small>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
-          <p className="customization-demo-note">Earned cosmetics use the current demo profile’s eligibility. Changes reset when the page is refreshed.</p>
+          <p className="customization-demo-note">
+            {sectionDetails
+              ? sectionDetails.note
+              : showUnlockDetails
+                ? "Every color is unlocked for the Founder account. Each option shows its unlock rule. Rare colors can add an optional pattern. Header colors tint your comments. Main panel colors theme main panels, ad spaces, and input boxes. Card colors theme posts, cards, and sidebar boxes across Nativ. Changes reset when the page is refreshed."
+                : "Rare colors can add an optional pattern. Header colors tint your comments. Main panel colors theme main panels, ad spaces, and input boxes. Card colors theme posts, cards, and sidebar boxes across Nativ. Changes reset when the page is refreshed."}
+          </p>
         </div>
         <div className="profile-customization-dialog-actions">
           <button className="profile-action light-action customization-save" type="button" onClick={releaseDialog}>
-            Save
+            {sectionDetails ? "Done" : "Save"}
           </button>
         </div>
       </div>
+      {hint ? (
+        <div
+          className={`customization-color-tooltip is-${hint.placement}`}
+          style={{ left: hint.left, top: hint.top }}
+          aria-hidden="true"
+        >
+          {hint.text}
+        </div>
+      ) : null}
     </div>,
     document.body
   );

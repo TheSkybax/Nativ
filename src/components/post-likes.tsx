@@ -10,11 +10,11 @@ import {
   PersonName
 } from "@/components/people-dialog";
 import { usePostLikes } from "@/components/post-likes-provider";
-import { useProfileAppearance } from "@/components/profile-appearance-provider";
 import { SignInGateDialog } from "@/components/sign-in-gate-dialog";
+import { useResolvedProfileNameColor } from "@/components/viewer-badge-provider";
 import { useTouchLongPress } from "@/components/use-touch-long-press";
 import { getDemoPersonProfileHref } from "@/lib/demo-people";
-import { profileNameColorStyles } from "@/lib/personalization";
+import { getProfileNameColorClassName, profileNameColorStyles } from "@/lib/personalization";
 import {
   isOwnLikeTarget,
   sortLikersByRelevance,
@@ -63,7 +63,7 @@ function LikeControl({
   const ownMessage = `You can't like your own ${targetKind}.`;
   const interactionMessage =
     disabledMessage ?? "You cannot interact with this content.";
-  const { nameColor } = useProfileAppearance();
+  const nameColor = useResolvedProfileNameColor();
   const { followedUserIds } = useFollow();
   const [listOpen, setListOpen] = useState(false);
   const [hoverOpen, setHoverOpen] = useState(false);
@@ -206,6 +206,7 @@ function LikeControl({
                     <PersonName
                       person={liker}
                       className="like-hover-name"
+                      nameClassName={isViewer ? getProfileNameColorClassName(nameColor) || undefined : undefined}
                       href={href}
                       style={
                         isViewer
@@ -251,6 +252,7 @@ function LikeControl({
           people={sortedLikers}
           viewerId={viewerId}
           viewerNameColor={profileNameColorStyles[nameColor]}
+          viewerNameColorClassName={getProfileNameColorClassName(nameColor)}
           emptyMessage="No likes yet."
           onClose={closeList}
         />

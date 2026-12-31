@@ -15,6 +15,7 @@ import { useDailyPicture } from "@/components/daily-picture-provider";
 import { SignInPrompt } from "@/components/sign-in-prompt";
 import { VerifiedSeal } from "@/components/verified-seal";
 import { useProfileAppearance } from "@/components/profile-appearance-provider";
+import { useResolvedProfileNameColor } from "@/components/viewer-badge-provider";
 import { useRootBackdrop } from "@/components/use-root-backdrop";
 import {
   formatCalendarDate,
@@ -28,7 +29,7 @@ import {
 } from "@/lib/daily-picture";
 import { demoPeople, type DemoPerson } from "@/lib/demo-people";
 import { applyFounderGrantToActor } from "@/lib/founder-admin";
-import { profileNameColorStyles } from "@/lib/personalization";
+import { getProfileNameColorClassName, profileNameColorStyles } from "@/lib/personalization";
 import { useFounderGrantIds } from "@/components/use-founder-grants";
 import { detectMobileDevice } from "@/lib/picture-capture";
 import { getImageFileError } from "@/lib/post-images";
@@ -158,7 +159,8 @@ function FollowedResponsesSection({
 
 export function DailyPictureExperience() {
   const founderGrantIds = useFounderGrantIds();
-  const { nameColor, displayName: profileDisplayName } = useProfileAppearance();
+  const { displayName: profileDisplayName } = useProfileAppearance();
+  const nameColor = useResolvedProfileNameColor();
   const { user, ready: authReady } = useAuth();
   const { isBlocked } = useBlocks();
   const { followedUserIds } = useFollow();
@@ -466,7 +468,12 @@ export function DailyPictureExperience() {
                         <strong
                           style={isViewer ? { color: profileNameColorStyles[nameColor] } : undefined}
                         >
-                          <PersonLink userId={picture.userId}>{pictureName}</PersonLink>
+                          <PersonLink
+                            userId={picture.userId}
+                            className={isViewer ? getProfileNameColorClassName(nameColor) || undefined : undefined}
+                          >
+                            {pictureName}
+                          </PersonLink>
                         </strong>
                         {seal.verified ? (
                           <VerifiedSeal
