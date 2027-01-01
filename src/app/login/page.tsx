@@ -18,6 +18,7 @@ import {
   USERNAME_MAX_LENGTH
 } from "@/lib/auth-session";
 import { rememberBanAppealSignIn } from "@/lib/ban-appeals";
+import { grantGuestPass, hasGuestPass } from "@/lib/guest-access";
 import { isFounderAdmin } from "@/lib/founder-admin";
 import { isSiteModerator } from "@/lib/site-moderation";
 import { getVerificationBadgeTitle } from "@/lib/verification";
@@ -30,18 +31,45 @@ function getSafeNextPath(value: string | null) {
   return value;
 }
 
-const loginPoints = [
+const featureHighlights = [
+  {
+    title: "Following feed",
+    body: "Posts from the people you follow, in one calm feed."
+  },
+  {
+    title: "Discovery",
+    body: "Find posts, topics, and people that match your interests."
+  },
+  {
+    title: "Communities",
+    body: "Join spaces for your interests and talk with members."
+  },
+  {
+    title: "Daily Picture",
+    body: "Share one photo each day, and see friends' photos after you post yours."
+  },
+  {
+    title: "Private mail",
+    body: "Write private letters to people you follow, in one long thread."
+  },
+  {
+    title: "Your profile",
+    body: "Show who you are with badges, colors, and a profile picture."
+  }
+];
+
+const whyJoinPoints = [
+  {
+    title: "Real people, clear badges",
+    body: `Blue badges confirm a real person. Green badges mark ${getVerificationBadgeTitle("creator")}s who can keep a pseudonym, and gold marks a Founder.`
+  },
+  {
+    title: "You choose who sees each post",
+    body: "Share with everyone, followers only, verified accounts only, or verified accounts that follow you."
+  },
   {
     title: "A calmer feed",
-    body: "Following, discovery, and communities without the noise."
-  },
-  {
-    title: "Identity you can see",
-    body: `Blue ${getVerificationBadgeTitle("standard")} badges confirm a real person. Green ${getVerificationBadgeTitle("creator")} badges mark creators who can keep a pseudonym.`
-  },
-  {
-    title: "Prototype session",
-    body: "No server, no password storage. This browser remembers the account."
+    body: "Start with the people and communities you choose. Explore more only when you want to."
   }
 ];
 
@@ -62,6 +90,7 @@ export default function LoginPage() {
   const [errors, setErrors] = useState<CreateAccountErrors>({});
   const [attempted, setAttempted] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [modeReady, setModeReady] = useState(false);
   const usernameRef = useRef<HTMLInputElement>(null);
   const displayNameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -69,8 +98,25 @@ export default function LoginPage() {
 
   // The guest gate links here with ?new=1 for its Create account action. The
   // static export has no server, so the query string is read in the browser.
+  // First-time visitors get the sign-up form; a guest pass or a sign-in link
+  // opens the sign-in form. The form waits until the mode is known, so a
+  // first-time visitor never sees the sign-in form before the sign-up form.
   useEffect(() => {
-    setCreating(new URLSearchParams(window.location.search).get("new") !== null);
+    const params = new URLSearchParams(window.location.search);
+    const hasNew = params.get("new") !== null;
+    const wantsSignIn =
+      params.get("signin") !== null || hasGuestPass();
+    const nextCreating = hasNew || !wantsSignIn;
+    setCreating(nextCreating);
+    if (nextCreating && !hasNew) {
+      params.set("new", "1");
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}?${params.toString()}${window.location.hash}`
+      );
+    }
+    setModeReady(true);
   }, []);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -156,8 +202,10 @@ export default function LoginPage() {
     const params = new URLSearchParams(window.location.search);
     if (nextCreating) {
       params.set("new", "1");
+      params.delete("signin");
     } else {
       params.delete("new");
+      params.set("signin", "1");
     }
     const query = params.toString();
     window.history.replaceState(null, "", query ? `${path}?${query}` : path);
@@ -183,12 +231,25 @@ export default function LoginPage() {
   return (
     <div className="app-shell">
       <header className="topbar login-topbar">
-        <Link className="brand-wrap" href={user ? "/" : "/discovery"} aria-label="Nativ home">
+        <Link
+          className="brand-wrap"
+          href={user ? "/" : "/discovery"}
+          aria-label="Nativ home"
+          onClick={user ? undefined : () => grantGuestPass()}
+        >
           <NativLogo variant="primary" />
         </Link>
+        <nav className="login-nav" aria-label="Look around">
+          <Link
+            className="login-look-around"
+            href="/discovery"
+            onClick={user ? undefined : () => grantGuestPass()}
+          >
+            Look Around First
+          </Link>
+        </nav>
         <div className="header-user-controls login-topbar-actions">
           <ThemeToggle />
-          <Link className="text-button login-back" href="/">← Back to feed</Link>
         </div>
       </header>
 
@@ -237,6 +298,7 @@ export default function LoginPage() {
                 className="text-button login-switch"
                 type="button"
                 onClick={() => {
+                  switchMode(false);
                   signOut();
                   setUsername("");
                   setDisplayName("");
@@ -250,7 +312,7 @@ export default function LoginPage() {
                 Sign in with a different account
               </button>
             </div>
-          ) : (
+          ) : !modeReady || !ready ? null : (
             <div className="login-form-wrap">
               <p className="eyebrow">{creating ? "Join Nativ" : "Welcome back"}</p>
               <h1>{creating ? "Create your Nativ account" : "Sign in to Nativ"}</h1>
@@ -406,6 +468,16 @@ export default function LoginPage() {
                 </button>
               </form>
 
+              {creating ? (
+                <Link
+                  className="login-card-look-around"
+                  href="/discovery"
+                  onClick={user ? undefined : () => grantGuestPass()}
+                >
+                  Look around before signing up
+                </Link>
+              ) : null}
+
               <p className="auth-switch">
                 {creating ? (
                   <>
@@ -442,30 +514,47 @@ export default function LoginPage() {
         </section>
 
         <section className="login-story panel">
-          <p className="eyebrow">A calmer social space</p>
-          <h2>{creating ? "Start something calmer." : "Welcome back to Nativ."}</h2>
-          <p className="login-story-copy">
-            {creating
-              ? "Create a demo account and try a feed with fewer distractions, clear identity, and communities you choose."
-              : "Pick up where you left off. Your feed, your people, and the communities you care about are waiting — with fewer distractions in the way."}
-          </p>
+          <div className="login-story-intro">
+            <p className="eyebrow">Welcome to Nativ</p>
+            <h2>A calmer social network.</h2>
+            <p className="login-story-copy">
+              Nativ is a place to follow the people you choose, discover new
+              interests, join communities, and share one Daily Picture each
+              day. It is built for real connection, not endless noise.
+            </p>
+          </div>
 
-          <ul className="login-points">
-            {loginPoints.map((point) => (
-              <li className="login-point" key={point.title}>
-                <span className="login-point-mark" aria-hidden="true">✓</span>
-                <span>
-                  <strong>{point.title}</strong>
-                  <span>{point.body}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
+          <div className="login-story-block">
+            <p className="login-story-label">What you can do on Nativ</p>
+            <ul className="login-feature-grid">
+              {featureHighlights.map((feature) => (
+                <li className="login-feature" key={feature.title}>
+                  <strong>{feature.title}</strong>
+                  <span>{feature.body}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="login-story-block">
+            <p className="login-story-label">Why join Nativ?</p>
+            <ul className="login-points">
+              {whyJoinPoints.map((point) => (
+                <li className="login-point" key={point.title}>
+                  <span className="login-point-mark" aria-hidden="true">✓</span>
+                  <span>
+                    <strong>{point.title}</strong>
+                    <span>{point.body}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
 
           <p className="login-story-footnote">
             {creating
-              ? "Prototype account creation. Pick a username and display name; accounts created here are unverified and stay in this browser."
-              : "Prototype sign-in. Any password works; the email decides which demo account you enter."}
+              ? "Nativ is a prototype. Accounts you create here stay in this browser. Use a new email and any password."
+              : "Nativ is a prototype. Sign in with any password; the email decides which demo account you enter."}
           </p>
         </section>
       </main>

@@ -18,7 +18,7 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 
 - Owner and visitor profile views with profile details, bio, posts, follower counts, badges, and verified seals. Posts, Following, and Followers counts are live: they come from the account's existing posts and the follow graph, and update when posts, reposts, deletions, follows, or unfollows change.
 - Follow and unfollow buttons on profiles and the discovery people list update follower and following counts, verified follower counts, and connection lists for the demo session.
-- Sign in or create an account from `/login`. Account creation asks for a username and display name. A username cannot be changed, and a display name can be changed only until the account is verified.
+- Sign in or create an account from `/login`. A first-time visitor who opens any page goes to the sign-up view (`/login?new=1`). The sign-up page explains what Nativ is and why to join. Its **Look Around First** links give this browser a guest pass and open Discovery, so people can browse Nativ before signing up; the pass clears when someone signs in or out. An active session can open every page. Account creation asks for a username and display name. A username cannot be changed, and a display name can be changed only until the account is verified.
 - Profile editing for display name, bio, and a profile picture, with save and cancel behavior. The picture is cropped to a square, previews in edit mode, and can be changed or removed before saving. Saved pictures stay in this browser for each account and show on that account's profile, header, posts, comments, composers, community and people lists, mail, and Daily Picture cards.
 - Earned badges can be selected for display and reordered by dragging; accessible move controls are also available. Badge icons show no numbers; higher tiers add more gold stars or shine lines. Hidden badge choices stay hidden for that account in this browser. Unlock requirements stay secret for normal accounts. Only the primary Founder account sees the **Badge rules** list on its own Badges card. It lists every badge's exact rule and tied rewards, and marks each one Unlocked for the Founder account. The Founder account also sees each badge's requirement and reward in the badge details pop-up.
 - Profile customization shows only unlocked colors and the free starter colors. Locked colors, unearned top-rank name color upgrades, and unlock rules stay hidden from normal accounts. The Founder account sees every released color option with its unlock rule and can use every option. Starter colors are the Nativ name color; the Nativ, Sunset, and Lavender headers; and Nativ and Azure Mist (blue tint) for main panels and card and div colors. Every other color unlocks through a badge, account age, event eligibility, or a thank-you grant, as listed under Color schemes and unlock rules below. The Founder account unlocks every badge and every released cosmetic option for debugging in its own signed-in view.
@@ -63,13 +63,13 @@ Nativ is a social platform prototype exploring a calmer, more intentional approa
 
 | Route | Purpose |
 | --- | --- |
-| `/` | Following feed and post composer |
+| `/` | Following feed and post composer; signed-out visitors go to the sign-up page |
 | `/discovery` | Interest-ranked discovery feed |
 | `/admin` | Founder-only admin tools for Founder badges, Site Moderators, warnings and bans, ban appeals, and the ad rotation |
 | `/moderator` | Site Moderator tools for warnings and bans |
 | `/ban-appeal` | Ban appeal page for banned accounts, without signing in |
 | `/profile` | Your profile; use `?user=<id-or-username>` to view a demo profile (for example, `/profile?user=user-4` for Field Notes) |
-| `/login` | Client-side demo sign-in and account creation; sign-in uses the email, and account creation asks for a username and display name |
+| `/login` | Client-side demo sign-in and account creation; sign-in uses the email, and account creation asks for a username and display name. First-time visitors start on the sign-up view; `?signin=1` opens the sign-in view |
 | `/mail` | Private mail inbox, sent letters, and long threads |
 | `/communities` | Searchable community directory |
 | `/communities/new` | Community creation draft |
@@ -214,3 +214,7 @@ npm test
 npm run typecheck
 npm run build
 ```
+
+`npm run build` makes the server build used by Freebuff Sites. Set `NATIV_STATIC_EXPORT=1` to make the static export in `out/` that the GitHub Pages workflow deploys. The static export serves the app under `/Nativ`; the server build serves it at the site root.
+
+Keep Next.js on 16.4.x while Freebuff Sites uses `@opennextjs/cloudflare` 1.20.12. Next.js 16.5.x breaks that adapter's Worker build. Test the published site again after any Next.js upgrade.

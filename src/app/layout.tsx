@@ -17,6 +17,7 @@ import { ProfileMusicFloatingPlayer } from "@/components/profile-music-widget";
 import { ProfileMusicProvider } from "@/components/profile-music-provider";
 import { RootBackground } from "@/components/root-background";
 import { ViewerBadgeProvider } from "@/components/viewer-badge-provider";
+import { VisitorGate } from "@/components/visitor-gate";
 import "./globals.css";
 import "./community-admin.css";
 import "./founder-admin.css";
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           }}
         />
         <AuthProvider>
+          <VisitorGate>
           <AdFreeProvider>
           <BlockProvider>
             <DailyPictureProvider>
@@ -71,6 +73,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           </DailyPictureProvider>
           </BlockProvider>
           </AdFreeProvider>
+          </VisitorGate>
         </AuthProvider>
         <RootBackground />
       </body>

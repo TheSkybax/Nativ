@@ -110,7 +110,7 @@ export function BanAppealPage() {
           <ThemeToggle />
           <Link
             className="text-button login-back"
-            href="/login"
+            href="/login?signin=1"
             onClick={() => clearBanAppealSignIn()}
           >
             ← Back to sign in
@@ -243,7 +243,7 @@ export function BanAppealPage() {
               ) : null}
               <Link
                 className="account-settings-profile-link"
-                href="/login"
+                href="/login?signin=1"
                 onClick={() => clearBanAppealSignIn()}
               >
                 Back to sign in

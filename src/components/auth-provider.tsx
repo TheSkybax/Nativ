@@ -23,6 +23,7 @@ import {
   type SignInCredentials,
   type SignInResult
 } from "@/lib/auth-session";
+import { clearGuestPass } from "@/lib/guest-access";
 import {
   applyFounderGrantToActor,
   FOUNDER_GRANTS_CHANGED_EVENT,
@@ -221,6 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const next = resolveAuthForUser(result.user);
     const verifiedUser = next.user ?? result.user;
     window.localStorage.setItem(SESSION_STORAGE_KEY, serializeSession(verifiedUser));
+    clearGuestPass();
     setAuth(next);
     setReady(true);
     return { ok: true as const, user: verifiedUser };
@@ -255,6 +257,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
       }
 
+      clearGuestPass();
       const next = resolveAuthForUser(result.user);
       setAuth(next);
       setReady(true);
@@ -265,6 +268,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(() => {
     window.localStorage.removeItem(SESSION_STORAGE_KEY);
+    clearGuestPass();
     setAuth(EMPTY_AUTH_STATE);
     setReady(true);
   }, []);
